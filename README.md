@@ -1,6 +1,6 @@
-# KurirTrack
+# KurirTracker
 
-Aplikasi fullstack operasional absensi dan pemantauan kurir berbasis web dengan desain *mobile-first*. KurirTrack memudahkan kurir melakukan **Clock-In / Clock-Out** lengkap dengan **foto selfie** dan **koordinat GPS**, serta membantu Owner memantau aktivitas armada secara *real-time* dan mengekspor laporan untuk kebutuhan *invoicing*.
+Aplikasi fullstack operasional absensi dan pemantauan kurir berbasis web dengan desain *mobile-first*. KurirTracker memudahkan kurir melakukan **Clock-In / Clock-Out** lengkap dengan **foto selfie** dan **koordinat GPS**, serta membantu Owner memantau aktivitas armada secara *real-time* dan mengekspor laporan untuk kebutuhan *invoicing*.
 
 ---
 
