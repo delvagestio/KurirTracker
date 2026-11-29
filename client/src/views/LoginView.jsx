@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, EyeOff, MapPin } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { api, setToken } from '../api';
 
 export default function LoginView({ onLogin }) {
@@ -40,9 +40,7 @@ export default function LoginView({ onLogin }) {
       <div className="mx-auto w-full max-w-sm">
         {/* Minimal Brand Mark */}
         <div className="mb-6 flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F766E] text-white">
-            <MapPin className="h-5 w-5" strokeWidth={2.25} />
-          </div>
+          <img src="/logo.svg" alt="KurirTrack" className="h-10 w-10 rounded-xl" />
           <div>
             <span className="font-display text-lg font-bold tracking-tight text-slate-900">
               KurirTrack

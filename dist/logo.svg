@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#0F766E" />
+  <!-- Subtle route arc -->
+  <path
+    d="M16 47C22 50.5 42 50.5 48 47"
+    stroke="#5EEAD4"
+    stroke-width="3"
+    stroke-linecap="round"
+    stroke-opacity="0.55"
+  />
+  <!-- GPS Location Pin -->
+  <path
+    d="M32 12C22.611 12 15 19.611 15 29C15 39.8 28.45 50.65 31.1 52.68C31.63 53.09 32.37 53.09 32.9 52.68C35.55 50.65 49 39.8 49 29C49 19.611 41.389 12 32 12Z"
+    fill="#FFFFFF"
+  />
+  <!-- Verified Checkmark / Courier Check-in inside Pin -->
+  <path
+    d="M25.5 29.5L29.8 33.8L38.8 24.8"
+    stroke="#0F766E"
+    stroke-width="3.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
