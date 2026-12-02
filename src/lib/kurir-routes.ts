@@ -9,7 +9,7 @@ export const KURIR_ROUTES = {
   riwayat: "/riwayat",
   profil: "/profil",
   jadwal: "/jadwal",
-  izin: "/izin",
+  timeoff: "/timeoff",
   dashboard: "/dashboard",
   kesesuaian: "/kesesuaian",
   kurir: "/kurir",
@@ -36,7 +36,7 @@ const COURIER_ONLY_ROUTES = new Set<string>([
 const SHARED_AUTH_ROUTES = new Set<string>([
   KURIR_ROUTES.profil,
   KURIR_ROUTES.jadwal,
-  KURIR_ROUTES.izin,
+  KURIR_ROUTES.timeoff,
 ]);
 
 export function normalizeKurirPathname(pathname: string): string {
@@ -45,7 +45,7 @@ export function normalizeKurirPathname(pathname: string): string {
 }
 
 export function getDefaultHomeRoute(role: UserRole): KurirRoutePath {
-  return role === "owner" ? KURIR_ROUTES.dashboard : KURIR_ROUTES.beranda;
+  return role === "administrator" ? KURIR_ROUTES.dashboard : KURIR_ROUTES.beranda;
 }
 
 export function isRouteAllowedForRole(
@@ -54,7 +54,7 @@ export function isRouteAllowedForRole(
 ): boolean {
   const normalized = normalizeKurirPathname(pathname);
   if (SHARED_AUTH_ROUTES.has(normalized)) return true;
-  if (role === "owner") return OWNER_ONLY_ROUTES.has(normalized);
+  if (role === "administrator") return OWNER_ONLY_ROUTES.has(normalized);
   return COURIER_ONLY_ROUTES.has(normalized);
 }
 
@@ -74,18 +74,18 @@ export function getPageTitleForRoute(pathname: string, role: UserRole): string {
     case KURIR_ROUTES.profil:
       return "Profil Akun";
     case KURIR_ROUTES.jadwal:
-      return role === "owner" ? "Jadwal Shift Mingguan" : "Jadwal Saya";
-    case KURIR_ROUTES.izin:
-      return role === "owner" ? "Persetujuan Izin" : "Izin & Cuti";
+      return role === "administrator" ? "Jadwal Shift Mingguan" : "Jadwal Saya";
+    case KURIR_ROUTES.timeoff:
+      return role === "administrator" ? "Persetujuan Time Off" : "Time Off";
     case KURIR_ROUTES.dashboard:
-      return "Dashboard Owner";
+      return "Dashboard Administrator";
     case KURIR_ROUTES.kesesuaian:
       return "Papan Kesesuaian Jadwal";
     case KURIR_ROUTES.kurir:
-      return "Kelola Kurir & Pengaturan Kerja";
+      return "Kelola Akun & Pengaturan Kerja";
     case KURIR_ROUTES.ekspor:
       return "Export Data & Invoicing";
     default:
-      return role === "owner" ? "Dashboard Owner" : "Beranda";
+      return role === "administrator" ? "Dashboard Administrator" : "Beranda";
   }
 }

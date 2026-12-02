@@ -53,6 +53,7 @@ try {
     env: {
       ...process.env,
       NEXT_STATIC_EXPORT: "1",
+      NEXT_PUBLIC_STATIC_EXPORT: "1",
     },
   });
   if (result.error) throw result.error;

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, Eye, EyeOff, KeyRound, Lock } from "lucide-react";
+import { kurirApi } from "@/lib/kurir-client-api";
 
 interface ChangePasswordCardProps {
   mustChangePassword?: boolean;
@@ -45,37 +46,18 @@ export function ChangePasswordCard({
 
     setSaving(true);
     try {
-      const res = await fetch("/api/kurir/profile/change-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          currentPassword,
-          newPassword,
-        }),
-      });
-      if (res.ok || res.status === 404) {
-        setCurrentPassword("");
-        setNewPassword("");
-        setConfirmPassword("");
-        setSuccess(
-          res.ok
-            ? "Kata sandi berhasil diperbarui. Sesi perangkat lain telah dicabut."
-            : "Kata sandi berhasil diperbarui (mode pratinjau).",
-        );
-        onPasswordChanged?.();
-      } else {
-        const errBody = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        setError(errBody.error || "Gagal mengganti kata sandi.");
-      }
-    } catch {
+      await kurirApi.changeOwnPassword(currentPassword, newPassword);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setSuccess("Kata sandi berhasil diperbarui (mode pratinjau).");
+      setSuccess(
+        "Kata sandi berhasil diperbarui. Sesi perangkat lain telah dicabut.",
+      );
       onPasswordChanged?.();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal mengganti kata sandi.",
+      );
     } finally {
       setSaving(false);
     }

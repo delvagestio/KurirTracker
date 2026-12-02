@@ -25,7 +25,7 @@ test.after(() => {
 test("courier management enforces owner guard, saves settings/locations/checkpoints, and blocks deactivated courier login", async () => {
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
-  const owner = users.find((u) => u.role === "owner");
+  const owner = users.find((u) => u.role === "administrator");
   assert.ok(owner);
 
   const seedCourierRes = await courierService.createManagedCourier(owner, {

@@ -138,7 +138,7 @@ test("getComplianceBoard & getCourierComplianceDetail enforce RBAC and aggregate
   await rtdb.ensureRtdbSeeded();
   const usersMap = await rtdb.rtdbGet("users");
   const allUsers = Object.values(usersMap);
-  const owner = allUsers.find((u) => u.role === "owner");
+  const owner = allUsers.find((u) => u.role === "administrator");
   assert.ok(owner, "Seeded owner must exist");
 
   for (const idx of [1, 2, 3]) {

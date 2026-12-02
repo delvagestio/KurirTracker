@@ -303,7 +303,12 @@ export function normalizeUser(
 ): KurirUser {
   const id = String(raw.id || fallbackId || "");
   const role: UserRole =
-    raw.role === "owner" || raw.peran === "owner" ? "owner" : "kurir";
+    raw.role === "administrator" ||
+    raw.peran === "administrator" ||
+    raw.role === "owner" ||
+    raw.peran === "owner"
+      ? "administrator"
+      : "kurir";
   const name = String(raw.name || raw.nama || "Pengguna");
   const email = String(raw.email || "");
   const phone = String(raw.phone || raw.noHp || "");
@@ -311,13 +316,13 @@ export function normalizeUser(
   const dailyRate =
     typeof raw.dailyRate === "number"
       ? raw.dailyRate
-      : role === "owner"
+      : role === "administrator"
         ? 0
         : DEFAULT_SLA_CONFIG.dailyRate;
   const tarifPerJam =
     typeof raw.tarifPerJam === "number"
       ? raw.tarifPerJam
-      : role === "owner"
+      : role === "administrator"
         ? 0
         : Math.round(dailyRate / DEFAULT_SLA_CONFIG.targetShiftHours);
   const statusStr = String(raw.status || "Aktif");
@@ -331,14 +336,21 @@ export function normalizeUser(
     id,
     employeeId,
     name,
+    firstName: typeof raw.firstName === "string" ? raw.firstName : null,
+    middleName: typeof raw.middleName === "string" ? raw.middleName : null,
+    lastName: typeof raw.lastName === "string" ? raw.lastName : null,
     email,
     phone,
     role,
-    position: String(raw.position || (role === "owner" ? "Owner" : "Kurir")),
+    position: String(
+      raw.position || (role === "administrator" ? "Administrator" : "Kurir"),
+    ),
     area: String(raw.area || "-"),
     joinDate: String(raw.joinDate || formatDateYmd()),
     status: statusStr,
-    vehicle: String(raw.vehicle || "-"),
+    vehicle: String(raw.vehicle || ""),
+    vehiclePlate:
+      typeof raw.vehiclePlate === "string" ? raw.vehiclePlate : null,
     avatarUrl: String(raw.avatarUrl || ""),
     tarifPerJam,
     dailyRate,
@@ -812,13 +824,13 @@ export function buildSeedRtdb(): RtdbSchema {
     username: "owner",
     email: ownerEmail,
     phone: "081100000001",
-    role: "owner",
-    position: "Owner & Fleet Operations",
+    role: "administrator",
+    position: "Administrator & Fleet Operations",
     area: "Kantor Pusat",
     joinDate: formatDateYmd(now),
     status: "Aktif",
-    vehicle: "-",
-    avatarUrl: makeAvatarSvg("OW", "#0F172A"),
+    vehicle: "",
+    avatarUrl: makeAvatarSvg("AD", "#0F172A"),
     tarifPerJam: 0,
     dailyRate: 0,
     statusAktif: true,
@@ -827,7 +839,7 @@ export function buildSeedRtdb(): RtdbSchema {
     nama: "Owner Operasional",
     noHp: "081100000001",
     idKaryawan: "OWN-0001",
-    peran: "owner",
+    peran: "administrator",
   };
 
   const delvaUser: KurirUser = {

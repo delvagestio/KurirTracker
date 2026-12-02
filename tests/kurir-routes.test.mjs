@@ -5,7 +5,7 @@ const routes = await import("../src/lib/kurir-routes.ts");
 
 test("getDefaultHomeRoute maps roles to dedicated home routes", () => {
   assert.equal(routes.getDefaultHomeRoute("kurir"), "/beranda");
-  assert.equal(routes.getDefaultHomeRoute("owner"), "/dashboard");
+  assert.equal(routes.getDefaultHomeRoute("administrator"), "/dashboard");
 });
 
 test("isRouteAllowedForRole enforces courier, owner, and shared route boundaries", () => {
@@ -15,23 +15,23 @@ test("isRouteAllowedForRole enforces courier, owner, and shared route boundaries
   assert.equal(routes.isRouteAllowedForRole("/clock-out", "kurir"), true);
   assert.equal(routes.isRouteAllowedForRole("/checkpoint", "kurir"), true);
   assert.equal(routes.isRouteAllowedForRole("/riwayat", "kurir"), true);
-  assert.equal(routes.isRouteAllowedForRole("/beranda", "owner"), false);
-  assert.equal(routes.isRouteAllowedForRole("/clock-in", "owner"), false);
-  assert.equal(routes.isRouteAllowedForRole("/checkpoint", "owner"), false);
-  assert.equal(routes.isRouteAllowedForRole("/riwayat", "owner"), false);
+  assert.equal(routes.isRouteAllowedForRole("/beranda", "administrator"), false);
+  assert.equal(routes.isRouteAllowedForRole("/clock-in", "administrator"), false);
+  assert.equal(routes.isRouteAllowedForRole("/checkpoint", "administrator"), false);
+  assert.equal(routes.isRouteAllowedForRole("/riwayat", "administrator"), false);
 
   // Owner-only routes
-  assert.equal(routes.isRouteAllowedForRole("/dashboard", "owner"), true);
-  assert.equal(routes.isRouteAllowedForRole("/kesesuaian", "owner"), true);
-  assert.equal(routes.isRouteAllowedForRole("/kurir", "owner"), true);
-  assert.equal(routes.isRouteAllowedForRole("/ekspor", "owner"), true);
+  assert.equal(routes.isRouteAllowedForRole("/dashboard", "administrator"), true);
+  assert.equal(routes.isRouteAllowedForRole("/kesesuaian", "administrator"), true);
+  assert.equal(routes.isRouteAllowedForRole("/kurir", "administrator"), true);
+  assert.equal(routes.isRouteAllowedForRole("/ekspor", "administrator"), true);
   assert.equal(routes.isRouteAllowedForRole("/dashboard", "kurir"), false);
   assert.equal(routes.isRouteAllowedForRole("/ekspor", "kurir"), false);
 
   // Shared authenticated routes
-  for (const shared of ["/profil", "/jadwal", "/izin"]) {
+  for (const shared of ["/profil", "/jadwal", "/timeoff"]) {
     assert.equal(routes.isRouteAllowedForRole(shared, "kurir"), true);
-    assert.equal(routes.isRouteAllowedForRole(shared, "owner"), true);
+    assert.equal(routes.isRouteAllowedForRole(shared, "administrator"), true);
   }
 });
 
@@ -56,15 +56,15 @@ test("getPageTitleForRoute returns localized titles for each route and role", ()
   assert.equal(routes.getPageTitleForRoute("/profil", "kurir"), "Profil Akun");
   assert.equal(routes.getPageTitleForRoute("/jadwal", "kurir"), "Jadwal Saya");
   assert.equal(
-    routes.getPageTitleForRoute("/jadwal", "owner"),
+    routes.getPageTitleForRoute("/jadwal", "administrator"),
     "Jadwal Shift Mingguan",
   );
   assert.equal(
-    routes.getPageTitleForRoute("/dashboard", "owner"),
-    "Dashboard Owner",
+    routes.getPageTitleForRoute("/dashboard", "administrator"),
+    "Dashboard Administrator",
   );
   assert.equal(
-    routes.getPageTitleForRoute("/ekspor", "owner"),
+    routes.getPageTitleForRoute("/ekspor", "administrator"),
     "Export Data & Invoicing",
   );
 });

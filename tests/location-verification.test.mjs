@@ -60,11 +60,21 @@ test("verifyAttendanceLocation computes valid, outside_radius, location_unavaila
   assert.equal(outside.locationStatus, "outside_radius");
   assert.ok(typeof outside.distanceMeters === "number" && outside.distanceMeters > 150);
 
-  // Accuracy coarser than checkpoint radius (200m > 150m) -> location_unavailable
-  const coarseGps = locVerify.verifyAttendanceLocation({
+  // Inside radius with moderate indoor/Wi-Fi accuracy (200m <= 500m cap) -> valid
+  const moderateIndoorGps = locVerify.verifyAttendanceLocation({
     lat: -6.2,
     lng: 106.8,
     accuracy: 200,
+    purpose: "clock-in",
+    checkpoints: [checkpoint],
+  });
+  assert.equal(moderateIndoorGps.locationStatus, "valid");
+
+  // Very coarse GPS (> maxAcceptableAccuracy 500m) -> location_unavailable
+  const coarseGps = locVerify.verifyAttendanceLocation({
+    lat: -6.2,
+    lng: 106.8,
+    accuracy: 1500,
     purpose: "clock-in",
     checkpoints: [checkpoint],
   });
@@ -112,7 +122,7 @@ test("verifyAttendanceLocation computes valid, outside_radius, location_unavaila
 test("performClockIn & performClockOut enforce geo-tagging radius and record location verification status", async () => {
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
-  const owner = users.find((u) => u.role === "owner");
+  const owner = users.find((u) => u.role === "administrator");
   assert.ok(owner);
 
   const created = await courierService.createManagedCourier(owner, {

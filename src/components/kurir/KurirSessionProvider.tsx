@@ -131,7 +131,7 @@ export function KurirSessionProvider({
         const rollingStartDate = getDaysAgoYmdClient(6);
         const [attRes, courierRes, scheduleRes] = await Promise.all([
           kurirApi.attendance({ startDate: rollingStartDate }),
-          activeUser.role === "owner"
+          activeUser.role === "administrator"
             ? kurirApi.couriers()
             : Promise.resolve({ couriers: [] as CourierWithShift[] }),
           activeUser.role === "kurir"

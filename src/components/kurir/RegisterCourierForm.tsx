@@ -4,15 +4,19 @@ import { useState } from "react";
 import {
   ArrowLeft,
   Bike,
+  Calendar,
   CheckCircle2,
+  Home,
   Lock,
   Mail,
   MapPin,
   Phone,
+  ShieldAlert,
   User,
   UserPlus,
 } from "lucide-react";
-import type { SafeKurirUser } from "@/types/kurir";
+import { kurirApi } from "@/lib/kurir-client-api";
+import { VEHICLE_OPTIONS, type SafeKurirUser } from "@/types/kurir";
 
 interface RegisterCourierFormProps {
   onBack: () => void;
@@ -23,11 +27,19 @@ export function RegisterCourierForm({
   onBack,
   onRegistered,
 }: RegisterCourierFormProps) {
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [middleName, setMiddleName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [birthDate, setBirthDate] = useState("");
   const [area, setArea] = useState("");
-  const [vehicle, setVehicle] = useState("Motor Operasional");
+  const [vehicle, setVehicle] = useState("");
+  const [vehiclePlate, setVehiclePlate] = useState("");
+  const [address, setAddress] = useState("");
+  const [emergencyName, setEmergencyName] = useState("");
+  const [emergencyPhone, setEmergencyPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -41,8 +53,15 @@ export function RegisterCourierForm({
     e.preventDefault();
     setError(null);
 
-    if (name.trim().length < 2) {
-      setError("Nama lengkap minimal 2 karakter.");
+    if (!firstName.trim() || !lastName.trim()) {
+      setError("Nama depan dan nama belakang wajib diisi.");
+      return;
+    }
+    const cleanUsername = username.trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,40}$/.test(cleanUsername)) {
+      setError(
+        "Username wajib 3–40 karakter (huruf, angka, titik, garis bawah, atau tanda hubung).",
+      );
       return;
     }
     if (!email.includes("@")) {
@@ -53,8 +72,16 @@ export function RegisterCourierForm({
       setError("Nomor HP minimal 8 digit angka.");
       return;
     }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+      setError("Tanggal lahir wajib diisi.");
+      return;
+    }
     if (area.trim().length < 2) {
       setError("Area operasional wajib diisi.");
+      return;
+    }
+    if (vehicle && !vehiclePlate.trim()) {
+      setError("Nomor kendaraan wajib diisi jika kendaraan dipilih.");
       return;
     }
     if (password.length < 6) {
@@ -66,49 +93,44 @@ export function RegisterCourierForm({
       return;
     }
 
+    const fullName = [firstName.trim(), middleName.trim(), lastName.trim()]
+      .filter(Boolean)
+      .join(" ");
+
     setLoading(true);
     try {
-      const res = await fetch("/api/kurir/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          phone: phone.trim(),
-          area: area.trim(),
-          vehicle: vehicle.trim() || "Motor Operasional",
-          password,
-        }),
+      const data = await kurirApi.register({
+        firstName: firstName.trim(),
+        middleName: middleName.trim() || null,
+        lastName: lastName.trim(),
+        name: fullName,
+        username: cleanUsername,
+        email: email.trim().toLowerCase(),
+        phone: phone.trim(),
+        birthDate,
+        area: area.trim(),
+        vehicle: vehicle || "",
+        vehiclePlate: vehicle ? vehiclePlate.trim().toUpperCase() : null,
+        address: address.trim() || null,
+        emergencyContact:
+          emergencyName.trim() && emergencyPhone.trim()
+            ? { name: emergencyName.trim(), phone: emergencyPhone.trim() }
+            : null,
+        password,
       });
 
-      if (res.ok) {
-        const data = (await res.json()) as { user?: SafeKurirUser };
-        if (data.user && onRegistered) {
-          await onRegistered(data.user);
-          return;
-        }
-        setDoneUser({
-          name: data.user?.name || name.trim(),
-          employeeId: data.user?.employeeId || "KRR-NEW",
-        });
-      } else if (res.status === 404) {
-        // Fallback frontend-first saat endpoint register belum tersedia
-        setDoneUser({
-          name: name.trim(),
-          employeeId: `KRR-${Math.floor(100 + Math.random() * 900)}`,
-        });
-      } else {
-        const errBody = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        setError(errBody.error || "Gagal mendaftarkan akun kurir.");
+      if (data.user && onRegistered) {
+        await onRegistered(data.user);
+        return;
       }
-    } catch {
       setDoneUser({
-        name: name.trim(),
-        employeeId: `KRR-${Math.floor(100 + Math.random() * 900)}`,
+        name: data.user?.name || fullName,
+        employeeId: data.user?.employeeId || "KRR-NEW",
       });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal mendaftarkan akun kurir.",
+      );
     } finally {
       setLoading(false);
     }
@@ -162,7 +184,7 @@ export function RegisterCourierForm({
             Daftar Akun Kurir
           </h2>
           <p className="text-xs text-secondary">
-            Lengkapi data diri untuk membuat akun operasional kurir.
+            ID Karyawan akan dibuat otomatis oleh sistem setelah pendaftaran.
           </p>
         </div>
       </div>
@@ -177,24 +199,99 @@ export function RegisterCourierForm({
       )}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <label
-            htmlFor="reg-name"
-            className="text-xs font-semibold text-on-surface-variant"
-          >
-            Nama Lengkap
-          </label>
-          <div className="relative">
-            <User className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="reg-first-name"
+              className="text-xs font-semibold text-on-surface-variant"
+            >
+              Nama Depan *
+            </label>
             <input
-              id="reg-name"
+              id="reg-first-name"
               type="text"
               required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Dimas Saputra"
-              className="w-full h-10 pl-10 pr-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              placeholder="Dimas"
+              className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
             />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="reg-middle-name"
+              className="text-xs font-semibold text-on-surface-variant"
+            >
+              Nama Tengah
+            </label>
+            <input
+              id="reg-middle-name"
+              type="text"
+              value={middleName}
+              onChange={(e) => setMiddleName(e.target.value)}
+              placeholder="Opsional"
+              className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="reg-last-name"
+              className="text-xs font-semibold text-on-surface-variant"
+            >
+              Nama Belakang *
+            </label>
+            <input
+              id="reg-last-name"
+              type="text"
+              required
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              placeholder="Saputra"
+              className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="reg-username"
+              className="text-xs font-semibold text-on-surface-variant"
+            >
+              Username *
+            </label>
+            <div className="relative">
+              <User className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="reg-username"
+                type="text"
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="dimas.saputra"
+                className="w-full h-10 pl-10 pr-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="reg-birth-date"
+              className="text-xs font-semibold text-on-surface-variant"
+            >
+              Tanggal Lahir *
+            </label>
+            <div className="relative">
+              <Calendar className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="reg-birth-date"
+                type="date"
+                required
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+                className="w-full h-10 pl-10 pr-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+              />
+            </div>
           </div>
         </div>
 
@@ -204,7 +301,7 @@ export function RegisterCourierForm({
               htmlFor="reg-email"
               className="text-xs font-semibold text-on-surface-variant"
             >
-              Email
+              Email *
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -225,7 +322,7 @@ export function RegisterCourierForm({
               htmlFor="reg-phone"
               className="text-xs font-semibold text-on-surface-variant"
             >
-              Nomor HP
+              Nomor HP *
             </label>
             <div className="relative">
               <Phone className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -242,23 +339,113 @@ export function RegisterCourierForm({
           </div>
         </div>
 
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor="reg-area"
+            className="text-xs font-semibold text-on-surface-variant"
+          >
+            Area Operasional *
+          </label>
+          <div className="relative">
+            <MapPin className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="reg-area"
+              type="text"
+              required
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+              placeholder="Jakarta Selatan"
+              className="w-full h-10 pl-10 pr-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+            />
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
             <label
-              htmlFor="reg-area"
+              htmlFor="reg-vehicle"
               className="text-xs font-semibold text-on-surface-variant"
             >
-              Area Operasional
+              Kendaraan (Opsional)
             </label>
             <div className="relative">
-              <MapPin className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Bike className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <select
+                id="reg-vehicle"
+                value={vehicle}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setVehicle(val);
+                  if (!val) setVehiclePlate("");
+                }}
+                className="w-full h-10 pl-10 pr-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+              >
+                <option value="">Tidak ada / Pilih nanti</option>
+                {VEHICLE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="reg-vehicle-plate"
+              className="text-xs font-semibold text-on-surface-variant"
+            >
+              Nomor Kendaraan {vehicle ? "*" : "(Opsional)"}
+            </label>
+            <input
+              id="reg-vehicle-plate"
+              type="text"
+              required={Boolean(vehicle)}
+              disabled={!vehicle}
+              value={vehiclePlate}
+              onChange={(e) => setVehiclePlate(e.target.value.toUpperCase())}
+              placeholder={vehicle ? "B 1234 XYZ" : "Pilih kendaraan dulu"}
+              className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm font-mono uppercase text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30 disabled:opacity-50"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor="reg-address"
+            className="text-xs font-semibold text-on-surface-variant"
+          >
+            Alamat Domisili (Opsional)
+          </label>
+          <div className="relative">
+            <Home className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="reg-address"
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Alamat lengkap tempat tinggal"
+              className="w-full h-10 pl-10 pr-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="reg-em-name"
+              className="text-xs font-semibold text-on-surface-variant"
+            >
+              Nama Kontak Darurat (Opsional)
+            </label>
+            <div className="relative">
+              <ShieldAlert className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                id="reg-area"
+                id="reg-em-name"
                 type="text"
-                required
-                value={area}
-                onChange={(e) => setArea(e.target.value)}
-                placeholder="Jakarta Selatan"
+                value={emergencyName}
+                onChange={(e) => setEmergencyName(e.target.value)}
+                placeholder="Nama keluarga/kerabat"
                 className="w-full h-10 pl-10 pr-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
               />
             </div>
@@ -266,22 +453,19 @@ export function RegisterCourierForm({
 
           <div className="flex flex-col gap-1">
             <label
-              htmlFor="reg-vehicle"
+              htmlFor="reg-em-phone"
               className="text-xs font-semibold text-on-surface-variant"
             >
-              Kendaraan
+              No. HP Kontak Darurat (Opsional)
             </label>
-            <div className="relative">
-              <Bike className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                id="reg-vehicle"
-                type="text"
-                value={vehicle}
-                onChange={(e) => setVehicle(e.target.value)}
-                placeholder="Honda Beat / Motor"
-                className="w-full h-10 pl-10 pr-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
-              />
-            </div>
+            <input
+              id="reg-em-phone"
+              type="tel"
+              value={emergencyPhone}
+              onChange={(e) => setEmergencyPhone(e.target.value)}
+              placeholder="0812xxxxxxxx"
+              className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+            />
           </div>
         </div>
 
@@ -291,7 +475,7 @@ export function RegisterCourierForm({
               htmlFor="reg-password"
               className="text-xs font-semibold text-on-surface-variant"
             >
-              Kata Sandi
+              Kata Sandi *
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -313,7 +497,7 @@ export function RegisterCourierForm({
               htmlFor="reg-confirm-password"
               className="text-xs font-semibold text-on-surface-variant"
             >
-              Konfirmasi Sandi
+              Konfirmasi Sandi *
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />

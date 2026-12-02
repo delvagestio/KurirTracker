@@ -27,7 +27,7 @@ test.after(() => {
 test("scheduleService creates, detects conflicts, updates, and soft-cancels shifts atomically", async () => {
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
-  const owner = users.find((u) => u.role === "owner");
+  const owner = users.find((u) => u.role === "administrator");
   assert.ok(owner);
 
   const c1Res = await courierService.createManagedCourier(owner, {
@@ -112,7 +112,7 @@ test("scheduleService creates, detects conflicts, updates, and soft-cancels shif
 test("leaveService prevents overlapping pending/approved requests and allows re-applying after cancel/reject", async () => {
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
-  const owner = users.find((u) => u.role === "owner");
+  const owner = users.find((u) => u.role === "administrator");
   assert.ok(owner);
 
   const c2Res = await courierService.createManagedCourier(owner, {

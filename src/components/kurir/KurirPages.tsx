@@ -84,7 +84,7 @@ function BerandaContent() {
       onStartClockIn={() => router.push(KURIR_ROUTES.clockIn)}
       onStartClockOut={() => router.push(KURIR_ROUTES.clockOut)}
       onOpenSchedule={() => router.push(KURIR_ROUTES.jadwal)}
-      onOpenLeave={() => router.push(KURIR_ROUTES.izin)}
+      onOpenLeave={() => router.push(KURIR_ROUTES.timeoff)}
       onOpenProfile={() => router.push(KURIR_ROUTES.profil)}
       onOpenHistory={() => router.push(KURIR_ROUTES.riwayat)}
     />
@@ -264,7 +264,7 @@ function JadwalContent() {
 
   if (!user) return null;
 
-  if (user.role === "owner") {
+  if (user.role === "administrator") {
     return (
       <OwnerScheduleView
         couriers={couriers}
@@ -298,7 +298,7 @@ function IzinContent() {
 
   if (!user) return null;
 
-  if (user.role === "owner") {
+  if (user.role === "administrator") {
     return (
       <OwnerLeaveApprovalView
         onLeaveApproved={(lv) =>
@@ -370,7 +370,7 @@ function DashboardContent() {
 
 export function DashboardPageView() {
   return (
-    <KurirAppShell allowedRoles={["owner"]}>
+    <KurirAppShell allowedRoles={["administrator"]}>
       <DashboardContent />
     </KurirAppShell>
   );
@@ -383,7 +383,7 @@ function KesesuaianContent() {
 
 export function KesesuaianPageView() {
   return (
-    <KurirAppShell allowedRoles={["owner"]}>
+    <KurirAppShell allowedRoles={["administrator"]}>
       <KesesuaianContent />
     </KurirAppShell>
   );
@@ -401,7 +401,7 @@ function KurirManagementContent() {
 
 export function KurirManagementPageView() {
   return (
-    <KurirAppShell allowedRoles={["owner"]}>
+    <KurirAppShell allowedRoles={["administrator"]}>
       <KurirManagementContent />
     </KurirAppShell>
   );
@@ -420,7 +420,7 @@ function EksporContent() {
 
 export function EksporPageView() {
   return (
-    <KurirAppShell allowedRoles={["owner"]}>
+    <KurirAppShell allowedRoles={["administrator"]}>
       <EksporContent />
     </KurirAppShell>
   );

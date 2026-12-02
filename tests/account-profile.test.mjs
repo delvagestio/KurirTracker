@@ -60,7 +60,7 @@ test("account lifecycle: self-register, multi-identity login, profile update + l
   // 3. Profile update rejects locked fields (role, dailyRate) and unsafe avatarUrl via strict Zod schema
   const lockedAttempt = validators.updateProfileSchema.safeParse({
     name: "Fajar Hacker",
-    role: "owner",
+    role: "administrator",
   });
   assert.equal(lockedAttempt.success, false);
 

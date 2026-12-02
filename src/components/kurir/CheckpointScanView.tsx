@@ -49,24 +49,6 @@ interface CheckpointScanViewProps {
   onSessionExpired: (message?: string) => void;
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-function toBase64Utf8(input: string): string {
-  const bytes = new TextEncoder().encode(input);
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary);
-}
-
 function buildFallbackCheckpointSvg(
   courierName: string,
   coords: FreeCoords | null,
@@ -77,12 +59,39 @@ function buildFallbackCheckpointSvg(
     second: "2-digit",
     hour12: false,
   });
-  const safeName = escapeXml(courierName);
+  const safeName = courierName.slice(0, 32);
   const coordStr = coords
     ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
     : "GPS Aktif";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320"><rect width="480" height="320" fill="#0F172A"/><rect x="20" y="20" width="440" height="280" rx="18" fill="#1E293B" stroke="#0F766E" stroke-width="2"/><rect x="36" y="36" width="160" height="30" rx="8" fill="#0F766E"/><text x="48" y="55" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700">SCAN CHECKPOINT</text><text x="48" y="138" fill="#F8FAFC" font-family="Inter,Arial,sans-serif" font-size="19" font-weight="700">${safeName}</text><text x="48" y="168" fill="#5EEAD4" font-family="monospace" font-size="13">${escapeXml(coordStr)}</text><rect x="36" y="242" width="408" height="40" rx="10" fill="#0F172A"/><text x="48" y="266" fill="#CBD5E1" font-family="monospace" font-size="12">Foto Checkpoint • ${escapeXml(nowStr)} WIB</text></svg>`;
-  return `data:image/svg+xml;base64,${toBase64Utf8(svg)}`;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 480;
+  canvas.height = 320;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  }
+  ctx.fillStyle = "#0F172A";
+  ctx.fillRect(0, 0, 480, 320);
+  ctx.fillStyle = "#1E293B";
+  ctx.fillRect(20, 20, 440, 280);
+  ctx.fillStyle = "#0F766E";
+  ctx.fillRect(36, 36, 170, 30);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "bold 13px Inter, Arial, sans-serif";
+  ctx.fillText("SCAN CHECKPOINT", 48, 56);
+  ctx.fillStyle = "#F8FAFC";
+  ctx.font = "bold 18px Inter, Arial, sans-serif";
+  ctx.fillText(safeName, 48, 138);
+  ctx.fillStyle = "#5EEAD4";
+  ctx.font = "13px monospace";
+  ctx.fillText(coordStr, 48, 168);
+  ctx.fillStyle = "#0F172A";
+  ctx.fillRect(36, 242, 408, 40);
+  ctx.fillStyle = "#CBD5E1";
+  ctx.font = "12px monospace";
+  ctx.fillText(`Foto Checkpoint • ${nowStr} WIB`, 48, 266);
+  return canvas.toDataURL("image/jpeg", 0.72);
 }
 
 function compressFileToJpeg(file: File): Promise<string> {

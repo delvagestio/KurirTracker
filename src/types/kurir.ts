@@ -1,7 +1,15 @@
 import type { CourierWorkSettings } from "@/types/courier-settings";
 import type { ShiftProfileRecord } from "@/types/schedule";
 
-export type UserRole = "kurir" | "owner";
+export type UserRole = "kurir" | "administrator";
+
+export const VEHICLE_OPTIONS = [
+  "Motor Kecil",
+  "Motor Sedang",
+  "Motor Besar",
+] as const;
+
+export type VehicleOption = (typeof VEHICLE_OPTIONS)[number];
 
 /**
  * Profil pengguna pada node `users/{userId}`.
@@ -11,6 +19,9 @@ export interface KurirUser {
   id: string;
   employeeId: string;
   name: string;
+  firstName?: string | null;
+  middleName?: string | null;
+  lastName?: string | null;
   email: string;
   phone: string;
   role: UserRole;
@@ -19,6 +30,7 @@ export interface KurirUser {
   joinDate: string;
   status: string;
   vehicle: string;
+  vehiclePlate?: string | null;
   avatarUrl: string;
   // Field tambahan PRD Versi 2
   tarifPerJam: number;

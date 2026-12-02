@@ -112,8 +112,12 @@ function toManagedCourierAccount(
     email: user.email,
     phone: user.phone,
     employeeId: user.employeeId,
+    role: user.role,
     area: user.area || "-",
-    vehicle: user.vehicle || "-",
+    vehicle: user.vehicle || "",
+    vehiclePlate: user.vehiclePlate ?? null,
+    birthDate: user.birthDate ?? null,
+    address: user.address ?? null,
     avatarUrl: user.avatarUrl || "/logo-icon.png",
     active: user.statusAktif !== false,
     deactivatedAt: user.deactivatedAt ?? null,
@@ -294,17 +298,31 @@ export async function createManagedCourier(
   const nowIso = new Date().toISOString();
   const id = `u-kurir-${Date.now().toString(36)}-${crypto.randomBytes(2).toString("hex")}`;
   const dailyRate = input.dailyRate ?? slaConfig.dailyRate ?? 150000;
+  const targetRole = input.role === "administrator" ? "administrator" : "kurir";
+  const firstName = input.firstName?.trim() || null;
+  const middleName = input.middleName?.trim() || null;
+  const lastName = input.lastName?.trim() || null;
+  const fullName =
+    [firstName, middleName, lastName].filter(Boolean).join(" ").trim() ||
+    input.name?.trim() ||
+    username;
+  const vehicle = (input.vehicle || "").trim();
+  const vehiclePlate = vehicle ? input.vehiclePlate?.trim().toUpperCase() || null : null;
 
   const newUser: KurirUser = {
     id,
-    nama: input.name.trim(),
-    name: input.name.trim(),
+    nama: fullName,
+    name: fullName,
+    firstName,
+    middleName,
+    lastName,
     username,
     email: normalizedEmail,
     noHp: normalizedPhone,
     phone: normalizedPhone,
-    role: "kurir",
-    position: "Kurir Pengiriman",
+    role: targetRole,
+    peran: targetRole,
+    position: targetRole === "administrator" ? "Administrator" : "Kurir Pengiriman",
     joinDate: nowIso.slice(0, 10),
     status: "Aktif",
     statusAktif: true,
@@ -312,10 +330,14 @@ export async function createManagedCourier(
     updatedAt: nowIso,
     employeeId,
     area: input.area.trim(),
-    vehicle: input.vehicle?.trim() || "Motor Operasional",
+    vehicle,
+    vehiclePlate,
+    address: input.address?.trim() || null,
+    birthDate: input.birthDate || null,
+    emergencyContact: input.emergencyContact ?? null,
     avatarUrl: "/logo-icon.png",
-    tarifPerJam: Math.round(dailyRate / 8),
-    dailyRate,
+    tarifPerJam: targetRole === "administrator" ? 0 : Math.round(dailyRate / 8),
+    dailyRate: targetRole === "administrator" ? 0 : dailyRate,
     mustChangePassword: true,
     deactivatedAt: null,
   };
@@ -766,12 +788,6 @@ export async function updateManagedCourierProfile(
   }
 
   const existingUser = normalizeUser(rawUser, courierId);
-  if (existingUser.role !== "kurir") {
-    return {
-      error: "Hanya akun ber-role kurir yang dapat diubah dari panel ini.",
-      status: 400,
-    };
-  }
 
   const nextEmployeeId =
     input.employeeId?.trim().toUpperCase() || existingUser.employeeId;
@@ -803,6 +819,15 @@ export async function updateManagedCourierProfile(
   const slaConfig = normalizeSlaConfig(rawSla);
   const nextDailyRate = input.dailyRate ?? existingUser.dailyRate;
   const nextName = input.name?.trim() || existingUser.name;
+  const nextRole = input.role ?? existingUser.role;
+  const nextVehicle =
+    input.vehicle !== undefined ? input.vehicle.trim() : existingUser.vehicle;
+  const nextVehiclePlate =
+    nextVehicle && nextVehicle !== "-"
+      ? input.vehiclePlate !== undefined
+        ? input.vehiclePlate?.trim().toUpperCase() || null
+        : existingUser.vehiclePlate ?? null
+      : null;
 
   const updatedUser: KurirUser = {
     ...existingUser,
@@ -814,10 +839,24 @@ export async function updateManagedCourierProfile(
     email: nextEmail,
     phone: nextPhone,
     noHp: nextPhone,
+    role: nextRole,
+    peran: nextRole,
     area: input.area?.trim() || existingUser.area,
-    vehicle:
-      input.vehicle !== undefined ? input.vehicle.trim() : existingUser.vehicle,
-    position: input.position?.trim() || existingUser.position,
+    vehicle: nextVehicle,
+    vehiclePlate: nextVehiclePlate,
+    address:
+      input.address !== undefined ? input.address : existingUser.address ?? null,
+    birthDate:
+      input.birthDate !== undefined
+        ? input.birthDate
+        : existingUser.birthDate ?? null,
+    emergencyContact:
+      input.emergencyContact !== undefined
+        ? input.emergencyContact
+        : existingUser.emergencyContact ?? null,
+    position:
+      input.position?.trim() ||
+      (nextRole === "administrator" ? "Administrator" : existingUser.position),
     dailyRate: nextDailyRate,
     tarifPerJam: Math.round(nextDailyRate / 8),
     updatedAt: nowIso,

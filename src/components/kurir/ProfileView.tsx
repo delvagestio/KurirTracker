@@ -21,8 +21,8 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { formatDateId, formatRupiah } from "@/lib/kurir-client-api";
-import type { SafeKurirUser } from "@/types/kurir";
+import { formatDateId, formatRupiah, kurirApi } from "@/lib/kurir-client-api";
+import { VEHICLE_OPTIONS, type SafeKurirUser } from "@/types/kurir";
 import { ChangePasswordCard } from "./ChangePasswordCard";
 import { ProfileCompletenessBanner } from "./ProfileCompletenessBanner";
 
@@ -131,8 +131,12 @@ export function ProfileView({
   // Form state
   const [name, setName] = useState(user.name);
   const [username, setUsername] = useState(user.username || "");
+  const [email, setEmail] = useState(user.email || "");
   const [phone, setPhone] = useState(user.phone);
-  const [vehicle, setVehicle] = useState(user.vehicle || "");
+  const [vehicle, setVehicle] = useState(
+    user.vehicle && user.vehicle !== "-" ? user.vehicle : "",
+  );
+  const [vehiclePlate, setVehiclePlate] = useState(user.vehiclePlate || "");
   const [address, setAddress] = useState(user.address || "");
   const [birthDate, setBirthDate] = useState(user.birthDate || "");
   const [emergencyName, setEmergencyName] = useState(
@@ -153,18 +157,36 @@ export function ProfileView({
       setSaveError("Nama lengkap minimal 2 karakter.");
       return;
     }
+    if (username.trim().length < 3) {
+      setSaveError("Username wajib diisi minimal 3 karakter.");
+      return;
+    }
+    if (!email.trim().includes("@")) {
+      setSaveError("Format email tidak valid.");
+      return;
+    }
     if (phone.replace(/\D/g, "").length < 8) {
       setSaveError("Nomor HP minimal 8 digit.");
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate.trim())) {
+      setSaveError("Tanggal lahir wajib diisi.");
+      return;
+    }
+    if (vehicle.trim() && !vehiclePlate.trim()) {
+      setSaveError("Nomor kendaraan wajib diisi jika kendaraan dipilih.");
       return;
     }
 
     const payload = {
       name: name.trim(),
-      username: username.trim() || null,
+      username: username.trim().toLowerCase(),
+      email: email.trim().toLowerCase(),
       phone: phone.trim(),
-      vehicle: vehicle.trim() || profile.vehicle,
+      vehicle: vehicle.trim(),
+      vehiclePlate: vehicle.trim() ? vehiclePlate.trim().toUpperCase() : null,
       address: address.trim() || null,
-      birthDate: birthDate.trim() || null,
+      birthDate: birthDate.trim(),
       emergencyContact:
         emergencyName.trim() && emergencyPhone.trim()
           ? { name: emergencyName.trim(), phone: emergencyPhone.trim() }
@@ -173,48 +195,16 @@ export function ProfileView({
 
     setSaving(true);
     try {
-      const res = await fetch("/api/kurir/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(payload),
-      });
-
-      if (res.ok) {
-        const data = (await res.json()) as { user?: SafeKurirUser };
-        const updated = data.user || { ...profile, ...payload };
-        setProfile(updated);
-        onUserUpdated?.(updated);
-        setEditing(false);
-        setSaveMessage("Profil Anda berhasil disimpan.");
-      } else if (res.status === 404) {
-        const updated: SafeKurirUser = {
-          ...profile,
-          ...payload,
-          nama: payload.name,
-          noHp: payload.phone,
-        };
-        setProfile(updated);
-        onUserUpdated?.(updated);
-        setEditing(false);
-        setSaveMessage("Profil berhasil diperbarui (mode pratinjau).");
-      } else {
-        const errBody = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        setSaveError(errBody.error || "Gagal menyimpan profil.");
-      }
-    } catch {
-      const updated: SafeKurirUser = {
-        ...profile,
-        ...payload,
-        nama: payload.name,
-        noHp: payload.phone,
-      };
+      const data = await kurirApi.updateOwnProfile(payload);
+      const updated = data.user || { ...profile, ...payload };
       setProfile(updated);
       onUserUpdated?.(updated);
       setEditing(false);
-      setSaveMessage("Profil berhasil diperbarui.");
+      setSaveMessage("Profil Anda berhasil disimpan.");
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : "Gagal menyimpan profil.",
+      );
     } finally {
       setSaving(false);
     }
@@ -242,27 +232,12 @@ export function ProfileView({
     setUploadingAvatar(true);
     try {
       const dataUrl = await compressAvatarToDataUrl(file);
-      const res = await fetch("/api/kurir/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ avatarUrl: dataUrl }),
-      });
-
-      if (!res.ok) {
-        const errBody = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        setSaveError(errBody.error || "Gagal mengunggah foto profil.");
-        return;
-      }
-
-      const data = (await res.json()) as { user?: SafeKurirUser };
+      const data = await kurirApi.updateOwnProfile({ avatarUrl: dataUrl });
       const updated = data.user || { ...profile, avatarUrl: dataUrl };
       setProfile(updated);
       onUserUpdated?.(updated);
       setSaveMessage(
-        "Foto profil berhasil diperbarui dan akan tampil di Dashboard Owner.",
+        "Foto profil berhasil diperbarui dan akan tampil di Dashboard Administrator.",
       );
     } catch (err) {
       setSaveError(
@@ -570,7 +545,7 @@ export function ProfileView({
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1 sm:col-span-2">
+            <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="prof-employee-id"
@@ -580,7 +555,7 @@ export function ProfileView({
                 </label>
                 <span className="inline-flex items-center gap-1 text-[10px] font-medium text-secondary">
                   <Lock className="w-3 h-3" />
-                  Hanya dapat diubah oleh Owner
+                  Hanya Administrator
                 </span>
               </div>
               <input
@@ -594,10 +569,27 @@ export function ProfileView({
             </div>
             <div className="space-y-1">
               <label
+                htmlFor="prof-username"
+                className="text-xs font-semibold text-on-surface-variant"
+              >
+                Username *
+              </label>
+              <input
+                id="prof-username"
+                type="text"
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="contoh: budi.kurir"
+                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+              />
+            </div>
+            <div className="space-y-1">
+              <label
                 htmlFor="prof-name"
                 className="text-xs font-semibold text-on-surface-variant"
               >
-                Nama Lengkap
+                Nama Lengkap *
               </label>
               <input
                 id="prof-name"
@@ -610,17 +602,18 @@ export function ProfileView({
             </div>
             <div className="space-y-1">
               <label
-                htmlFor="prof-username"
+                htmlFor="prof-email"
                 className="text-xs font-semibold text-on-surface-variant"
               >
-                Username (opsional)
+                Email *
               </label>
               <input
-                id="prof-username"
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="contoh: budi.kurir"
+                id="prof-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nama@email.com"
                 className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
               />
             </div>
@@ -629,7 +622,7 @@ export function ProfileView({
                 htmlFor="prof-phone"
                 className="text-xs font-semibold text-on-surface-variant"
               >
-                Nomor HP
+                Nomor HP *
               </label>
               <input
                 id="prof-phone"
@@ -642,17 +635,61 @@ export function ProfileView({
             </div>
             <div className="space-y-1">
               <label
+                htmlFor="prof-birth"
+                className="text-xs font-semibold text-on-surface-variant"
+              >
+                Tanggal Lahir *
+              </label>
+              <input
+                id="prof-birth"
+                type="date"
+                required
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+              />
+            </div>
+            <div className="space-y-1">
+              <label
                 htmlFor="prof-vehicle"
                 className="text-xs font-semibold text-on-surface-variant"
               >
-                Kendaraan
+                Kendaraan (Opsional)
+              </label>
+              <select
+                id="prof-vehicle"
+                value={vehicle}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setVehicle(val);
+                  if (!val) setVehiclePlate("");
+                }}
+                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+              >
+                <option value="">Tidak ada / Pilih kendaraan</option>
+                {VEHICLE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label
+                htmlFor="prof-vehicle-plate"
+                className="text-xs font-semibold text-on-surface-variant"
+              >
+                Nomor Kendaraan {vehicle ? "*" : "(Opsional)"}
               </label>
               <input
-                id="prof-vehicle"
+                id="prof-vehicle-plate"
                 type="text"
-                value={vehicle}
-                onChange={(e) => setVehicle(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+                required={Boolean(vehicle)}
+                disabled={!vehicle}
+                value={vehiclePlate}
+                onChange={(e) => setVehiclePlate(e.target.value.toUpperCase())}
+                placeholder={vehicle ? "B 1234 XYZ" : "Pilih kendaraan dulu"}
+                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm font-mono uppercase text-on-surface disabled:opacity-50"
               />
             </div>
             <div className="space-y-1 sm:col-span-2">
@@ -660,7 +697,7 @@ export function ProfileView({
                 htmlFor="prof-address"
                 className="text-xs font-semibold text-on-surface-variant"
               >
-                Alamat Domisili
+                Alamat Domisili (Opsional)
               </label>
               <input
                 id="prof-address"
@@ -668,21 +705,6 @@ export function ProfileView({
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Jl. Merdeka No. 10, Jakarta"
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="prof-birth"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Tanggal Lahir
-              </label>
-              <input
-                id="prof-birth"
-                type="date"
-                value={birthDate}
-                onChange={(e) => setBirthDate(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
               />
             </div>
@@ -758,9 +780,18 @@ export function ProfileView({
           {profile.role === "kurir" && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-surface-container-low text-secondary border border-surface-variant/60 shrink-0">
               <Lock className="w-2.5 h-2.5" />
-              Dikelola Owner
+              Dikelola Administrator
             </span>
           )}
+        </div>
+        <div className="py-3 flex items-center gap-3">
+          <UserCheck className="w-4 h-4 text-primary shrink-0" />
+          <div className="min-w-0">
+            <p className="text-[11px] text-secondary">Username</p>
+            <p className="text-sm font-medium text-on-surface truncate">
+              {profile.username || "-"}
+            </p>
+          </div>
         </div>
         <div className="py-3 flex items-center gap-3">
           <Mail className="w-4 h-4 text-primary shrink-0" />
@@ -792,7 +823,20 @@ export function ProfileView({
           <div>
             <p className="text-[11px] text-secondary">Kendaraan</p>
             <p className="text-sm font-medium text-on-surface">
-              {profile.vehicle}
+              {profile.vehicle && profile.vehicle !== "-"
+                ? profile.vehiclePlate
+                  ? `${profile.vehicle} · ${profile.vehiclePlate}`
+                  : profile.vehicle
+                : "-"}
+            </p>
+          </div>
+        </div>
+        <div className="py-3 flex items-center gap-3">
+          <Calendar className="w-4 h-4 text-primary shrink-0" />
+          <div>
+            <p className="text-[11px] text-secondary">Tanggal Lahir</p>
+            <p className="text-sm font-medium text-on-surface">
+              {profile.birthDate ? formatDateId(profile.birthDate) : "-"}
             </p>
           </div>
         </div>

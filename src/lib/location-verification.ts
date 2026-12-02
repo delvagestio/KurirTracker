@@ -117,18 +117,16 @@ export function verifyAttendanceLocation(params: {
     }
   }
 
-  // Ambang akurasi GPS PRD 3.10: bila akurasi lebih kasar dari radius checkpoint -> lokasi tidak terbaca
-  if (
-    !Number.isFinite(params.accuracy) ||
-    params.accuracy > nearest.radiusMeters
-  ) {
+  const maxAcceptableAccuracy = Math.max(nearest.radiusMeters * 3, 500);
+
+  if (!Number.isFinite(params.accuracy) || params.accuracy > maxAcceptableAccuracy) {
     return {
       locationStatus: "location_unavailable",
       checkpointId: nearest.id,
       checkpointName: nearest.name,
       distanceMeters: minDistance,
       checkpointRadiusMeters: nearest.radiusMeters,
-      reason: `Akurasi GPS (±${Math.round(params.accuracy)}m) lebih kasar daripada radius checkpoint (${nearest.radiusMeters}m).`,
+      reason: `Akurasi GPS (±${Math.round(params.accuracy)}m) terlalu kasar (batas maks ${maxAcceptableAccuracy}m).`,
     };
   }
 
@@ -140,6 +138,17 @@ export function verifyAttendanceLocation(params: {
       distanceMeters: minDistance,
       checkpointRadiusMeters: nearest.radiusMeters,
       reason: `Berada dalam radius ${nearest.name} (${minDistance}m / ${nearest.radiusMeters}m).`,
+    };
+  }
+
+  if (params.accuracy > nearest.radiusMeters) {
+    return {
+      locationStatus: "location_unavailable",
+      checkpointId: nearest.id,
+      checkpointName: nearest.name,
+      distanceMeters: minDistance,
+      checkpointRadiusMeters: nearest.radiusMeters,
+      reason: `Akurasi GPS (±${Math.round(params.accuracy)}m) lebih kasar daripada radius checkpoint (${nearest.radiusMeters}m).`,
     };
   }
 

@@ -59,8 +59,12 @@ export async function registerCourierAccount(
 
   const normalizedEmail = input.email.trim().toLowerCase();
   const normalizedPhone = input.phone.trim();
+  const requestedUsername = input.username?.trim().toLowerCase();
   const emailKey = normalizeLoginKey(normalizedEmail);
   const phoneKey = normalizeLoginKey(normalizedPhone);
+  const requestedUsernameKey = requestedUsername
+    ? normalizeLoginKey(requestedUsername)
+    : "";
 
   if (emailKey && rawUserIndex?.[emailKey]) {
     return {
@@ -74,6 +78,12 @@ export async function registerCourierAccount(
       status: 409,
     };
   }
+  if (requestedUsernameKey && rawUserIndex?.[requestedUsernameKey]) {
+    return {
+      error: "Username sudah terdaftar. Silakan gunakan username lain.",
+      status: 409,
+    };
+  }
 
   const slaConfig = normalizeSlaConfig(rawSla);
   const existingCouriers = Object.values(rawUsers || {}).filter(
@@ -84,6 +94,7 @@ export async function registerCourierAccount(
   const id = `u-kurir-${Date.now().toString(36)}-${crypto.randomBytes(2).toString("hex")}`;
   const employeeId = `KRR-${String(existingCouriers + 101).padStart(3, "0")}`;
   const baseUsername =
+    requestedUsername ||
     normalizedEmail.split("@")[0]?.replace(/[^a-z0-9._-]/g, "") ||
     employeeId.toLowerCase();
   const usernameKey = normalizeLoginKey(baseUsername);
@@ -92,12 +103,25 @@ export async function registerCourierAccount(
       ? baseUsername
       : `${baseUsername}.${crypto.randomBytes(2).toString("hex")}`;
 
+  const firstName = input.firstName?.trim() || null;
+  const middleName = input.middleName?.trim() || null;
+  const lastName = input.lastName?.trim() || null;
+  const fullName =
+    [firstName, middleName, lastName].filter(Boolean).join(" ").trim() ||
+    input.name?.trim() ||
+    username;
+  const vehicle = (input.vehicle || "").trim();
+  const vehiclePlate = vehicle ? input.vehiclePlate?.trim().toUpperCase() || null : null;
+
   const dailyRate = slaConfig.dailyRate ?? 150000;
   const newUser: KurirUser = {
     id,
     employeeId,
-    name: input.name.trim(),
-    nama: input.name.trim(),
+    name: fullName,
+    nama: fullName,
+    firstName,
+    middleName,
+    lastName,
     username,
     email: normalizedEmail,
     phone: normalizedPhone,
@@ -109,7 +133,11 @@ export async function registerCourierAccount(
     joinDate: nowIso.slice(0, 10),
     status: "Aktif",
     statusAktif: true,
-    vehicle: input.vehicle?.trim() || "Motor Operasional",
+    vehicle,
+    vehiclePlate,
+    address: input.address?.trim() || null,
+    birthDate: input.birthDate || null,
+    emergencyContact: input.emergencyContact ?? null,
     avatarUrl: "/logo-icon.png",
     tarifPerJam: Math.round(dailyRate / 8),
     dailyRate,
@@ -483,6 +511,21 @@ export async function updateOwnProfile(
   const existing = normalizeUser(rawUser, actor.id);
   const nowIso = new Date().toISOString();
 
+  const nextEmail = input.email?.trim().toLowerCase() || existing.email;
+  const oldEmailKey = normalizeLoginKey(existing.email);
+  const newEmailKey = normalizeLoginKey(nextEmail);
+  if (newEmailKey && newEmailKey !== oldEmailKey) {
+    const conflict = rawUserIndex?.[newEmailKey];
+    const conflictUid =
+      typeof conflict === "string" ? conflict : conflict?.userId;
+    if (conflictUid && conflictUid !== actor.id) {
+      return {
+        error: "Email sudah digunakan oleh akun lain.",
+        status: 409,
+      };
+    }
+  }
+
   const nextPhone = input.phone?.trim() || existing.phone;
   const oldPhoneKey = normalizeLoginKey(existing.phone);
   const newPhoneKey = normalizeLoginKey(nextPhone);
@@ -518,17 +561,37 @@ export async function updateOwnProfile(
     }
   }
 
+  const nextVehicle =
+    input.vehicle !== undefined ? input.vehicle.trim() : existing.vehicle;
+  const nextVehiclePlate =
+    nextVehicle && nextVehicle !== "-"
+      ? input.vehiclePlate !== undefined
+        ? input.vehiclePlate?.trim().toUpperCase() || null
+        : existing.vehiclePlate ?? null
+      : null;
+
+  if (
+    (input.vehicle !== undefined || input.vehiclePlate !== undefined) &&
+    nextVehicle &&
+    nextVehicle !== "-" &&
+    !nextVehiclePlate
+  ) {
+    return {
+      error: "Nomor kendaraan wajib diisi jika kendaraan dipilih.",
+      status: 400,
+    };
+  }
+
   const updatedUser: KurirUser = {
     ...existing,
     name: input.name?.trim() || existing.name,
     nama: input.name?.trim() || existing.name,
     username: nextUsername,
+    email: nextEmail,
     phone: nextPhone,
     noHp: nextPhone,
-    vehicle:
-      input.vehicle !== undefined
-        ? input.vehicle.trim() || existing.vehicle
-        : existing.vehicle,
+    vehicle: nextVehicle,
+    vehiclePlate: nextVehiclePlate,
     address: input.address !== undefined ? input.address : existing.address ?? null,
     birthDate:
       input.birthDate !== undefined ? input.birthDate : existing.birthDate ?? null,
@@ -562,6 +625,17 @@ export async function updateOwnProfile(
     [`users/${actor.id}`]: updatedUser,
     [`auditLog/${auditEntry.id}`]: auditEntry,
   };
+
+  if (newEmailKey !== oldEmailKey) {
+    if (oldEmailKey) updates[`userIndex/${oldEmailKey}`] = null;
+    if (newEmailKey) {
+      updates[`userIndex/${newEmailKey}`] = {
+        userId: actor.id,
+        keyType: "email",
+        updatedAt: nowIso,
+      } satisfies UserIndexEntry;
+    }
+  }
 
   if (newPhoneKey !== oldPhoneKey) {
     if (oldPhoneKey) updates[`userIndex/${oldPhoneKey}`] = null;

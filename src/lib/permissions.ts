@@ -41,7 +41,7 @@ export const ROLE_PERMISSIONS: Record<
     profile: ["read-own", "update-own"],
     checkpoints: ["scan", "read-own"],
   },
-  owner: {
+  administrator: {
     attendance: ["read-own", "read-any", "clock-in", "clock-out"],
     shifts: ["read-own", "read-any"],
     schedules: ["read-own", "read-any", "create", "update", "cancel"],
@@ -56,14 +56,18 @@ export const ROLE_PERMISSIONS: Record<
 } as const;
 
 export const DEFAULT_ROLE: AppRole = "kurir";
-export const OWNER_ROLES: readonly AppRole[] = ["owner"] as const;
+export const OWNER_ROLES: readonly AppRole[] = ["administrator"] as const;
 
 export function isValidRole(value: unknown): value is AppRole {
-  return value === "kurir" || value === "owner";
+  return value === "kurir" || value === "administrator";
 }
 
 export function isOwnerRole(role: string | null | undefined): boolean {
-  return role === "owner";
+  return role === "administrator" || role === "owner";
+}
+
+export function normalizeUserRole(role: string | null | undefined): AppRole {
+  return isOwnerRole(role) ? "administrator" : "kurir";
 }
 
 /**

@@ -38,8 +38,12 @@ export interface ManagedCourierAccount {
   email: string;
   phone: string;
   employeeId: string;
+  role?: "kurir" | "administrator";
   area: string;
   vehicle: string;
+  vehiclePlate?: string | null;
+  birthDate?: string | null;
+  address?: string | null;
   avatarUrl: string;
   active: boolean;
   deactivatedAt: string | null;

@@ -8,6 +8,8 @@ const AVATAR_DATA_URL_REGEX =
 
 const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const USERNAME_REGEX = /^[a-zA-Z0-9._-]+$/;
+const VEHICLE_VALUES = ["Motor Kecil", "Motor Sedang", "Motor Besar"] as const;
 
 /**
  * Maksimal ukuran string data URL foto (~195 KB biner) agar hemat bandwidth RTDB.
@@ -312,22 +314,43 @@ export const courierCheckpointSchema = z
 
 export const createCourierSchema = z
   .object({
-    name: z.string().trim().min(2, "Nama kurir minimal 2 karakter.").max(120),
+    name: z.string().trim().min(2, "Nama kurir minimal 2 karakter.").max(120).optional(),
+    firstName: z.string().trim().min(1, "Nama depan wajib diisi.").max(60).optional(),
+    middleName: z.string().trim().max(60).optional().nullable(),
+    lastName: z.string().trim().min(1, "Nama belakang wajib diisi.").max(60).optional(),
     username: z
       .string()
       .trim()
       .min(3, "Username minimal 3 karakter.")
       .max(40)
       .regex(
-        /^[a-zA-Z0-9._-]+$/,
+        USERNAME_REGEX,
         "Username hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.",
       )
       .optional(),
     email: z.string().trim().email("Format email tidak valid.").max(160),
     phone: z.string().trim().min(8, "Nomor HP minimal 8 digit.").max(24),
     employeeId: z.string().trim().min(2, "ID Karyawan minimal 2 karakter.").max(32).optional(),
+    role: z.enum(["kurir", "administrator"]).optional().default("kurir"),
     area: z.string().trim().min(2, "Area operasional minimal 2 karakter.").max(120),
-    vehicle: z.string().trim().max(80).optional(),
+    birthDate: z
+      .string()
+      .regex(DATE_YMD_REGEX, "Format tanggal lahir harus YYYY-MM-DD.")
+      .optional()
+      .nullable(),
+    vehicle: z
+      .union([z.literal(""), z.enum(VEHICLE_VALUES), z.string().trim().max(80)])
+      .optional(),
+    vehiclePlate: z.string().trim().max(24).optional().nullable(),
+    address: z.string().trim().max(300).optional().nullable(),
+    emergencyContact: z
+      .object({
+        name: z.string().trim().min(2).max(120),
+        phone: z.string().trim().min(8).max(24),
+      })
+      .strict()
+      .optional()
+      .nullable(),
     dailyRate: z.number().int().min(0).max(10_000_000).optional(),
     temporaryPassword: z
       .string()
@@ -398,20 +421,48 @@ export const updateManagedCourierProfileSchema = z
       .min(3, "Username minimal 3 karakter.")
       .max(40)
       .regex(
-        /^[a-zA-Z0-9._-]+$/,
+        USERNAME_REGEX,
         "Username hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.",
       )
       .optional(),
     email: z.string().trim().email("Format email tidak valid.").max(160).optional(),
     phone: z.string().trim().min(8, "Nomor HP minimal 8 digit.").max(24).optional(),
+    role: z.enum(["kurir", "administrator"]).optional(),
     area: z.string().trim().min(2, "Area operasional minimal 2 karakter.").max(120).optional(),
-    vehicle: z.string().trim().max(80).optional(),
+    birthDate: z
+      .string()
+      .regex(DATE_YMD_REGEX, "Format tanggal lahir harus YYYY-MM-DD.")
+      .optional()
+      .nullable(),
+    vehicle: z
+      .union([z.literal(""), z.enum(VEHICLE_VALUES), z.string().trim().max(80)])
+      .optional(),
+    vehiclePlate: z.string().trim().max(24).optional().nullable(),
+    address: z.string().trim().max(300).optional().nullable(),
+    emergencyContact: z
+      .object({
+        name: z.string().trim().min(2).max(120),
+        phone: z.string().trim().min(8).max(24),
+      })
+      .strict()
+      .optional()
+      .nullable(),
     position: z.string().trim().min(2).max(120).optional(),
     dailyRate: z.number().int().min(0).max(10_000_000).optional(),
   })
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), {
     message: "Minimal satu data akun kurir harus diisi.",
+  })
+  .superRefine((d, ctx) => {
+    const veh = (d.vehicle || "").trim();
+    if (veh && veh !== "-" && !(d.vehiclePlate || "").trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["vehiclePlate"],
+        message: "Nomor kendaraan wajib diisi jika kendaraan dipilih.",
+      });
+    }
   });
 
 export const createShiftProfileSchema = z
@@ -499,17 +550,65 @@ export const resetPasswordSchema = z
 
 export const registerCourierSchema = z
   .object({
-    name: z.string().trim().min(2, "Nama lengkap minimal 2 karakter.").max(120),
+    name: z.string().trim().min(2, "Nama lengkap minimal 2 karakter.").max(120).optional(),
+    firstName: z.string().trim().min(1, "Nama depan wajib diisi.").max(60).optional(),
+    middleName: z.string().trim().max(60).optional().nullable(),
+    lastName: z.string().trim().min(1, "Nama belakang wajib diisi.").max(60).optional(),
+    username: z
+      .string()
+      .trim()
+      .min(3, "Username minimal 3 karakter.")
+      .max(40)
+      .regex(
+        USERNAME_REGEX,
+        "Username hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.",
+      )
+      .optional(),
     email: z.string().trim().email("Format email tidak valid.").max(160),
     phone: z.string().trim().min(8, "Nomor HP minimal 8 digit.").max(24),
     area: z.string().trim().min(2, "Area operasional wajib diisi.").max(120),
-    vehicle: z.string().trim().max(80).optional(),
+    birthDate: z
+      .string()
+      .regex(DATE_YMD_REGEX, "Tanggal lahir wajib diisi (YYYY-MM-DD).")
+      .optional(),
+    vehicle: z
+      .union([z.literal(""), z.enum(VEHICLE_VALUES), z.string().trim().max(80)])
+      .optional(),
+    vehiclePlate: z.string().trim().max(24).optional().nullable(),
+    address: z.string().trim().max(300).optional().nullable(),
+    emergencyContact: z
+      .object({
+        name: z.string().trim().min(2).max(120),
+        phone: z.string().trim().min(8).max(24),
+      })
+      .strict()
+      .optional()
+      .nullable(),
     password: z
       .string()
       .min(6, "Kata sandi minimal 6 karakter.")
       .max(128),
   })
-  .strict();
+  .strict()
+  .superRefine((d, ctx) => {
+    const hasSplitName = Boolean(d.firstName?.trim() && d.lastName?.trim());
+    const hasFullName = Boolean(d.name && d.name.trim().length >= 2);
+    if (!hasSplitName && !hasFullName) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["firstName"],
+        message: "Nama depan dan nama belakang wajib diisi.",
+      });
+    }
+    const veh = (d.vehicle || "").trim();
+    if (veh && veh !== "-" && !(d.vehiclePlate || "").trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["vehiclePlate"],
+        message: "Nomor kendaraan wajib diisi jika kendaraan dipilih.",
+      });
+    }
+  });
 
 export const updateProfileSchema = z
   .object({
@@ -520,13 +619,17 @@ export const updateProfileSchema = z
       .min(3, "Username minimal 3 karakter.")
       .max(40)
       .regex(
-        /^[a-zA-Z0-9._-]+$/,
+        USERNAME_REGEX,
         "Username hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.",
       )
       .nullable()
       .optional(),
+    email: z.string().trim().email("Format email tidak valid.").max(160).optional(),
     phone: z.string().trim().min(8, "Nomor HP minimal 8 digit.").max(24).optional(),
-    vehicle: z.string().trim().max(80).optional(),
+    vehicle: z
+      .union([z.literal(""), z.enum(VEHICLE_VALUES), z.string().trim().max(80)])
+      .optional(),
+    vehiclePlate: z.string().trim().max(24).nullable().optional(),
     address: z.string().trim().max(300).nullable().optional(),
     birthDate: z
       .string()
@@ -557,6 +660,16 @@ export const updateProfileSchema = z
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), {
     message: "Minimal satu field profil harus diisi.",
+  })
+  .superRefine((d, ctx) => {
+    const veh = (d.vehicle || "").trim();
+    if (veh && veh !== "-" && d.vehiclePlate !== undefined && !(d.vehiclePlate || "").trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["vehiclePlate"],
+        message: "Nomor kendaraan wajib diisi jika kendaraan dipilih.",
+      });
+    }
   });
 
 export const changePasswordSchema = z

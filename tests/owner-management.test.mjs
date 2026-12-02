@@ -29,7 +29,7 @@ test.after(() => {
 test("owner manages courier CRUD (add, edit profile, deactivate, delete) and geo-tagging + shift profile linkage", async () => {
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
-  const owner = users.find((u) => u.role === "owner");
+  const owner = users.find((u) => u.role === "administrator");
   assert.ok(owner);
 
   const rbacRes = await courierService.createManagedCourier(owner, {

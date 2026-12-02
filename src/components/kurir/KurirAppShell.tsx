@@ -73,7 +73,7 @@ export function KurirAppShell({ allowedRoles, children }: KurirAppShellProps) {
     return <KurirLoadingScreen />;
   }
 
-  const isOwner = user.role === "owner";
+  const isOwner = user.role === "administrator";
   const currentTitle = getPageTitleForRoute(pathname, user.role);
   const containerMaxClass = isOwner
     ? "max-w-7xl mx-auto w-full"
@@ -137,15 +137,15 @@ export function KurirAppShell({ allowedRoles, children }: KurirAppShellProps) {
                   <span>Jadwal Shift</span>
                 </Link>
                 <Link
-                  href={KURIR_ROUTES.izin}
+                  href={KURIR_ROUTES.timeoff}
                   className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                    pathname === KURIR_ROUTES.izin
+                    pathname === KURIR_ROUTES.timeoff
                       ? "bg-primary-container text-white shadow-xs"
                       : "text-secondary hover:text-on-surface"
                   }`}
                 >
                   <FileCheck2 className="w-4 h-4" />
-                  <span>Izin</span>
+                  <span>Time Off</span>
                 </Link>
                 <Link
                   href={KURIR_ROUTES.kesesuaian}
@@ -309,15 +309,15 @@ export function KurirAppShell({ allowedRoles, children }: KurirAppShellProps) {
                 <span className="text-[11px]">Jadwal</span>
               </Link>
               <Link
-                href={KURIR_ROUTES.izin}
+                href={KURIR_ROUTES.timeoff}
                 className={`flex flex-col items-center justify-center min-w-[52px] gap-0.5 ${
-                  pathname === KURIR_ROUTES.izin
+                  pathname === KURIR_ROUTES.timeoff
                     ? "text-primary-container font-semibold"
                     : "text-secondary"
                 }`}
               >
                 <FileCheck2 className="w-5 h-5" />
-                <span className="text-[11px]">Izin</span>
+                <span className="text-[11px]">Time Off</span>
               </Link>
               <Link
                 href={KURIR_ROUTES.kesesuaian}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { kurirApi } from "@/lib/kurir-client-api";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -40,48 +41,22 @@ export function ForgotPasswordFlow({
 
     setLoading(true);
     try {
-      const res = await fetch("/api/kurir/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier: trimmed }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          message?: string;
-          resetToken?: string;
-        };
-        setStatusMessage(
-          data.message ||
-            "Jika akun terdaftar, kode reset berlaku selama 30 menit telah dibuat.",
-        );
-        if (data.resetToken) {
-          setDevResetHint(data.resetToken);
-          setToken(data.resetToken);
-        }
-        setStep("reset");
-      } else if (res.status === 404) {
-        // Fallback frontend-first saat endpoint backend belum tersedia
-        const mockCode = "RST-2026-DEMO";
-        setDevResetHint(mockCode);
-        setToken(mockCode);
-        setStatusMessage(
-          "Permintaan reset diterima (mode pratinjau). Masukkan kode reset dan kata sandi baru Anda.",
-        );
-        setStep("reset");
-      } else {
-        const errBody = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        setError(errBody.error || "Gagal memproses permintaan reset sandi.");
-      }
-    } catch {
-      const mockCode = "RST-2026-DEMO";
-      setDevResetHint(mockCode);
-      setToken(mockCode);
+      const data = await kurirApi.forgotPassword(trimmed);
       setStatusMessage(
-        "Permintaan reset diterima (mode pratinjau). Masukkan kode reset dan kata sandi baru Anda.",
+        data.message ||
+          "Jika akun terdaftar, kode reset berlaku selama 30 menit telah dibuat.",
       );
+      if (data.devResetToken) {
+        setDevResetHint(data.devResetToken);
+        setToken(data.devResetToken);
+      }
       setStep("reset");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memproses permintaan reset sandi.",
+      );
     } finally {
       setLoading(false);
     }
@@ -106,26 +81,14 @@ export function ForgotPasswordFlow({
 
     setLoading(true);
     try {
-      const res = await fetch("/api/kurir/auth/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          token: token.trim(),
-          newPassword,
-        }),
-      });
-      if (res.ok || res.status === 404) {
-        setStep("done");
-      } else {
-        const errBody = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        setError(
-          errBody.error || "Token reset tidak valid atau sudah kedaluwarsa.",
-        );
-      }
-    } catch {
+      await kurirApi.resetPassword(token.trim(), newPassword);
       setStep("done");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Token reset tidak valid atau sudah kedaluwarsa.",
+      );
     } finally {
       setLoading(false);
     }

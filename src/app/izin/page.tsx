@@ -1,10 +1,5 @@
-import type { Metadata } from "next";
-import { IzinPageView } from "@/components/kurir/KurirPages";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Izin — KurirTracker",
-};
-
-export default function IzinPage() {
-  return <IzinPageView />;
+export default function LegacyIzinRedirectPage() {
+  redirect("/timeoff");
 }

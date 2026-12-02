@@ -213,12 +213,12 @@ test("login supports email and username only (rejects phone and employeeId); ses
     { userAgent: "unit-test-owner" },
   );
   assert.ok(byEmail);
-  assert.equal(byEmail.user.role, "owner");
+  assert.equal(byEmail.user.role, "administrator");
 
   const storedSession = await rtdb.rtdbGet(`sessions/${byEmail.sessionId}`);
   assert.ok(storedSession);
   assert.equal(storedSession.userId, "usr-owner-1");
-  assert.equal(storedSession.peran, "owner");
+  assert.equal(storedSession.peran, "administrator");
   assert.notEqual(storedSession.tokenHash, byEmail.token);
   assert.equal(
     storedSession.tokenHash,
@@ -277,7 +277,7 @@ test("login supports email and username only (rejects phone and employeeId); ses
 });
 
 test("RBAC permissions matrix enforces kurir vs owner boundaries", () => {
-  assert.equal(permissions.isOwnerRole("owner"), true);
+  assert.equal(permissions.isOwnerRole("administrator"), true);
   assert.equal(permissions.isOwnerRole("kurir"), false);
 
   assert.equal(
@@ -316,7 +316,7 @@ test("RBAC permissions matrix enforces kurir vs owner boundaries", () => {
   );
 
   assert.equal(
-    permissions.hasPermissions("owner", {
+    permissions.hasPermissions("administrator", {
       couriers: ["read-any"],
       slaConfig: ["read", "update"],
       reports: ["read-any", "export-csv"],

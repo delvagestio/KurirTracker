@@ -1,17 +1,19 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
+  AlarmClockPlus,
   CalendarDays,
+  CalendarOff,
   CheckCircle2,
   ChevronRight,
   Clock,
-  FileText,
+  Info,
   LogIn,
   LogOut,
   MapPin,
   RefreshCw,
-  ScanLine,
-  UserCheck,
+  Wallet,
 } from "lucide-react";
 import { LocationStatusBadge } from "@/components/kurir/ComplianceStatusBadge";
 import {
@@ -56,6 +58,14 @@ export function CourierHomeView({
   onOpenProfile,
   onOpenHistory,
 }: CourierHomeViewProps) {
+  const [featureNotice, setFeatureNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!featureNotice) return;
+    const id = window.setTimeout(() => setFeatureNotice(null), 3000);
+    return () => window.clearTimeout(id);
+  }, [featureNotice]);
+
   const todayStr = getTodayYmdClient();
   const todayRecord = records.find((r) => r.date === todayStr);
   const openShift = records.find((r) => !r.clockOutAt);
@@ -89,6 +99,7 @@ export function CourierHomeView({
           <button
             type="button"
             onClick={onOpenProfile}
+            data-testid="beranda-profile-btn"
             className="flex items-center gap-3 min-w-0 text-left group"
           >
             <div className="relative shrink-0">
@@ -262,63 +273,85 @@ export function CourierHomeView({
       {/* Quick Menu Shortcuts (Edge-to-Edge Full Width) */}
       <section
         data-testid="beranda-quick-menu"
-        className="w-full mt-4 bg-surface-container-lowest border-y border-surface-variant/60 px-4 py-4 grid grid-cols-4 gap-2"
+        className="w-full mt-4 bg-surface-container-lowest border-y border-surface-variant/60 px-4 py-4 space-y-3"
       >
-        <button
-          type="button"
-          onClick={onOpenSchedule}
-          data-testid="quick-menu-jadwal"
-          className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
-        >
-          <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
-            <CalendarDays className="w-5 h-5" />
-          </span>
-          <span className="text-[11px] font-semibold text-on-surface">
-            Jadwal
-          </span>
-        </button>
+        <div className="grid grid-cols-4 gap-2">
+          <button
+            type="button"
+            onClick={onOpenSchedule}
+            data-testid="quick-menu-jadwal"
+            className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
+          >
+            <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
+              <CalendarDays className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-semibold text-on-surface">
+              Jadwal
+            </span>
+          </button>
 
-        <button
-          type="button"
-          onClick={onOpenLeave}
-          data-testid="quick-menu-izin"
-          className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
-        >
-          <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
-            <FileText className="w-5 h-5" />
-          </span>
-          <span className="text-[11px] font-semibold text-on-surface">
-            Izin
-          </span>
-        </button>
+          <button
+            type="button"
+            onClick={onOpenLeave}
+            data-testid="quick-menu-timeoff"
+            className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
+          >
+            <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
+              <CalendarOff className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-semibold text-on-surface">
+              Time Off
+            </span>
+          </button>
 
-        <button
-          type="button"
-          onClick={openShift ? onStartClockOut : onStartClockIn}
-          data-testid="quick-menu-absensi"
-          className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
-        >
-          <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
-            <ScanLine className="w-5 h-5" />
-          </span>
-          <span className="text-[11px] font-semibold text-on-surface">
-            {openShift ? "Clock-Out" : "Absensi"}
-          </span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setFeatureNotice("Fitur belum tersedia")}
+            data-testid="quick-menu-overtime"
+            className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
+          >
+            <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
+              <AlarmClockPlus className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-semibold text-on-surface">
+              Overtime
+            </span>
+          </button>
 
-        <button
-          type="button"
-          onClick={onOpenProfile}
-          data-testid="quick-menu-profil"
-          className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
-        >
-          <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
-            <UserCheck className="w-5 h-5" />
-          </span>
-          <span className="text-[11px] font-semibold text-on-surface">
-            Profil
-          </span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setFeatureNotice("Fitur belum tersedia")}
+            data-testid="quick-menu-income"
+            className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
+          >
+            <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
+              <Wallet className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-semibold text-on-surface">
+              Income
+            </span>
+          </button>
+        </div>
+
+        {featureNotice && (
+          <div
+            role="status"
+            data-testid="feature-unavailable-notice"
+            className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-medium text-amber-900 flex items-center justify-between gap-2"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Info className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>{featureNotice}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setFeatureNotice(null)}
+              className="text-[11px] font-semibold text-amber-800 hover:underline"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Recent Attendance History (Edge-to-Edge Full Width) */}

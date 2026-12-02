@@ -1,3 +1,4 @@
+import { handleStaticApiRequest, StaticApiError } from "@/lib/static-rtdb-client";
 import type { ComplianceBoardResponse } from "@/types/compliance";
 import type {
   CourierCheckpoint,
@@ -144,6 +145,25 @@ async function apiRequest<T>(
   } = {},
 ): Promise<T> {
   const method = options.method ?? "GET";
+
+  if (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1") {
+    try {
+      return await handleStaticApiRequest<T>(
+        path,
+        method,
+        options.body as Record<string, unknown> | undefined,
+      );
+    } catch (err) {
+      if (err instanceof StaticApiError) {
+        throw new KurirApiError(err.message, err.status);
+      }
+      throw new KurirApiError(
+        err instanceof Error ? err.message : "Gagal terhubung ke Firebase RTDB.",
+        500,
+      );
+    }
+  }
+
   const hasBody = options.body !== undefined;
   const headers: Record<string, string> = {};
   if (hasBody) {
@@ -209,6 +229,36 @@ export const kurirApi = {
 
   me: () => apiRequest<MeResponse>("/api/kurir/auth/me"),
 
+  register: (payload: Record<string, unknown>) =>
+    apiRequest<{ user?: import("@/types/kurir").SafeKurirUser }>(
+      "/api/kurir/auth/register",
+      { method: "POST", body: payload },
+    ),
+
+  forgotPassword: (identifier: string) =>
+    apiRequest<{ message?: string; devResetToken?: string; devResetUrl?: string }>(
+      "/api/kurir/auth/forgot-password",
+      { method: "POST", body: { identifier } },
+    ),
+
+  resetPassword: (token: string, newPassword: string) =>
+    apiRequest<{ message?: string }>("/api/kurir/auth/reset-password", {
+      method: "POST",
+      body: { token, newPassword },
+    }),
+
+  updateOwnProfile: (payload: Record<string, unknown>) =>
+    apiRequest<{ user?: import("@/types/kurir").SafeKurirUser }>(
+      "/api/kurir/profile",
+      { method: "PATCH", body: payload },
+    ),
+
+  changeOwnPassword: (currentPassword: string, newPassword: string) =>
+    apiRequest<{ ok?: boolean; revokedOtherSessions?: number }>(
+      "/api/kurir/profile/change-password",
+      { method: "POST", body: { currentPassword, newPassword } },
+    ),
+
   couriers: () =>
     apiRequest<CouriersResponse>("/api/kurir/couriers", { useEtag: true }),
 
@@ -225,12 +275,20 @@ export const kurirApi = {
     }>(`/api/kurir/couriers?includeInactive=${includeInactive ? "true" : "false"}`),
 
   createCourier: (payload: {
-    name: string;
+    name?: string;
+    firstName?: string;
+    middleName?: string | null;
+    lastName?: string;
     username?: string;
     email: string;
     phone: string;
+    role?: "kurir" | "administrator";
     area: string;
+    birthDate?: string | null;
     vehicle?: string;
+    vehiclePlate?: string | null;
+    address?: string | null;
+    emergencyContact?: { name: string; phone: string } | null;
     temporaryPassword: string;
     workDays?: number[];
     defaultStartTime?: string;
@@ -251,8 +309,13 @@ export const kurirApi = {
       username?: string;
       email?: string;
       phone?: string;
+      role?: "kurir" | "administrator";
       area?: string;
+      birthDate?: string | null;
       vehicle?: string;
+      vehiclePlate?: string | null;
+      address?: string | null;
+      emergencyContact?: { name: string; phone: string } | null;
       position?: string;
       dailyRate?: number;
     },
@@ -533,6 +596,48 @@ export const kurirApi = {
     `/api/kurir/export/csv${buildQueryString(params)}`,
 
   downloadCsv: async (params: AttendanceQueryParams = {}) => {
+    if (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1") {
+      const att = await handleStaticApiRequest<AttendanceResponse>(
+        `/api/kurir/attendance${buildQueryString(params)}`,
+        "GET",
+      );
+      const header = [
+        "Tanggal",
+        "ID Karyawan",
+        "Nama Kurir",
+        "Area",
+        "Jam Masuk",
+        "Jam Keluar",
+        "Durasi (Jam)",
+        "Status SLA",
+        "Biaya Harian",
+      ].join(",");
+      const rows = att.records.map((r) =>
+        [
+          r.date,
+          r.employeeId,
+          `"${(r.courierName || "").replace(/"/g, '""')}"`,
+          `"${(r.area || "").replace(/"/g, '""')}"`,
+          r.clockInAt || "",
+          r.clockOutAt || "",
+          r.durationHours ?? "",
+          r.slaStatus,
+          r.dailyFee,
+        ].join(","),
+      );
+      const csv = [header, ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = `kurirtracker-laporan-${params.startDate || "all"}-to-${params.endDate || "all"}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+      return;
+    }
+
     const url = `/api/kurir/export/csv${buildQueryString(params)}`;
     const res = await fetch(url, {
       method: "GET",

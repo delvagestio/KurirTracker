@@ -170,28 +170,39 @@ export function ClockActionView({
         setGpsMessage(null);
       };
 
-      const handleError = (geoErr: GeolocationPositionError) => {
+      const handleError = (geoErr: GeolocationPositionError, allowFallback: boolean) => {
         if (requestSeqRef.current !== seq) return;
-        setCoords(null);
-        setPhotoDataUrl(null);
         if (geoErr && geoErr.code === 1) {
+          setCoords(null);
+          setPhotoDataUrl(null);
           setGpsStatus("denied");
           setGpsMessage(
             "Izin akses lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan browser/perangkat, lalu tekan Muat Ulang GPS.",
           );
-        } else {
-          setGpsStatus("unavailable");
-          setGpsMessage(
-            "Sinyal GPS tidak tersedia atau waktu pencarian habis. Pastikan layanan lokasi aktif, lalu coba lagi.",
-          );
+          return;
         }
+        if (allowFallback) {
+          stopGpsWatch();
+          watchIdRef.current = navigator.geolocation.watchPosition(
+            handleSuccess,
+            (fallbackErr) => handleError(fallbackErr, false),
+            { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 },
+          );
+          return;
+        }
+        setCoords(null);
+        setPhotoDataUrl(null);
+        setGpsStatus("unavailable");
+        setGpsMessage(
+          "Sinyal GPS tidak tersedia atau waktu pencarian habis. Pastikan layanan lokasi aktif, lalu coba lagi.",
+        );
       };
 
-      // Pelacakan lokasi realtime berkelanjutan
+      // Pelacakan lokasi realtime berkelanjutan (fallback ke low-accuracy jika high-accuracy timeout)
       watchIdRef.current = navigator.geolocation.watchPosition(
         handleSuccess,
-        handleError,
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+        (geoErr) => handleError(geoErr, true),
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 },
       );
     },
     [checkpoints, mode, stopGpsWatch, user.area, workLocation],
@@ -335,9 +346,7 @@ export function ClockActionView({
       return;
     }
     if (!photoDataUrl) {
-      setError(
-        "Silakan ambil foto selfie atau kartu verifikasi SVG terlebih dahulu.",
-      );
+      setError("Silakan ambil foto absensi terlebih dahulu.");
       return;
     }
 
@@ -634,7 +643,7 @@ export function ClockActionView({
             ? "Menunggu sinyal GPS siap sebelum mengambil foto absensi..."
             : !isLocationAllowed
               ? "Pengiriman terkunci: pastikan lokasi geo-tagging berada di dalam area penempatan kerja."
-              : "Ambil foto selfie atau kartu verifikasi SVG untuk mengaktifkan tombol simpan."}
+              : "Ketuk kotak Attendance Photo untuk membuka kamera sebelum menyimpan."}
         </p>
       )}
 

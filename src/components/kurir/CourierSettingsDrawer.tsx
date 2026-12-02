@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { WorkLocationMapPicker } from "@/components/kurir/WorkLocationMapPicker";
 import { WORK_DAY_OPTIONS } from "@/lib/schedule-helpers";
+import { VEHICLE_OPTIONS } from "@/types/kurir";
 import type {
   CheckpointPurpose,
   CourierCheckpoint,
@@ -30,8 +31,11 @@ export interface EditCourierAccountValues {
   username: string;
   email: string;
   phone: string;
+  role: "kurir" | "administrator";
+  birthDate?: string | null;
   area: string;
   vehicle: string;
+  vehiclePlate?: string | null;
   dailyRate: number;
 }
 
@@ -75,8 +79,17 @@ export function CourierSettingsDrawer({
   const [accUsername, setAccUsername] = useState(courier.username);
   const [accEmail, setAccEmail] = useState(courier.email);
   const [accPhone, setAccPhone] = useState(courier.phone);
+  const [accRole, setAccRole] = useState<"kurir" | "administrator">(
+    courier.role === "administrator" ? "administrator" : "kurir",
+  );
+  const [accBirthDate, setAccBirthDate] = useState(courier.birthDate ?? "");
   const [accArea, setAccArea] = useState(courier.area);
-  const [accVehicle, setAccVehicle] = useState(courier.vehicle);
+  const [accVehicle, setAccVehicle] = useState(
+    courier.vehicle && courier.vehicle !== "-" ? courier.vehicle : "",
+  );
+  const [accVehiclePlate, setAccVehiclePlate] = useState(
+    courier.vehiclePlate ?? "",
+  );
   const [accDailyRate, setAccDailyRate] = useState(String(courier.dailyRate));
 
   // Shift profile & schedule state
@@ -328,14 +341,22 @@ export function CourierSettingsDrawer({
       return;
     }
 
+    if (accVehicle.trim() && !accVehiclePlate.trim()) {
+      setError("Nomor kendaraan wajib diisi jika kendaraan dipilih.");
+      return;
+    }
+
     await onSaveProfile?.(courier.id, {
       employeeId: cleanEmployeeId,
       name: cleanName,
       username: cleanUser,
       email: cleanEmail,
       phone: cleanPhone,
+      role: accRole,
+      birthDate: accBirthDate.trim() || null,
       area: cleanArea,
       vehicle: accVehicle.trim(),
+      vehiclePlate: accVehicle.trim() ? accVehiclePlate.trim().toUpperCase() : null,
       dailyRate: parsedRate,
     });
   }
@@ -558,6 +579,40 @@ export function CourierSettingsDrawer({
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
+                  <label htmlFor="acc-role" className="font-semibold">
+                    Role Akun
+                  </label>
+                  <select
+                    id="acc-role"
+                    value={accRole}
+                    onChange={(e) =>
+                      setAccRole(
+                        e.target.value === "administrator"
+                          ? "administrator"
+                          : "kurir",
+                      )
+                    }
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                  >
+                    <option value="kurir">Kurir</option>
+                    <option value="administrator">Administrator</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="acc-birth" className="font-semibold">
+                    Tanggal Lahir
+                  </label>
+                  <input
+                    id="acc-birth"
+                    type="date"
+                    value={accBirthDate}
+                    onChange={(e) => setAccBirthDate(e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
                   <label htmlFor="acc-area" className="font-semibold">
                     Area Operasional
                   </label>
@@ -571,30 +626,57 @@ export function CourierSettingsDrawer({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="acc-vehicle" className="font-semibold">
-                    Kendaraan
+                  <label htmlFor="acc-rate" className="font-semibold">
+                    Tarif Harian (Rp)
                   </label>
                   <input
-                    id="acc-vehicle"
-                    type="text"
-                    value={accVehicle}
-                    onChange={(e) => setAccVehicle(e.target.value)}
-                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                    id="acc-rate"
+                    type="number"
+                    min={0}
+                    value={accDailyRate}
+                    onChange={(e) => setAccDailyRate(e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-mono"
                   />
                 </div>
               </div>
-              <div className="space-y-1">
-                <label htmlFor="acc-rate" className="font-semibold">
-                  Tarif Harian (Rp)
-                </label>
-                <input
-                  id="acc-rate"
-                  type="number"
-                  min={0}
-                  value={accDailyRate}
-                  onChange={(e) => setAccDailyRate(e.target.value)}
-                  className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-mono"
-                />
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label htmlFor="acc-vehicle" className="font-semibold">
+                    Kendaraan (Opsional)
+                  </label>
+                  <select
+                    id="acc-vehicle"
+                    value={accVehicle}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAccVehicle(val);
+                      if (!val) setAccVehiclePlate("");
+                    }}
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                  >
+                    <option value="">Tidak ada</option>
+                    {VEHICLE_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="acc-vehicle-plate" className="font-semibold">
+                    Nomor Kendaraan {accVehicle ? "*" : ""}
+                  </label>
+                  <input
+                    id="acc-vehicle-plate"
+                    type="text"
+                    required={Boolean(accVehicle)}
+                    disabled={!accVehicle}
+                    value={accVehiclePlate}
+                    onChange={(e) => setAccVehiclePlate(e.target.value.toUpperCase())}
+                    placeholder={accVehicle ? "B 1234 XYZ" : "-"}
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-mono uppercase disabled:opacity-50"
+                  />
+                </div>
               </div>
               <button
                 type="submit"

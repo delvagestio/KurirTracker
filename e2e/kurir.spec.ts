@@ -220,10 +220,19 @@ test.describe.serial("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () =
     ).toContainText("Di dalam area penempatan");
     await expect(page.getByTestId("capture-selfie-btn")).toBeVisible();
 
-    // Submit remains gated until photo/SVG card is captured
+    const samplePngBuffer = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+
+    // Submit remains gated until photo is captured via native camera input
     await expect(page.getByTestId("submit-attendance-btn")).toBeDisabled();
     await page.fill("#attendance-note", "Siap bertugas di Hub Ampera");
-    await page.getByTestId("capture-selfie-btn").click();
+    await page.getByTestId("camera-file-input").setInputFiles({
+      name: "clockin.png",
+      mimeType: "image/png",
+      buffer: samplePngBuffer,
+    });
     await expect(page.getByTestId("submit-attendance-btn")).toBeEnabled();
 
     const clockInResPromise = page.waitForResponse(
@@ -256,7 +265,12 @@ test.describe.serial("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () =
       "valid",
     );
     await page.fill("#attendance-note", "Selesai antar paket");
-    await page.getByTestId("capture-selfie-btn").click();
+    await page.getByTestId("camera-file-input").setInputFiles({
+      name: "clockout.png",
+      mimeType: "image/png",
+      buffer: samplePngBuffer,
+    });
+    await expect(page.getByTestId("submit-attendance-btn")).toBeEnabled();
 
     const clockOutResPromise = page.waitForResponse(
       (res) =>
@@ -306,8 +320,18 @@ test.describe.serial("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () =
     await page.getByTestId("page-back-btn").click();
     await expect(page).toHaveURL(/\/beranda$/);
 
-    // Open Profile via Quick Menu, upload profile photo, verify Back button, and Logout
-    await page.getByTestId("quick-menu-profil").click();
+    // Verify Phase 1 Quick Menu buttons ("Overtime" & "Income" show "Fitur belum tersedia", "Time Off" & "Jadwal" present)
+    await expect(page.getByTestId("quick-menu-jadwal")).toBeVisible();
+    await expect(page.getByTestId("quick-menu-timeoff")).toBeVisible();
+    await expect(page.getByTestId("quick-menu-overtime")).toBeVisible();
+    await expect(page.getByTestId("quick-menu-income")).toBeVisible();
+    await page.getByTestId("quick-menu-overtime").click();
+    await expect(page.getByTestId("feature-unavailable-notice")).toContainText(
+      "Fitur belum tersedia",
+    );
+
+    // Open Profile via Header Avatar, upload profile photo, verify Back button, and Logout
+    await page.getByTestId("beranda-profile-btn").click();
     await expect(page).toHaveURL(/\/profil$/);
     await expect(page.getByTestId("page-back-btn")).toBeVisible();
     await expect(page.getByTestId("profile-completeness-banner")).toBeVisible();
@@ -320,10 +344,6 @@ test.describe.serial("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () =
       (res) =>
         res.url().includes("/api/kurir/profile") &&
         res.request().method() === "PATCH",
-    );
-    const samplePngBuffer = Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      "base64",
     );
     await page.getByTestId("avatar-file-input").setInputFiles({
       name: "courier-avatar.png",
@@ -373,7 +393,7 @@ test.describe.serial("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () =
 
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(
-      page.getByRole("heading", { name: "Dashboard Owner" }),
+      page.getByRole("heading", { name: "Dashboard Administrator" }),
     ).toBeVisible();
     await expect(page.getByText("SLA Compliance")).toBeVisible();
     // Verify uploaded courier profile photo renders on Owner Dashboard (not SVG initials)
