@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireKurirAuth, withPrivateNoStore } from "@/lib/kurir-auth";
 import { listAttendanceRecords } from "@/services/kurir.service";
@@ -5,6 +6,15 @@ import { attendanceQuerySchema } from "@/validators/kurir";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+function computeEtag(payload: unknown): string {
+  const hash = crypto
+    .createHash("sha256")
+    .update(JSON.stringify(payload))
+    .digest("hex")
+    .slice(0, 20);
+  return `"att-${hash}"`;
+}
 
 export async function GET(request: NextRequest) {
   const auth = await requireKurirAuth(request);
@@ -40,5 +50,17 @@ export async function GET(request: NextRequest) {
   }
 
   const data = await listAttendanceRecords(auth.user, parsed.data);
-  return withPrivateNoStore(NextResponse.json(data, { status: 200 }));
+  const etag = computeEtag(data);
+  if (request.headers.get("if-none-match") === etag) {
+    return new NextResponse(null, {
+      status: 304,
+      headers: {
+        ETag: etag,
+        "Cache-Control": "private, no-store, max-age=0",
+      },
+    });
+  }
+  const response = withPrivateNoStore(NextResponse.json(data, { status: 200 }));
+  response.headers.set("ETag", etag);
+  return response;
 }

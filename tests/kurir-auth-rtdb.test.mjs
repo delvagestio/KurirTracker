@@ -20,12 +20,13 @@ const courierService = await import(
   "../src/services/courier-settings.service.ts"
 );
 const kurirService = await import("../src/services/kurir.service.ts");
+const rateLimit = await import("../src/lib/rate-limit.ts");
 const validators = await import("../src/validators/kurir.ts");
 
 let createdCourier = null;
 
 const SAMPLE_SVG_PHOTO =
-  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MCIgaGVpZ2h0PSI4MCI+PHJlY3Qgd2lkdGg9IjgwIiBoZWlnaHQ9IjgwIiBmaWxsPSIjMGY3NjZlIi8+PC9zdmc+";
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 test.after(() => {
   rmSync(isolatedDir, { recursive: true, force: true });
@@ -536,7 +537,7 @@ test("database.rules.json locks sensitive nodes, enforces server-only writes, an
   assert.equal(rules[".read"], false);
   assert.equal(rules[".write"], false);
 
-  for (const locked of ["credentials", "sessions", "userIndex"]) {
+  for (const locked of ["credentials", "sessions", "userIndex", "rateLimits"]) {
     assert.equal(
       rules[locked][".read"],
       false,
@@ -584,4 +585,76 @@ test("database.rules.json locks sensitive nodes, enforces server-only writes, an
     new Set(rules.auditLog[".indexOn"]),
     new Set(["userId", "waktu"]),
   );
+});
+
+test("clockActionSchema rejects image/svg+xml data URLs and accepts raster PNG/JPEG", () => {
+  const svgRejected = validators.clockActionSchema.safeParse({
+    photoDataUrl:
+      "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg==",
+    lat: -6.2,
+    lng: 106.8,
+  });
+  assert.equal(svgRejected.success, false);
+
+  const pngAccepted = validators.clockActionSchema.safeParse({
+    photoDataUrl: SAMPLE_SVG_PHOTO,
+    lat: -6.2,
+    lng: 106.8,
+  });
+  assert.equal(pngAccepted.success, true);
+});
+
+test("RTDB rate limiter enforces fixed window quota and returns retryAfterSeconds", async () => {
+  const seed = { action: "unit_test_login", ip: "198.51.100.7", identifier: "demo" };
+  const first = await rateLimit.checkRateLimit(seed, 2, 60);
+  const second = await rateLimit.checkRateLimit(seed, 2, 60);
+  const third = await rateLimit.checkRateLimit(seed, 2, 60);
+
+  assert.equal(first.allowed, true);
+  assert.equal(first.remaining, 1);
+  assert.equal(second.allowed, true);
+  assert.equal(second.remaining, 0);
+  assert.equal(third.allowed, false);
+  assert.ok(third.retryAfterSeconds >= 1);
+});
+
+test("RTDB indexed query helpers filter by equality and date range", async () => {
+  await rtdb.rtdbMultiUpdate({
+    "attendance/att_q1": { id: "att_q1", userId: "u-q1", tanggal: "2026-04-01" },
+    "attendance/att_q2": { id: "att_q2", userId: "u-q1", tanggal: "2026-04-05" },
+    "attendance/att_q3": { id: "att_q3", userId: "u-q2", tanggal: "2026-04-10" },
+  });
+
+  const byUser = await rtdb.rtdbQueryByChildEqual("attendance", "userId", "u-q1");
+  assert.deepEqual(Object.keys(byUser).sort(), ["att_q1", "att_q2"]);
+
+  const byRange = await rtdb.rtdbQueryByChildRange("attendance", "tanggal", {
+    startAt: "2026-04-02",
+    endAt: "2026-04-09",
+  });
+  assert.deepEqual(Object.keys(byRange), ["att_q2"]);
+});
+
+test("getStorageMode fails fast on Vercel production without Firebase RTDB URL", () => {
+  const prevVercel = process.env.VERCEL;
+  const prevVercelEnv = process.env.VERCEL_ENV;
+  const prevMode = process.env.KURIR_STORAGE_MODE;
+  const prevLocalPath = process.env.KURIR_LOCAL_RTDB_PATH;
+  try {
+    process.env.VERCEL = "1";
+    process.env.VERCEL_ENV = "production";
+    delete process.env.KURIR_STORAGE_MODE;
+    delete process.env.KURIR_LOCAL_RTDB_PATH;
+    assert.equal(rtdb.isVercelProductionWithoutFirebase(), true);
+    assert.throws(() => rtdb.getStorageMode(), /Vercel Production/i);
+  } finally {
+    if (prevVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = prevVercel;
+    if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevVercelEnv;
+    if (prevMode === undefined) delete process.env.KURIR_STORAGE_MODE;
+    else process.env.KURIR_STORAGE_MODE = prevMode;
+    if (prevLocalPath === undefined) delete process.env.KURIR_LOCAL_RTDB_PATH;
+    else process.env.KURIR_LOCAL_RTDB_PATH = prevLocalPath;
+  }
 });

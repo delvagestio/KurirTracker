@@ -120,6 +120,10 @@
       ".write": false,
       ".indexOn": ["userId", "tokenHash"]
     },
+    "rateLimits": {
+      ".read": false,
+      ".write": false
+    },
     "auditLog": {
       ".indexOn": ["userId", "waktu"],
       ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",

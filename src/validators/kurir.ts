@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const PHOTO_DATA_URL_REGEX =
-  /^data:image\/(png|jpeg|jpg|webp|svg\+xml)(?:;charset=utf-?8)?;(base64|utf8),/i;
+  /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
 
 const AVATAR_DATA_URL_REGEX =
   /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
@@ -10,9 +10,9 @@ const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Maksimal ukuran string data URL foto (~450 KB biner) agar aman disimpan di RTDB.
+ * Maksimal ukuran string data URL foto (~195 KB biner) agar hemat bandwidth RTDB.
  */
-export const MAX_PHOTO_DATA_URL_LENGTH = 600_000;
+export const MAX_PHOTO_DATA_URL_LENGTH = 260_000;
 
 export const loginSchema = z
   .object({
@@ -36,11 +36,11 @@ export const clockActionSchema = z
       .min(20, "Foto selfie wajib diambil.")
       .max(
         MAX_PHOTO_DATA_URL_LENGTH,
-        "Ukuran foto verifikasi terlalu besar (maksimal ~450 KB).",
+        "Ukuran foto verifikasi terlalu besar (maksimal ~195 KB).",
       )
       .refine(
         (val) => PHOTO_DATA_URL_REGEX.test(val),
-        "Format foto verifikasi harus berupa data URL gambar (PNG/JPEG/WebP/SVG).",
+        "Format foto verifikasi harus berupa data URL gambar raster (PNG/JPEG/WebP).",
       ),
     lat: z
       .number({ error: "Koordinat latitude wajib berupa angka." })

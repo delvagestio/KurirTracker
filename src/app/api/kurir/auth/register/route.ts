@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   attachSessionCookie,
+  enforceRateLimit,
   verifySameOriginMutation,
   withPrivateNoStore,
 } from "@/lib/kurir-auth";
@@ -40,6 +41,13 @@ export async function POST(request: NextRequest) {
       ),
     );
   }
+
+  const rateLimitError = await enforceRateLimit(request, {
+    action: "auth_register",
+    limit: 8,
+    windowSeconds: 900,
+  });
+  if (rateLimitError) return rateLimitError;
 
   const result = await registerCourierAccount(parsed.data, {
     userAgent: request.headers.get("user-agent") || "unknown",

@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifySameOriginMutation, withPrivateNoStore } from "@/lib/kurir-auth";
+import {
+  enforceRateLimit,
+  verifySameOriginMutation,
+  withPrivateNoStore,
+} from "@/lib/kurir-auth";
 import { completePasswordReset } from "@/services/account.service";
 import { resetPasswordSchema } from "@/validators/kurir";
 
@@ -35,6 +39,13 @@ export async function POST(request: NextRequest) {
       ),
     );
   }
+
+  const rateLimitError = await enforceRateLimit(request, {
+    action: "auth_reset_password",
+    limit: 10,
+    windowSeconds: 900,
+  });
+  if (rateLimitError) return rateLimitError;
 
   const result = await completePasswordReset(
     parsed.data.token,

@@ -129,25 +129,49 @@ async function parseErrorBody(res: Response): Promise<{
   };
 }
 
+const etagCache = new Map<string, { etag: string; data: unknown }>();
+
+export function clearKurirApiCache(): void {
+  etagCache.clear();
+}
+
 async function apiRequest<T>(
   path: string,
   options: {
     method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: unknown;
+    useEtag?: boolean;
   } = {},
 ): Promise<T> {
   const method = options.method ?? "GET";
   const hasBody = options.body !== undefined;
+  const headers: Record<string, string> = {};
+  if (hasBody) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const cached =
+    method === "GET" && options.useEtag ? etagCache.get(path) : undefined;
+  if (cached?.etag) {
+    headers["If-None-Match"] = cached.etag;
+  }
 
   const res = await fetch(path, {
     method,
     credentials: "include",
     cache: "no-store",
-    headers: hasBody ? { "Content-Type": "application/json" } : undefined,
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
     body: hasBody ? JSON.stringify(options.body) : undefined,
   });
 
+  if (res.status === 304 && cached) {
+    return cached.data as T;
+  }
+
   if (!res.ok) {
+    if (res.status === 401) {
+      etagCache.clear();
+    }
     const errInfo = await parseErrorBody(res);
     throw new KurirApiError(
       errInfo.message,
@@ -157,7 +181,16 @@ async function apiRequest<T>(
     );
   }
 
-  return (await res.json()) as T;
+  if (method !== "GET") {
+    etagCache.clear();
+  }
+
+  const data = (await res.json()) as T;
+  const responseEtag = res.headers.get("etag");
+  if (method === "GET" && options.useEtag && responseEtag) {
+    etagCache.set(path, { etag: responseEtag, data });
+  }
+  return data;
 }
 
 export const kurirApi = {
@@ -176,7 +209,8 @@ export const kurirApi = {
 
   me: () => apiRequest<MeResponse>("/api/kurir/auth/me"),
 
-  couriers: () => apiRequest<CouriersResponse>("/api/kurir/couriers"),
+  couriers: () =>
+    apiRequest<CouriersResponse>("/api/kurir/couriers", { useEtag: true }),
 
   managedCouriers: (includeInactive = true) =>
     apiRequest<{
@@ -338,6 +372,7 @@ export const kurirApi = {
   attendance: (params: AttendanceQueryParams = {}) =>
     apiRequest<AttendanceResponse>(
       `/api/kurir/attendance${buildQueryString(params)}`,
+      { useEtag: true },
     ),
 
   clockIn: (payload: ClockActionPayload) =>

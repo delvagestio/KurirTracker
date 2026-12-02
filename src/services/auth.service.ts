@@ -1,13 +1,13 @@
 import "server-only";
 import crypto from "node:crypto";
 import {
-  buildUserIndexEntries,
   ensureRtdbSeeded,
   hashPasswordScrypt,
   normalizeLoginKey,
   normalizeUser,
   rtdbGet,
   rtdbMultiUpdate,
+  rtdbQueryByChildEqual,
   rtdbRemove,
   rtdbSet,
   verifyPasswordScrypt,
@@ -118,32 +118,7 @@ async function resolveUserIdByIdentifier(
     return null;
   }
   const indexedUserId = extractUserIdFromIndex(indexed);
-  if (indexedUserId) {
-    return indexedUserId;
-  }
-
-  // Fallback kompatibilitas jika node userIndex belum terisi untuk pengguna tertentu
-  // Login dibatasi hanya menggunakan email atau username.
-  const usersMap =
-    (await rtdbGet<Record<string, Record<string, unknown>>>("users")) || {};
-  for (const [uid, rawUser] of Object.entries(usersMap)) {
-    if (!rawUser || typeof rawUser !== "object") continue;
-    const normalized = normalizeUser(rawUser, uid);
-    const candidates = [normalized.email, normalized.username || ""];
-    if (candidates.some((c) => c && normalizeLoginKey(c) === loginKey)) {
-      const backfillEntries = buildUserIndexEntries(normalized);
-      const updates: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(backfillEntries)) {
-        updates[`userIndex/${k}`] = v;
-      }
-      if (Object.keys(updates).length > 0) {
-        await rtdbMultiUpdate(updates);
-      }
-      return normalized.id;
-    }
-  }
-
-  return null;
+  return indexedUserId || null;
 }
 
 export interface LoginResult {
@@ -224,7 +199,7 @@ export async function loginWithCredentials(
     {
       sessionId,
       peran: user.role,
-      identifierType: identifier.includes("@") ? "email" : "phone_or_id",
+      identifierType: identifier.includes("@") ? "email" : "username",
     },
     nowIso,
   );
@@ -258,10 +233,13 @@ async function findSessionByRawToken(
     }
   }
 
-  // Fallback pencarian by tokenHash jika format token tanpa prefix sessionId
-  const allSessions =
-    (await rtdbGet<Record<string, SessionRecord>>("sessions")) || {};
-  for (const [key, sess] of Object.entries(allSessions)) {
+  // Fallback pencarian by tokenHash terindeks jika format token tanpa prefix sessionId
+  const matchedSessions = await rtdbQueryByChildEqual<SessionRecord>(
+    "sessions",
+    "tokenHash",
+    tokenHash,
+  );
+  for (const [key, sess] of Object.entries(matchedSessions)) {
     if (!sess || typeof sess !== "object") continue;
     if (sess.tokenHash && timingSafeHexEqual(sess.tokenHash, tokenHash)) {
       return { ...sess, sessionId: sess.sessionId || key };

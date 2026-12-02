@@ -15,6 +15,8 @@ import {
   RTDB_ROOT_NODES,
   rtdbGet,
   rtdbMultiUpdate,
+  rtdbQueryByChildEqual,
+  rtdbQueryByChildRange,
 } from "@/lib/firebase-rtdb";
 import { verifyAttendanceLocation } from "@/lib/location-verification";
 import { hasPermission } from "@/lib/permissions";
@@ -186,9 +188,31 @@ export async function listAttendanceRecords(
   filters: AttendanceQueryInput = {},
 ): Promise<AttendanceResponse> {
   await ensureRtdbSeeded();
+  const canReadAny = hasPermission(requester.role, "attendance", "read-any");
+  const targetUserId = !canReadAny
+    ? requester.id
+    : filters.courierId && filters.courierId !== "all"
+      ? filters.courierId
+      : null;
+
+  const attendancePromise = targetUserId
+    ? rtdbQueryByChildEqual<AttendanceRecord>(
+        "attendance",
+        "userId",
+        targetUserId,
+      )
+    : filters.startDate || filters.endDate
+      ? rtdbQueryByChildRange<AttendanceRecord>("attendance", "tanggal", {
+          startAt: filters.startDate,
+          endAt: filters.endDate,
+        })
+      : rtdbGet<RtdbSchema["attendance"]>("attendance");
+
   const [rawUsers, rawAttendance, slaConfig] = await Promise.all([
-    rtdbGet<Record<string, Record<string, unknown>>>("users"),
-    rtdbGet<RtdbSchema["attendance"]>("attendance"),
+    canReadAny
+      ? rtdbGet<Record<string, Record<string, unknown>>>("users")
+      : Promise.resolve({ [requester.id]: requester as unknown as Record<string, unknown> }),
+    attendancePromise,
     getSlaConfig(),
   ]);
 
@@ -196,7 +220,7 @@ export async function listAttendanceRecords(
   let rows = flattenAttendanceRecords(rawAttendance, usersMap, slaConfig);
 
   // Scoping kepemilikan berdasarkan RBAC
-  if (!hasPermission(requester.role, "attendance", "read-any")) {
+  if (!canReadAny) {
     rows = rows.filter((r) => r.userId === requester.id);
   } else if (filters.courierId && filters.courierId !== "all") {
     rows = rows.filter((r) => r.userId === filters.courierId);
@@ -290,27 +314,27 @@ export async function performClockIn(
 
   await ensureRtdbSeeded();
   const todayStr = formatDateYmd();
-  const [rawAttendance, slaConfig, rawUsers, rawDaySchedules, rawSettings] =
+  const [rawUserAttendance, slaConfig, rawDaySchedules, rawSettings, existingTodayShift] =
     await Promise.all([
-      rtdbGet<RtdbSchema["attendance"]>("attendance"),
+      rtdbQueryByChildEqual<AttendanceRecord>("attendance", "userId", user.id),
       getSlaConfig(),
-      rtdbGet<Record<string, Record<string, unknown>>>("users"),
       rtdbGet<Record<string, ShiftScheduleRecord>>(
         `shiftSchedules/${todayStr}`,
       ),
       rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${user.id}`),
+      rtdbGet<ActiveShiftRecord>(`activeShifts/${todayStr}/${user.id}`),
     ]);
 
-  const usersMap = normalizeUsersMap(rawUsers);
+  const usersMap: Record<string, KurirUser> = { [user.id]: user };
   const allRecords = flattenAttendanceRecords(
-    rawAttendance,
+    rawUserAttendance,
     usersMap,
     slaConfig,
   );
 
-  const openShift = allRecords.find(
-    (r) => r.userId === user.id && !r.clockOutAt,
-  );
+  const openShift =
+    (existingTodayShift?.status === "working" ? existingTodayShift : null) ||
+    allRecords.find((r) => r.userId === user.id && !r.clockOutAt);
   if (openShift) {
     return {
       error: "Anda sudah Clock-In dan belum Clock-Out.",
@@ -410,7 +434,6 @@ export async function performClockIn(
     clockOutAccuracy: null,
     clockOutAddress: null,
     clockOutPhoto: null,
-    fotoVerifikasi: payload.photoDataUrl,
     koordinat: { lat, lng, akurasi: accuracy },
     slaStatus,
     statusSla: slaStatus,
@@ -504,16 +527,15 @@ export async function performClockOut(
   }
 
   await ensureRtdbSeeded();
-  const [rawAttendance, slaConfig, rawUsers, rawSettings] = await Promise.all([
-    rtdbGet<RtdbSchema["attendance"]>("attendance"),
+  const [rawUserAttendance, slaConfig, rawSettings] = await Promise.all([
+    rtdbQueryByChildEqual<AttendanceRecord>("attendance", "userId", user.id),
     getSlaConfig(),
-    rtdbGet<Record<string, Record<string, unknown>>>("users"),
     rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${user.id}`),
   ]);
 
-  const usersMap = normalizeUsersMap(rawUsers);
+  const usersMap: Record<string, KurirUser> = { [user.id]: user };
   const allRecords = flattenAttendanceRecords(
-    rawAttendance,
+    rawUserAttendance,
     usersMap,
     slaConfig,
   );
@@ -582,7 +604,6 @@ export async function performClockOut(
     locationNote: payload.locationNote?.trim() || openShift.locationNote,
     waktu: nowIso,
     tipe: "clock_out",
-    fotoVerifikasi: payload.photoDataUrl,
     koordinat: { lat, lng, akurasi: accuracy },
   };
 
@@ -635,17 +656,6 @@ export async function performClockOut(
     [`dailySummary/${updatedRecord.date}/${user.id}`]: userDailySummary,
     [`auditLog/${auditEntry.id}`]: auditEntry,
   };
-
-  // Bersihkan lokasi legacy bertingkat bila record awal berasal dari `attendance/{date}/{id}`
-  const legacyBucket =
-    rawAttendance &&
-    typeof rawAttendance[updatedRecord.date] === "object" &&
-    rawAttendance[updatedRecord.date] !== null &&
-    updatedRecord.id in
-      (rawAttendance[updatedRecord.date] as Record<string, unknown>);
-  if (legacyBucket) {
-    updates[`attendance/${updatedRecord.date}/${updatedRecord.id}`] = null;
-  }
 
   await rtdbMultiUpdate(updates);
 

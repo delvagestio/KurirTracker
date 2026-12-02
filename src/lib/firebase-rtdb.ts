@@ -40,6 +40,7 @@ export const RTDB_ROOT_NODES = [
   "shiftProfiles",
   "checkpointLogs",
   "passwordResets",
+  "rateLimits",
   "auditLog",
 ] as const;
 
@@ -60,9 +61,11 @@ export type StorageMode =
 
 let cachedAdminDb: { url: string; promise: Promise<Database | null> } | null =
   null;
+const seededStorageKeys = new Set<string>();
 
 export function resetRtdbClientCache(): void {
   cachedAdminDb = null;
+  seededStorageKeys.clear();
 }
 
 function getConfiguredFirebaseUrl(): string {
@@ -101,11 +104,26 @@ export function getLocalRtdbPath(): string {
   return path.join(process.cwd(), ".data", "rtdb-local.json");
 }
 
+export function isVercelProductionWithoutFirebase(): boolean {
+  return (
+    process.env.VERCEL === "1" &&
+    process.env.VERCEL_ENV === "production" &&
+    process.env.KURIR_ALLOW_EPHEMERAL_VERCEL_LOCAL !== "true" &&
+    !getConfiguredFirebaseUrl() &&
+    !getConfiguredEmulatorHost()
+  );
+}
+
 export function getStorageMode(): StorageMode {
   const explicitMode = (process.env.KURIR_STORAGE_MODE || "")
     .trim()
     .toLowerCase();
   if (explicitMode === "local" || explicitMode === "local-rtdb-json") {
+    if (isVercelProductionWithoutFirebase()) {
+      throw new Error(
+        "Konfigurasi Firebase RTDB wajib diisi di Vercel Production (FIREBASE_RTDB_URL / FIREBASE_DATABASE_URL). Mode local /tmp dinonaktifkan agar data tidak hilang.",
+      );
+    }
     return "local-rtdb-json";
   }
   if (
@@ -117,6 +135,11 @@ export function getStorageMode(): StorageMode {
       : "local-rtdb-json";
   }
   if (explicitMode === "firebase" || explicitMode === "firebase-rtdb") {
+    if (!getConfiguredFirebaseUrl() && isVercelProductionWithoutFirebase()) {
+      throw new Error(
+        "FIREBASE_RTDB_URL atau FIREBASE_DATABASE_URL belum diatur di Vercel Production.",
+      );
+    }
     return getConfiguredFirebaseUrl() ? "firebase-rtdb" : "local-rtdb-json";
   }
 
@@ -128,6 +151,11 @@ export function getStorageMode(): StorageMode {
   }
   if (getConfiguredFirebaseUrl()) {
     return "firebase-rtdb";
+  }
+  if (isVercelProductionWithoutFirebase()) {
+    throw new Error(
+      "Konfigurasi Firebase RTDB wajib diisi di Vercel Production (FIREBASE_RTDB_URL / FIREBASE_DATABASE_URL). Fallback lokal /tmp dinonaktifkan agar data tidak hilang.",
+    );
   }
   return "local-rtdb-json";
 }
@@ -1022,7 +1050,11 @@ function setByPath(
 function buildRestUrl(
   baseUrl: string,
   nodePath: string,
-  options?: { namespace?: string; authToken?: string },
+  options?: {
+    namespace?: string;
+    authToken?: string;
+    queryParams?: Record<string, string>;
+  },
 ): string {
   const cleanSegments = nodePath
     .split("/")
@@ -1037,6 +1069,11 @@ function buildRestUrl(
   if (options?.authToken) {
     params.set("auth", options.authToken);
   }
+  if (options?.queryParams) {
+    for (const [k, v] of Object.entries(options.queryParams)) {
+      params.set(k, v);
+    }
+  }
   const query = params.toString();
   return `${baseUrl}${pathPart}.json${query ? `?${query}` : ""}`;
 }
@@ -1046,15 +1083,18 @@ async function restRtdbFetch<T>(
   nodePath: string,
   method: "GET" | "PUT" | "PATCH" | "DELETE" = "GET",
   body?: unknown,
+  queryParams?: Record<string, string>,
 ): Promise<T | null> {
   const url =
     mode === "firebase-rtdb-emulator"
       ? buildRestUrl(`http://${getConfiguredEmulatorHost()}`, nodePath, {
           namespace: getEmulatorNamespace(),
           authToken: "owner",
+          queryParams,
         })
       : buildRestUrl(getConfiguredFirebaseUrl(), nodePath, {
           authToken: process.env.FIREBASE_DATABASE_SECRET?.trim() || undefined,
+          queryParams,
         });
 
   const res = await fetch(url, {
@@ -1093,6 +1133,149 @@ export async function rtdbGet<T>(nodePath: string): Promise<T | null> {
     local as unknown as Record<string, unknown>,
     nodePath,
   ) as T | null;
+}
+
+/**
+ * Query node RTDB berdasarkan child key yang sama persis (`orderByChild` + `equalTo`).
+ * Mendukung Admin SDK, REST API, Emulator, dan Local JSON agar tidak melakukan full-scan.
+ */
+export async function rtdbQueryByChildEqual<T>(
+  nodePath: string,
+  childKey: string,
+  value: string | number | boolean,
+): Promise<Record<string, T>> {
+  const mode = getStorageMode();
+  if (mode === "firebase-rtdb") {
+    const adminDb = await getFirebaseAdminDatabase(getConfiguredFirebaseUrl());
+    if (adminDb) {
+      const snap = await adminDb
+        .ref(nodePath)
+        .orderByChild(childKey)
+        .equalTo(value)
+        .get();
+      return snap.exists() ? ((snap.val() as Record<string, T>) || {}) : {};
+    }
+    const res = await restRtdbFetch<Record<string, T>>(
+      "firebase-rtdb",
+      nodePath,
+      "GET",
+      undefined,
+      {
+        orderBy: JSON.stringify(childKey),
+        equalTo: JSON.stringify(value),
+      },
+    );
+    return res && typeof res === "object" ? res : {};
+  }
+
+  if (mode === "firebase-rtdb-emulator") {
+    const res = await restRtdbFetch<Record<string, T>>(
+      "firebase-rtdb-emulator",
+      nodePath,
+      "GET",
+      undefined,
+      {
+        orderBy: JSON.stringify(childKey),
+        equalTo: JSON.stringify(value),
+      },
+    );
+    return res && typeof res === "object" ? res : {};
+  }
+
+  const local = readLocalRtdb();
+  const node = getByPath(
+    local as unknown as Record<string, unknown>,
+    nodePath,
+  ) as Record<string, unknown> | null;
+  if (!node || typeof node !== "object") return {};
+
+  const matched: Record<string, T> = {};
+  for (const [key, item] of Object.entries(node)) {
+    if (
+      item &&
+      typeof item === "object" &&
+      (item as Record<string, unknown>)[childKey] === value
+    ) {
+      matched[key] = item as T;
+    }
+  }
+  return matched;
+}
+
+/**
+ * Query node RTDB berdasarkan rentang nilai child key (`orderByChild` + `startAt` / `endAt`).
+ */
+export async function rtdbQueryByChildRange<T>(
+  nodePath: string,
+  childKey: string,
+  range: { startAt?: string | number; endAt?: string | number },
+): Promise<Record<string, T>> {
+  const mode = getStorageMode();
+  const hasStart = range.startAt !== undefined;
+  const hasEnd = range.endAt !== undefined;
+
+  if (!hasStart && !hasEnd) {
+    const all = await rtdbGet<Record<string, T>>(nodePath);
+    return all && typeof all === "object" ? all : {};
+  }
+
+  if (mode === "firebase-rtdb") {
+    const adminDb = await getFirebaseAdminDatabase(getConfiguredFirebaseUrl());
+    if (adminDb) {
+      let query = adminDb.ref(nodePath).orderByChild(childKey);
+      if (hasStart) query = query.startAt(range.startAt!);
+      if (hasEnd) query = query.endAt(range.endAt!);
+      const snap = await query.get();
+      return snap.exists() ? ((snap.val() as Record<string, T>) || {}) : {};
+    }
+    const queryParams: Record<string, string> = {
+      orderBy: JSON.stringify(childKey),
+    };
+    if (hasStart) queryParams.startAt = JSON.stringify(range.startAt);
+    if (hasEnd) queryParams.endAt = JSON.stringify(range.endAt);
+    const res = await restRtdbFetch<Record<string, T>>(
+      "firebase-rtdb",
+      nodePath,
+      "GET",
+      undefined,
+      queryParams,
+    );
+    return res && typeof res === "object" ? res : {};
+  }
+
+  if (mode === "firebase-rtdb-emulator") {
+    const queryParams: Record<string, string> = {
+      orderBy: JSON.stringify(childKey),
+    };
+    if (hasStart) queryParams.startAt = JSON.stringify(range.startAt);
+    if (hasEnd) queryParams.endAt = JSON.stringify(range.endAt);
+    const res = await restRtdbFetch<Record<string, T>>(
+      "firebase-rtdb-emulator",
+      nodePath,
+      "GET",
+      undefined,
+      queryParams,
+    );
+    return res && typeof res === "object" ? res : {};
+  }
+
+  const local = readLocalRtdb();
+  const node = getByPath(
+    local as unknown as Record<string, unknown>,
+    nodePath,
+  ) as Record<string, unknown> | null;
+  if (!node || typeof node !== "object") return {};
+
+  const matched: Record<string, T> = {};
+  for (const [key, item] of Object.entries(node)) {
+    if (!item || typeof item !== "object") continue;
+    const val = (item as Record<string, unknown>)[childKey];
+    if (typeof val !== "string" && typeof val !== "number") continue;
+    if (hasStart && val < range.startAt!) continue;
+    if (hasEnd && val > range.endAt!) continue;
+    matched[key] = item as T;
+  }
+  return matched;
 }
 
 export async function rtdbSet(nodePath: string, value: unknown): Promise<void> {
@@ -1178,11 +1361,34 @@ export async function rtdbMultiUpdate(
   writeLocalRtdb(local);
 }
 
+function getCurrentStorageCacheKey(): string {
+  const mode = getStorageMode();
+  if (mode === "local-rtdb-json") {
+    return `${mode}:${getLocalRtdbPath()}`;
+  }
+  if (mode === "firebase-rtdb-emulator") {
+    return `${mode}:${getConfiguredEmulatorHost()}:${getEmulatorNamespace()}`;
+  }
+  return `${mode}:${getConfiguredFirebaseUrl()}`;
+}
+
 /**
  * Memastikan node dasar RTDB sudah terisi dan memigrasikan data legacy
  * (menghapus password teks polos pada `users` -> hash scrypt di `credentials` + `userIndex`).
  */
 export async function ensureRtdbSeeded(): Promise<void> {
+  const cacheKey = getCurrentStorageCacheKey();
+  if (seededStorageKeys.has(cacheKey)) {
+    const mode = getStorageMode();
+    if (
+      mode !== "local-rtdb-json" ||
+      fs.existsSync(/* turbopackIgnore: true */ getLocalRtdbPath())
+    ) {
+      return;
+    }
+    seededStorageKeys.delete(cacheKey);
+  }
+
   const existingUsers =
     await rtdbGet<Record<string, Record<string, unknown>>>("users");
   if (!existingUsers || Object.keys(existingUsers).length === 0) {
@@ -1205,6 +1411,7 @@ export async function ensureRtdbSeeded(): Promise<void> {
       passwordResets: seed.passwordResets ?? {},
       auditLog: seed.auditLog,
     });
+    seededStorageKeys.add(cacheKey);
     return;
   }
 
@@ -1268,4 +1475,5 @@ export async function ensureRtdbSeeded(): Promise<void> {
   if (Object.keys(migrationUpdates).length > 0) {
     await rtdbMultiUpdate(migrationUpdates);
   }
+  seededStorageKeys.add(cacheKey);
 }

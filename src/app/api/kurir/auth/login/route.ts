@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   attachSessionCookie,
+  enforceRateLimit,
   verifySameOriginMutation,
   withPrivateNoStore,
 } from "@/lib/kurir-auth";
@@ -42,6 +43,14 @@ export async function POST(request: NextRequest) {
       ),
     );
   }
+
+  const rateLimitError = await enforceRateLimit(request, {
+    action: "auth_login",
+    limit: 15,
+    windowSeconds: 300,
+    identifier: parsed.data.identifier,
+  });
+  if (rateLimitError) return rateLimitError;
 
   const result = await loginWithCredentials(
     parsed.data.identifier,

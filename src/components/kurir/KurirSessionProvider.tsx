@@ -10,7 +10,12 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import { isUnauthorizedError, kurirApi } from "@/lib/kurir-client-api";
+import {
+  clearKurirApiCache,
+  getDaysAgoYmdClient,
+  isUnauthorizedError,
+  kurirApi,
+} from "@/lib/kurir-client-api";
 import { getDefaultHomeRoute, KURIR_ROUTES } from "@/lib/kurir-routes";
 import type {
   CourierWithShift,
@@ -96,6 +101,7 @@ export function KurirSessionProvider({
   const inFlightRef = useRef(false);
 
   const clearClientSession = useCallback((message?: string | null) => {
+    clearKurirApiCache();
     setUser(null);
     setRecords([]);
     setCouriers([]);
@@ -122,8 +128,9 @@ export function KurirSessionProvider({
       inFlightRef.current = true;
       if (!options.silent) setSyncing(true);
       try {
+        const rollingStartDate = getDaysAgoYmdClient(6);
         const [attRes, courierRes, scheduleRes] = await Promise.all([
-          kurirApi.attendance(),
+          kurirApi.attendance({ startDate: rollingStartDate }),
           activeUser.role === "owner"
             ? kurirApi.couriers()
             : Promise.resolve({ couriers: [] as CourierWithShift[] }),

@@ -118,7 +118,7 @@ export interface AttendanceRecord {
   waktu: string;
   tipe: AttendanceType;
   shiftId: string;
-  fotoVerifikasi: string;
+  fotoVerifikasi?: string;
   koordinat: AttendanceCoordinate;
   statusSla: SlaStatus;
   courierName: string;

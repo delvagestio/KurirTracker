@@ -9,8 +9,13 @@ import {
   normalizeUser,
   rtdbGet,
   rtdbMultiUpdate,
+  rtdbQueryByChildEqual,
   verifyPasswordScrypt,
 } from "@/lib/firebase-rtdb";
+import {
+  isEmailDeliveryConfigured,
+  sendPasswordResetEmail,
+} from "@/lib/mailer";
 import {
   createAuditLogEntry,
   hashSessionToken,
@@ -190,12 +195,24 @@ export async function requestPasswordReset(
   identifier: string,
 ): Promise<{
   message: string;
+  deliveryMode?: "email" | "local_dev" | "owner_assisted";
   resetToken?: string;
   expiresAt?: string;
 }> {
   await ensureRtdbSeeded();
+  const isProduction = process.env.NODE_ENV === "production";
+  const emailConfigured = isEmailDeliveryConfigured();
   const neutralMessage =
-    "Jika identitas terdaftar dan aktif, kode reset kata sandi (berlaku 30 menit) telah disiapkan.";
+    isProduction && !emailConfigured
+      ? "Layanan email reset sandi otomatis belum dikonfigurasi. Silakan hubungi Owner untuk mereset kata sandi akun Anda."
+      : "Jika identitas terdaftar dan aktif, kode reset kata sandi (berlaku 30 menit) telah disiapkan.";
+
+  if (isProduction && !emailConfigured) {
+    return {
+      message: neutralMessage,
+      deliveryMode: "owner_assisted",
+    };
+  }
 
   const loginKey = normalizeLoginKey(identifier);
   if (!loginKey) {
@@ -240,10 +257,23 @@ export async function requestPasswordReset(
     createdAt: nowIso,
   };
 
+  let emailSent = false;
+  let emailProvider: "resend" | "webhook" | "none" = "none";
+  if (emailConfigured && user.email) {
+    const delivery = await sendPasswordResetEmail({
+      to: user.email,
+      recipientName: user.name,
+      resetToken: rawToken,
+      expiresAt,
+    });
+    emailSent = delivery.sent;
+    emailProvider = delivery.provider;
+  }
+
   const auditEntry = createAuditLogEntry(
     user.id,
     "password_reset_request",
-    { resetId, expiresAt },
+    { resetId, expiresAt, emailSent, emailProvider },
     nowIso,
   );
 
@@ -253,9 +283,14 @@ export async function requestPasswordReset(
   });
 
   // Dalam mode pengembangan/lokal (non-production), sertakan token agar alur dapat diuji langsung tanpa SMTP
-  const exposeLocalToken = process.env.NODE_ENV !== "production";
+  const exposeLocalToken = !isProduction;
   return {
     message: neutralMessage,
+    deliveryMode: emailSent
+      ? "email"
+      : exposeLocalToken
+        ? "local_dev"
+        : "owner_assisted",
     ...(exposeLocalToken ? { resetToken: rawToken, expiresAt } : {}),
   };
 }
@@ -271,13 +306,14 @@ export async function completePasswordReset(
   await ensureRtdbSeeded();
 
   const tokenHash = hashSessionToken(rawToken.trim());
-  const [rawResets, rawSessions] = await Promise.all([
-    rtdbGet<Record<string, PasswordResetTokenRecord>>("passwordResets"),
-    rtdbGet<Record<string, SessionRecord>>("sessions"),
-  ]);
+  const matchedResets = await rtdbQueryByChildEqual<PasswordResetTokenRecord>(
+    "passwordResets",
+    "tokenHash",
+    tokenHash,
+  );
 
   let matched: PasswordResetTokenRecord | null = null;
-  for (const [id, rec] of Object.entries(rawResets || {})) {
+  for (const [id, rec] of Object.entries(matchedResets || {})) {
     if (!rec || typeof rec !== "object") continue;
     if (rec.tokenHash === tokenHash) {
       matched = { ...rec, id: rec.id || id };
@@ -304,9 +340,10 @@ export async function completePasswordReset(
     };
   }
 
-  const rawUser = await rtdbGet<Record<string, unknown>>(
-    `users/${matched.userId}`,
-  );
+  const [rawUser, rawSessions] = await Promise.all([
+    rtdbGet<Record<string, unknown>>(`users/${matched.userId}`),
+    rtdbQueryByChildEqual<SessionRecord>("sessions", "userId", matched.userId),
+  ]);
   if (!rawUser || typeof rawUser !== "object") {
     return { error: "Akun pengguna tidak ditemukan.", status: 404 };
   }
@@ -566,7 +603,7 @@ export async function changeOwnPassword(
   const [rawUser, credential, rawSessions] = await Promise.all([
     rtdbGet<Record<string, unknown>>(`users/${actor.id}`),
     rtdbGet<CredentialRecord>(`credentials/${actor.id}`),
-    rtdbGet<Record<string, SessionRecord>>("sessions"),
+    rtdbQueryByChildEqual<SessionRecord>("sessions", "userId", actor.id),
   ]);
 
   if (!rawUser || !credential) {

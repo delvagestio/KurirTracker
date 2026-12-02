@@ -2,11 +2,12 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { verifySessionToken } from "@/services/auth.service";
 import { hasPermissions, type Permissions } from "@/lib/permissions";
+import { checkRateLimit, type RateLimitOptions } from "@/lib/rate-limit";
 import type { SafeKurirUser, SessionRecord } from "@/types/kurir";
 
 export const SESSION_COOKIE_NAME = "kurirtrack_token";
 
-export type TokenSource = "bearer" | "cookie" | "query";
+export type TokenSource = "bearer" | "cookie";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -80,11 +81,6 @@ export function extractTokenWithSource(request: NextRequest): {
     return { token: cookieToken, source: "cookie" };
   }
 
-  const queryToken = request.nextUrl.searchParams.get("token")?.trim();
-  if (queryToken) {
-    return { token: queryToken, source: "query" };
-  }
-
   return { token: null, source: null };
 }
 
@@ -104,12 +100,13 @@ function getAllowedOrigins(request: NextRequest): Set<string> {
     request.headers.get("host")?.trim();
   if (host) {
     const proto =
-      request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
-      request.nextUrl.protocol.replace(":", "") ||
+      request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() ||
+      request.nextUrl.protocol.replace(":", "").toLowerCase() ||
       "http";
     origins.add(`${proto}://${host}`);
-    origins.add(`http://${host}`);
-    origins.add(`https://${host}`);
+    if (proto !== "https") {
+      origins.add(`https://${host}`);
+    }
   }
 
   for (const configured of [
@@ -165,14 +162,23 @@ export function verifySameOriginMutation(
     .get("sec-fetch-site")
     ?.trim()
     .toLowerCase();
-  if (
-    secFetchSite &&
-    secFetchSite !== "same-origin" &&
-    secFetchSite !== "none"
-  ) {
+  if (secFetchSite) {
+    if (secFetchSite !== "same-origin" && secFetchSite !== "none") {
+      return withPrivateNoStore(
+        NextResponse.json(
+          { error: "Permintaan lintas-situs tidak diizinkan." },
+          { status: 403 },
+        ),
+      );
+    }
+    return null;
+  }
+
+  // Tolak mutasi berbasis cookie yang tidak menyertakan Origin maupun Sec-Fetch-Site
+  if (request.cookies.get(SESSION_COOKIE_NAME)?.value) {
     return withPrivateNoStore(
       NextResponse.json(
-        { error: "Permintaan lintas-situs tidak diizinkan." },
+        { error: "Header Origin atau Sec-Fetch-Site wajib disertakan." },
         { status: 403 },
       ),
     );
@@ -191,8 +197,8 @@ export type KurirAuthSuccess = {
 export type KurirAuthResult = KurirAuthSuccess | { response: NextResponse };
 
 /**
- * Memverifikasi sesi pengguna dari httpOnly cookie, header Authorization Bearer,
- * atau query param `?token=`. Menghapus cookie bila sesi tidak valid/kedaluwarsa.
+ * Memverifikasi sesi pengguna dari httpOnly cookie atau header Authorization Bearer.
+ * Menghapus cookie bila sesi tidak valid/kedaluwarsa.
  */
 export async function requireKurirAuth(
   request: NextRequest,
@@ -267,4 +273,46 @@ export async function requireKurirPermission(
   }
 
   return auth;
+}
+
+export function extractClientIp(request: NextRequest): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  return "local";
+}
+
+/**
+ * Menerapkan rate limiter berbasis RTDB pada endpoint publik dan mengembalikan HTTP 429 bila melebihi batas.
+ */
+export async function enforceRateLimit(
+  request: NextRequest,
+  options: RateLimitOptions,
+): Promise<NextResponse | null> {
+  const ip = extractClientIp(request);
+  const result = await checkRateLimit(
+    { action: options.action, ip, identifier: options.identifier },
+    options.limit,
+    options.windowSeconds,
+  );
+
+  if (result.allowed) {
+    return null;
+  }
+
+  const response = withPrivateNoStore(
+    NextResponse.json(
+      {
+        error: `Terlalu banyak percobaan. Silakan coba lagi dalam ${result.retryAfterSeconds} detik.`,
+        retryAfterSeconds: result.retryAfterSeconds,
+      },
+      { status: 429 },
+    ),
+  );
+  response.headers.set("Retry-After", String(result.retryAfterSeconds));
+  return response;
 }

@@ -16,22 +16,60 @@ interface CameraSelfieProps {
   onCapture: (dataUrl: string | null) => void;
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-function toBase64Utf8(input: string): string {
-  const bytes = new TextEncoder().encode(input);
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
+function createFallbackCardJpeg(
+  mode: "clock-in" | "clock-out",
+  courierName: string,
+): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = 420;
+  canvas.height = 315;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    // 1x1 transparent PNG fallback if canvas context unavailable
+    return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   }
-  return btoa(binary);
+
+  const nowTime = new Date().toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const nowDate = new Date().toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  const bgHex = mode === "clock-in" ? "#0f766e" : "#9c573a";
+  const label = mode === "clock-in" ? "CLOCK-IN • KARTU VERIFIKASI" : "CLOCK-OUT • KARTU VERIFIKASI";
+  const safeName = courierName.slice(0, 30);
+
+  ctx.fillStyle = "#0F172A";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = bgHex;
+  ctx.beginPath();
+  ctx.arc(210, 114, 44, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.globalAlpha = 0.88;
+  ctx.beginPath();
+  ctx.arc(210, 245, 78, Math.PI, 0, false);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(16, 16, 236, 30);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "bold 12px Inter, Arial, sans-serif";
+  ctx.fillText(label, 26, 35);
+
+  ctx.fillStyle = "#1E293B";
+  ctx.fillRect(16, 262, 388, 36);
+  ctx.fillStyle = "#F8FAFC";
+  ctx.font = "12px monospace";
+  ctx.fillText(`${safeName} • ${nowDate} ${nowTime} WIB`, 26, 284);
+
+  return canvas.toDataURL("image/jpeg", 0.72);
 }
 
 export function CameraSelfie({
@@ -120,7 +158,7 @@ export function CameraSelfie({
     ) {
       const srcW = videoRef.current.videoWidth;
       const srcH = videoRef.current.videoHeight || Math.round((srcW * 3) / 4);
-      const maxDim = 480;
+      const maxDim = 420;
       const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(160, Math.round(srcW * scale));
@@ -128,9 +166,9 @@ export function CameraSelfie({
       const ctx = canvas.getContext("2d");
       if (ctx) {
         ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-        let compressed = canvas.toDataURL("image/jpeg", 0.78);
-        if (compressed.length > 180_000) {
-          compressed = canvas.toDataURL("image/jpeg", 0.6);
+        let compressed = canvas.toDataURL("image/jpeg", 0.68);
+        if (compressed.length > 120_000) {
+          compressed = canvas.toDataURL("image/jpeg", 0.52);
         }
         setCaptureSource("camera");
         onCapture(compressed);
@@ -138,23 +176,9 @@ export function CameraSelfie({
       }
     }
 
-    // Fallback clean SVG verification card when webcam is unavailable or denied
-    const nowTime = new Date().toLocaleTimeString("id-ID", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    });
-    const nowDate = new Date().toLocaleDateString("id-ID", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-    const bgHex = mode === "clock-in" ? "#0f766e" : "#9c573a";
-    const label = mode === "clock-in" ? "CLOCK-IN" : "CLOCK-OUT";
-    const safeName = escapeXml(courierName.slice(0, 32));
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360"><rect width="480" height="360" fill="#0F172A"/><circle cx="240" cy="130" r="54" fill="${bgHex}"/><path d="M144 295c0-52 44-90 96-90s96 38 96 90" fill="${bgHex}" opacity="0.88"/><rect x="18" y="18" width="184" height="34" rx="8" fill="${bgHex}"/><text x="32" y="40" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700">${label} • SVG CARD</text><rect x="18" y="302" width="444" height="40" rx="8" fill="#1E293B"/><text x="32" y="327" fill="#F8FAFC" font-family="monospace" font-size="13">${safeName} • ${nowDate} ${nowTime} WIB</text></svg>`;
+    // Fallback kartu verifikasi JPEG (aman tanpa SVG) bila kamera tidak tersedia/ditolak
     setCaptureSource("svg-fallback");
-    onCapture(`data:image/svg+xml;base64,${toBase64Utf8(svg)}`);
+    onCapture(createFallbackCardJpeg(mode, courierName));
   }
 
   const isClockOut = mode === "clock-out";
