@@ -1,0 +1,723 @@
+import "server-only";
+import crypto from "node:crypto";
+import {
+  buildUserIndexEntries,
+  ensureRtdbSeeded,
+  hashPasswordScrypt,
+  normalizeLoginKey,
+  normalizeSlaConfig,
+  normalizeUser,
+  rtdbGet,
+  rtdbMultiUpdate,
+} from "@/lib/firebase-rtdb";
+import { hasPermission } from "@/lib/permissions";
+import { createAuditLogEntry } from "@/services/auth.service";
+import type {
+  CourierCheckpoint,
+  CourierWorkSettings,
+  ManagedCourierAccount,
+} from "@/types/courier-settings";
+import type {
+  CredentialRecord,
+  KurirUser,
+  SafeKurirUser,
+  SessionRecord,
+  SlaConfig,
+  UserIndexEntry,
+} from "@/types/kurir";
+import type {
+  CreateCourierInput,
+  ResetCourierPasswordInput,
+  UpdateCourierSettingsInput,
+  UpdateCourierStatusInput,
+} from "@/validators/kurir";
+
+const DEFAULT_WORK_DAYS = [1, 2, 3, 4, 5, 6]; // Senin - Sabtu
+
+export function computeProfileCompletenessPct(user: KurirUser): number {
+  const fields = [
+    Boolean(user.name && user.name.trim().length >= 2),
+    Boolean(user.email && user.email.includes("@")),
+    Boolean(user.phone && user.phone.trim().length >= 8),
+    Boolean(user.area && user.area.trim().length >= 2),
+    Boolean(user.vehicle && user.vehicle.trim().length >= 2),
+    Boolean(user.avatarUrl && user.avatarUrl !== "/logo-icon.png"),
+    Boolean(user.address && user.address.trim().length >= 5),
+    Boolean(user.emergencyContact?.name && user.emergencyContact?.phone),
+  ];
+  const filled = fields.filter(Boolean).length;
+  return Math.round((filled / fields.length) * 100);
+}
+
+export function buildDefaultWorkSettings(
+  courierId: string,
+  slaConfig: SlaConfig,
+  raw?: Partial<CourierWorkSettings> | null,
+): CourierWorkSettings {
+  const defaultStartTime =
+    raw?.defaultStartTime ||
+    slaConfig.targetMasuk ||
+    slaConfig.clockInDeadline ||
+    "08:00";
+  const defaultEndTime = raw?.defaultEndTime || slaConfig.targetKeluar || "17:00";
+  const defaultTol =
+    typeof raw?.lateToleranceMinutes === "number"
+      ? raw.lateToleranceMinutes
+      : (slaConfig.lateToleranceMinutes ?? slaConfig.toleransiMenit ?? 15);
+
+  const workDays =
+    Array.isArray(raw?.workDays) && raw.workDays.length > 0
+      ? [...new Set(raw.workDays)].sort((a, b) => a - b)
+      : DEFAULT_WORK_DAYS;
+
+  const checkpoints: CourierCheckpoint[] = Array.isArray(raw?.checkpoints)
+    ? raw.checkpoints
+        .filter((c) => c && typeof c === "object")
+        .map((c, idx) => ({
+          id: c.id || `cp_${idx + 1}`,
+          name: c.name || `Checkpoint ${idx + 1}`,
+          lat: Number(c.lat),
+          lng: Number(c.lng),
+          radiusMeters: Number(c.radiusMeters) || 150,
+          purpose: c.purpose || "both",
+          active: c.active !== false,
+        }))
+    : [];
+
+  return {
+    courierId,
+    workDays,
+    defaultStartTime,
+    defaultEndTime,
+    lateToleranceMinutes: defaultTol,
+    workLocation: raw?.workLocation ?? null,
+    checkpoints,
+    updatedBy: raw?.updatedBy || "system",
+    updatedAt: raw?.updatedAt || new Date().toISOString(),
+  };
+}
+
+function toManagedCourierAccount(
+  user: KurirUser,
+  slaConfig: SlaConfig,
+  rawSettings?: Partial<CourierWorkSettings> | null,
+): ManagedCourierAccount {
+  return {
+    id: user.id,
+    name: user.name,
+    username: user.username || user.employeeId.toLowerCase(),
+    email: user.email,
+    phone: user.phone,
+    employeeId: user.employeeId,
+    area: user.area || "-",
+    vehicle: user.vehicle || "-",
+    avatarUrl: user.avatarUrl || "/logo-icon.png",
+    active: user.statusAktif !== false,
+    deactivatedAt: user.deactivatedAt ?? null,
+    profileCompletenessPct: computeProfileCompletenessPct(user),
+    dailyRate: user.dailyRate ?? slaConfig.dailyRate ?? 150000,
+    mustChangePassword: Boolean(user.mustChangePassword),
+    settings: buildDefaultWorkSettings(user.id, slaConfig, rawSettings),
+  };
+}
+
+/**
+ * Mengambil daftar seluruh akun kurir beserta ringkasan pengaturan kerja (khusus Owner).
+ */
+export async function listManagedCouriers(
+  actor: SafeKurirUser,
+  options: { includeInactive?: boolean; search?: string } = {},
+): Promise<
+  | {
+      couriers: ManagedCourierAccount[];
+      summary: {
+        total: number;
+        active: number;
+        inactive: number;
+        withWorkLocation: number;
+        withCheckpoints: number;
+      };
+    }
+  | { error: string; status: number }
+> {
+  if (!hasPermission(actor.role, "couriers", "read-any")) {
+    return {
+      error: "Akses ditolak. Hanya Owner yang dapat mengelola akun kurir.",
+      status: 403,
+    };
+  }
+
+  await ensureRtdbSeeded();
+
+  const [rawUsers, rawSettings, rawSla] = await Promise.all([
+    rtdbGet<Record<string, Record<string, unknown>>>("users"),
+    rtdbGet<Record<string, Partial<CourierWorkSettings>>>("courierSettings"),
+    rtdbGet<Partial<SlaConfig>>("slaConfig"),
+  ]);
+
+  const slaConfig = normalizeSlaConfig(rawSla);
+  const includeInactive = options.includeInactive !== false;
+  const q = options.search?.trim().toLowerCase() || "";
+
+  const allCouriers: ManagedCourierAccount[] = [];
+  for (const [uid, raw] of Object.entries(rawUsers || {})) {
+    if (!raw || typeof raw !== "object") continue;
+    const normalized = normalizeUser(raw, uid);
+    if (normalized.role !== "kurir") continue;
+    allCouriers.push(
+      toManagedCourierAccount(normalized, slaConfig, rawSettings?.[normalized.id]),
+    );
+  }
+
+  allCouriers.sort((a, b) => {
+    if (a.active !== b.active) return a.active ? -1 : 1;
+    return a.name.localeCompare(b.name, "id");
+  });
+
+  const summary = {
+    total: allCouriers.length,
+    active: allCouriers.filter((c) => c.active).length,
+    inactive: allCouriers.filter((c) => !c.active).length,
+    withWorkLocation: allCouriers.filter((c) => Boolean(c.settings.workLocation))
+      .length,
+    withCheckpoints: allCouriers.filter(
+      (c) => c.settings.checkpoints.some((cp) => cp.active),
+    ).length,
+  };
+
+  const filtered = allCouriers.filter((c) => {
+    if (!includeInactive && !c.active) return false;
+    if (!q) return true;
+    return (
+      c.name.toLowerCase().includes(q) ||
+      c.employeeId.toLowerCase().includes(q) ||
+      c.email.toLowerCase().includes(q) ||
+      c.phone.toLowerCase().includes(q) ||
+      c.area.toLowerCase().includes(q)
+    );
+  });
+
+  return { couriers: filtered, summary };
+}
+
+/**
+ * Mengambil detail satu kurir beserta pengaturan kerja lengkapnya.
+ */
+export async function getManagedCourierDetail(
+  actor: SafeKurirUser,
+  courierId: string,
+): Promise<
+  { courier: ManagedCourierAccount } | { error: string; status: number }
+> {
+  const canReadAny = hasPermission(actor.role, "couriers", "read-any");
+  if (!canReadAny && actor.id !== courierId) {
+    return {
+      error: "Akses ditolak.",
+      status: 403,
+    };
+  }
+
+  await ensureRtdbSeeded();
+  const [rawUser, rawSettings, rawSla] = await Promise.all([
+    rtdbGet<Record<string, unknown>>(`users/${courierId}`),
+    rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${courierId}`),
+    rtdbGet<Partial<SlaConfig>>("slaConfig"),
+  ]);
+
+  if (!rawUser || typeof rawUser !== "object") {
+    return { error: "Akun kurir tidak ditemukan.", status: 404 };
+  }
+
+  const user = normalizeUser(rawUser, courierId);
+  const slaConfig = normalizeSlaConfig(rawSla);
+  return {
+    courier: toManagedCourierAccount(user, slaConfig, rawSettings),
+  };
+}
+
+/**
+ * Membuat akun kurir baru oleh Owner beserta kredensial scrypt, userIndex, dan courierSettings atomik.
+ */
+export async function createManagedCourier(
+  actor: SafeKurirUser,
+  input: CreateCourierInput,
+): Promise<
+  | { courier: ManagedCourierAccount }
+  | { error: string; status: number }
+> {
+  if (!hasPermission(actor.role, "couriers", "manage")) {
+    return {
+      error: "Akses ditolak. Hanya Owner yang dapat menambah akun kurir.",
+      status: 403,
+    };
+  }
+
+  await ensureRtdbSeeded();
+  const [rawUsers, rawUserIndex, rawSla] = await Promise.all([
+    rtdbGet<Record<string, Record<string, unknown>>>("users"),
+    rtdbGet<Record<string, UserIndexEntry>>("userIndex"),
+    rtdbGet<Partial<SlaConfig>>("slaConfig"),
+  ]);
+
+  const slaConfig = normalizeSlaConfig(rawSla);
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const normalizedPhone = input.phone.trim();
+  const existingCouriersCount = Object.values(rawUsers || {}).filter(
+    (u) => u && typeof u === "object" && u.role === "kurir",
+  ).length;
+  const employeeId =
+    input.employeeId?.trim().toUpperCase() ||
+    `KRR-${String(existingCouriersCount + 1).padStart(3, "0")}`;
+  const username = normalizedEmail.split("@")[0]?.replace(/[^a-z0-9._-]/g, "") || employeeId.toLowerCase();
+
+  // Cek duplikasi pada userIndex
+  const keysToCheck = [
+    { label: "Email", key: normalizeLoginKey(normalizedEmail) },
+    { label: "Nomor HP", key: normalizeLoginKey(normalizedPhone) },
+    { label: "ID Karyawan", key: normalizeLoginKey(employeeId) },
+  ];
+  for (const item of keysToCheck) {
+    if (item.key && rawUserIndex?.[item.key]) {
+      return {
+        error: `${item.label} sudah terdaftar pada akun lain.`,
+        status: 409,
+      };
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const id = `u-kurir-${Date.now().toString(36)}-${crypto.randomBytes(2).toString("hex")}`;
+  const dailyRate = input.dailyRate ?? slaConfig.dailyRate ?? 150000;
+
+  const newUser: KurirUser = {
+    id,
+    nama: input.name.trim(),
+    name: input.name.trim(),
+    username,
+    email: normalizedEmail,
+    noHp: normalizedPhone,
+    phone: normalizedPhone,
+    role: "kurir",
+    position: "Kurir Pengiriman",
+    joinDate: nowIso.slice(0, 10),
+    status: "Aktif",
+    statusAktif: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    employeeId,
+    area: input.area.trim(),
+    vehicle: input.vehicle?.trim() || "Motor Operasional",
+    avatarUrl: "/logo-icon.png",
+    tarifPerJam: Math.round(dailyRate / 8),
+    dailyRate,
+    mustChangePassword: true,
+    deactivatedAt: null,
+  };
+
+  const { passwordHash, salt } = await hashPasswordScrypt(
+    input.temporaryPassword,
+  );
+  const credential: CredentialRecord = {
+    userId: id,
+    passwordHash,
+    salt,
+    algoritma: "scrypt",
+    diubahPada: nowIso,
+  };
+
+  const checkpoints: CourierCheckpoint[] = (input.checkpoints || []).map(
+    (cp, idx) => ({
+      id: cp.id || `cp_${Date.now().toString(36)}_${idx + 1}`,
+      name: cp.name.trim(),
+      lat: cp.lat,
+      lng: cp.lng,
+      radiusMeters: cp.radiusMeters,
+      purpose: cp.purpose || "both",
+      active: cp.active !== false,
+    }),
+  );
+
+  const settings: CourierWorkSettings = {
+    courierId: id,
+    workDays:
+      input.workDays && input.workDays.length > 0
+        ? [...new Set(input.workDays)].sort((a, b) => a - b)
+        : DEFAULT_WORK_DAYS,
+    defaultStartTime:
+      input.defaultStartTime || slaConfig.targetMasuk || "08:00",
+    defaultEndTime: input.defaultEndTime || slaConfig.targetKeluar || "17:00",
+    lateToleranceMinutes:
+      input.lateToleranceMinutes ??
+      slaConfig.lateToleranceMinutes ??
+      slaConfig.toleransiMenit ??
+      15,
+    workLocation: input.workLocation ?? null,
+    checkpoints,
+    updatedBy: actor.id,
+    updatedAt: nowIso,
+  };
+
+  const auditEntry = createAuditLogEntry(
+    actor.id,
+    "courier_create",
+    {
+      courierId: id,
+      name: newUser.name,
+      employeeId: newUser.employeeId,
+      email: newUser.email,
+      area: newUser.area,
+    },
+    nowIso,
+  );
+
+  const indexEntries = buildUserIndexEntries(newUser);
+  const updates: Record<string, unknown> = {
+    [`users/${id}`]: newUser,
+    [`credentials/${id}`]: credential,
+    [`courierSettings/${id}`]: settings,
+    [`auditLog/${auditEntry.id}`]: auditEntry,
+  };
+  for (const [k, v] of Object.entries(indexEntries)) {
+    updates[`userIndex/${k}`] = v;
+  }
+
+  await rtdbMultiUpdate(updates);
+
+  return {
+    courier: toManagedCourierAccount(newUser, slaConfig, settings),
+  };
+}
+
+/**
+ * Memperbarui profil operasional & pengaturan kerja kurir (hari kerja, jam, lokasi, checkpoint).
+ */
+export async function updateManagedCourierSettings(
+  actor: SafeKurirUser,
+  courierId: string,
+  input: UpdateCourierSettingsInput,
+): Promise<
+  { courier: ManagedCourierAccount } | { error: string; status: number }
+> {
+  if (!hasPermission(actor.role, "couriers", "manage")) {
+    return {
+      error: "Akses ditolak. Hanya Owner yang dapat mengubah pengaturan kurir.",
+      status: 403,
+    };
+  }
+
+  await ensureRtdbSeeded();
+  const [rawUser, rawSettings, rawSla, rawUserIndex] = await Promise.all([
+    rtdbGet<Record<string, unknown>>(`users/${courierId}`),
+    rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${courierId}`),
+    rtdbGet<Partial<SlaConfig>>("slaConfig"),
+    rtdbGet<Record<string, UserIndexEntry>>("userIndex"),
+  ]);
+
+  if (!rawUser || typeof rawUser !== "object") {
+    return { error: "Akun kurir tidak ditemukan.", status: 404 };
+  }
+
+  const existingUser = normalizeUser(rawUser, courierId);
+  if (existingUser.role !== "kurir") {
+    return {
+      error: "Pengaturan kerja hanya berlaku untuk akun ber-role kurir.",
+      status: 400,
+    };
+  }
+
+  const slaConfig = normalizeSlaConfig(rawSla);
+  const currentSettings = buildDefaultWorkSettings(
+    courierId,
+    slaConfig,
+    rawSettings,
+  );
+  const nowIso = new Date().toISOString();
+
+  // Cek jika nomor HP berubah apakah bentrok di userIndex
+  const nextPhone = input.phone?.trim() || existingUser.phone;
+  const oldPhoneKey = normalizeLoginKey(existingUser.phone);
+  const newPhoneKey = normalizeLoginKey(nextPhone);
+  if (
+    newPhoneKey &&
+    newPhoneKey !== oldPhoneKey &&
+    rawUserIndex?.[newPhoneKey] &&
+    rawUserIndex[newPhoneKey].userId !== courierId
+  ) {
+    return {
+      error: "Nomor HP sudah digunakan oleh akun lain.",
+      status: 409,
+    };
+  }
+
+  const nextStartTime = input.defaultStartTime ?? currentSettings.defaultStartTime;
+  const nextEndTime = input.defaultEndTime ?? currentSettings.defaultEndTime;
+  if (nextStartTime >= nextEndTime) {
+    return {
+      error: "Jam selesai kerja harus lebih besar dari jam mulai kerja.",
+      status: 422,
+    };
+  }
+
+  const nextDailyRate = input.dailyRate ?? existingUser.dailyRate;
+  const updatedUser: KurirUser = {
+    ...existingUser,
+    name: input.name?.trim() || existingUser.name,
+    nama: input.name?.trim() || existingUser.name,
+    phone: nextPhone,
+    noHp: nextPhone,
+    area: input.area?.trim() || existingUser.area,
+    vehicle: input.vehicle?.trim() ?? existingUser.vehicle,
+    dailyRate: nextDailyRate,
+    tarifPerJam: Math.round(nextDailyRate / 8),
+    updatedAt: nowIso,
+  };
+
+  const nextCheckpoints: CourierCheckpoint[] =
+    input.checkpoints !== undefined
+      ? input.checkpoints.map((cp, idx) => ({
+          id: cp.id || `cp_${Date.now().toString(36)}_${idx + 1}`,
+          name: cp.name.trim(),
+          lat: cp.lat,
+          lng: cp.lng,
+          radiusMeters: cp.radiusMeters,
+          purpose: cp.purpose || "both",
+          active: cp.active !== false,
+        }))
+      : currentSettings.checkpoints;
+
+  const updatedSettings: CourierWorkSettings = {
+    courierId,
+    workDays:
+      input.workDays !== undefined
+        ? [...new Set(input.workDays)].sort((a, b) => a - b)
+        : currentSettings.workDays,
+    defaultStartTime: nextStartTime,
+    defaultEndTime: nextEndTime,
+    lateToleranceMinutes:
+      input.lateToleranceMinutes !== undefined
+        ? input.lateToleranceMinutes
+        : currentSettings.lateToleranceMinutes,
+    workLocation:
+      input.workLocation !== undefined
+        ? input.workLocation
+        : currentSettings.workLocation,
+    checkpoints: nextCheckpoints,
+    updatedBy: actor.id,
+    updatedAt: nowIso,
+  };
+
+  const auditEntry = createAuditLogEntry(
+    actor.id,
+    "courier_settings_update",
+    {
+      courierId,
+      workDays: updatedSettings.workDays,
+      defaultStartTime: updatedSettings.defaultStartTime,
+      defaultEndTime: updatedSettings.defaultEndTime,
+      hasWorkLocation: Boolean(updatedSettings.workLocation),
+      checkpointsCount: updatedSettings.checkpoints.length,
+    },
+    nowIso,
+  );
+
+  const updates: Record<string, unknown> = {
+    [`users/${courierId}`]: updatedUser,
+    [`courierSettings/${courierId}`]: updatedSettings,
+    [`auditLog/${auditEntry.id}`]: auditEntry,
+  };
+
+  if (newPhoneKey !== oldPhoneKey) {
+    if (oldPhoneKey) {
+      updates[`userIndex/${oldPhoneKey}`] = null;
+    }
+    if (newPhoneKey) {
+      updates[`userIndex/${newPhoneKey}`] = {
+        userId: courierId,
+        keyType: "phone",
+        updatedAt: nowIso,
+      } satisfies UserIndexEntry;
+    }
+  }
+
+  await rtdbMultiUpdate(updates);
+
+  return {
+    courier: toManagedCourierAccount(updatedUser, slaConfig, updatedSettings),
+  };
+}
+
+/**
+ * Mengaktifkan atau menonaktifkan akun kurir tanpa menghapus riwayat absensi/jadwal/izin.
+ * Saat dinonaktifkan, seluruh sesi aktif milik kurir langsung dicabut.
+ */
+export async function updateManagedCourierStatus(
+  actor: SafeKurirUser,
+  courierId: string,
+  input: UpdateCourierStatusInput,
+): Promise<
+  | { courier: ManagedCourierAccount; revokedSessions: number }
+  | { error: string; status: number }
+> {
+  if (!hasPermission(actor.role, "couriers", "manage")) {
+    return {
+      error: "Akses ditolak. Hanya Owner yang dapat mengubah status akun kurir.",
+      status: 403,
+    };
+  }
+
+  await ensureRtdbSeeded();
+  const [rawUser, rawSettings, rawSla, rawSessions] = await Promise.all([
+    rtdbGet<Record<string, unknown>>(`users/${courierId}`),
+    rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${courierId}`),
+    rtdbGet<Partial<SlaConfig>>("slaConfig"),
+    rtdbGet<Record<string, SessionRecord>>("sessions"),
+  ]);
+
+  if (!rawUser || typeof rawUser !== "object") {
+    return { error: "Akun kurir tidak ditemukan.", status: 404 };
+  }
+
+  const existingUser = normalizeUser(rawUser, courierId);
+  if (existingUser.role !== "kurir") {
+    return {
+      error: "Tidak dapat mengubah status aktif akun non-kurir melalui endpoint ini.",
+      status: 400,
+    };
+  }
+
+  const slaConfig = normalizeSlaConfig(rawSla);
+  const nowIso = new Date().toISOString();
+
+  const updatedUser: KurirUser = {
+    ...existingUser,
+    statusAktif: input.active,
+    deactivatedAt: input.active ? null : nowIso,
+  };
+
+  const updates: Record<string, unknown> = {
+    [`users/${courierId}`]: updatedUser,
+  };
+
+  let revokedSessions = 0;
+  if (!input.active && rawSessions && typeof rawSessions === "object") {
+    for (const [sid, session] of Object.entries(rawSessions)) {
+      if (session && session.userId === courierId) {
+        updates[`sessions/${sid}`] = null;
+        revokedSessions += 1;
+      }
+    }
+  }
+
+  const auditEntry = createAuditLogEntry(
+    actor.id,
+    input.active ? "courier_activate" : "courier_deactivate",
+    {
+      courierId,
+      active: input.active,
+      reason: input.reason || null,
+      revokedSessions,
+    },
+    nowIso,
+  );
+  updates[`auditLog/${auditEntry.id}`] = auditEntry;
+
+  await rtdbMultiUpdate(updates);
+
+  return {
+    courier: toManagedCourierAccount(updatedUser, slaConfig, rawSettings),
+    revokedSessions,
+  };
+}
+
+/**
+ * Mereset kata sandi kurir oleh Owner dengan sandi sementara baru (scrypt) + mencabut sesi aktif.
+ */
+export async function resetManagedCourierPassword(
+  actor: SafeKurirUser,
+  courierId: string,
+  input: ResetCourierPasswordInput,
+): Promise<
+  | { courierId: string; mustChangePassword: boolean; revokedSessions: number }
+  | { error: string; status: number }
+> {
+  if (!hasPermission(actor.role, "couriers", "manage")) {
+    return {
+      error: "Akses ditolak. Hanya Owner yang dapat mereset kata sandi kurir.",
+      status: 403,
+    };
+  }
+
+  await ensureRtdbSeeded();
+  const [rawUser, rawSessions] = await Promise.all([
+    rtdbGet<Record<string, unknown>>(`users/${courierId}`),
+    rtdbGet<Record<string, SessionRecord>>("sessions"),
+  ]);
+
+  if (!rawUser || typeof rawUser !== "object") {
+    return { error: "Akun kurir tidak ditemukan.", status: 404 };
+  }
+
+  const existingUser = normalizeUser(rawUser, courierId);
+  if (existingUser.role !== "kurir") {
+    return {
+      error: "Reset sandi sementara hanya berlaku untuk akun kurir.",
+      status: 400,
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const { passwordHash, salt } = await hashPasswordScrypt(
+    input.temporaryPassword,
+  );
+
+  const credential: CredentialRecord = {
+    userId: courierId,
+    passwordHash,
+    salt,
+    algoritma: "scrypt",
+    diubahPada: nowIso,
+  };
+
+  const mustChangePassword = input.mustChangePassword !== false;
+  const updatedUser: KurirUser = {
+    ...existingUser,
+    mustChangePassword,
+    updatedAt: nowIso,
+  };
+
+  const updates: Record<string, unknown> = {
+    [`users/${courierId}`]: updatedUser,
+    [`credentials/${courierId}`]: credential,
+  };
+
+  let revokedSessions = 0;
+  if (rawSessions && typeof rawSessions === "object") {
+    for (const [sid, session] of Object.entries(rawSessions)) {
+      if (session && session.userId === courierId) {
+        updates[`sessions/${sid}`] = null;
+        revokedSessions += 1;
+      }
+    }
+  }
+
+  const auditEntry = createAuditLogEntry(
+    actor.id,
+    "password_reset_complete",
+    {
+      courierId,
+      initiatedBy: "owner",
+      mustChangePassword,
+      revokedSessions,
+    },
+    nowIso,
+  );
+  updates[`auditLog/${auditEntry.id}`] = auditEntry;
+
+  await rtdbMultiUpdate(updates);
+
+  return {
+    courierId,
+    mustChangePassword,
+    revokedSessions,
+  };
+}

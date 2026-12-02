@@ -1,0 +1,48 @@
+export type CheckpointPurpose = "clock-in" | "clock-out" | "both";
+
+export interface CourierCheckpoint {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  radiusMeters: number;
+  purpose: CheckpointPurpose;
+  active: boolean;
+}
+
+export interface CourierWorkLocation {
+  name: string;
+  lat: number;
+  lng: number;
+  radiusMeters: number;
+}
+
+export interface CourierWorkSettings {
+  courierId: string;
+  workDays: number[]; // 0 = Minggu .. 6 = Sabtu
+  defaultStartTime: string; // HH:mm
+  defaultEndTime: string; // HH:mm
+  lateToleranceMinutes: number | null;
+  workLocation: CourierWorkLocation | null;
+  checkpoints: CourierCheckpoint[];
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface ManagedCourierAccount {
+  id: string;
+  name: string;
+  username: string;
+  email: string;
+  phone: string;
+  employeeId: string;
+  area: string;
+  vehicle: string;
+  avatarUrl: string;
+  active: boolean;
+  deactivatedAt: string | null;
+  profileCompletenessPct: number;
+  dailyRate: number;
+  mustChangePassword?: boolean;
+  settings: CourierWorkSettings;
+}

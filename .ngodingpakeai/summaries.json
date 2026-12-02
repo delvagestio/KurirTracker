@@ -1,0 +1,1443 @@
+{
+  ".agents/skills/build-feature/SKILL.md": {
+    "summary": "Panduan skill agen untuk membangun atau mengubah fitur pada starter Next.js dan PostgreSQL secara end-to-end. Mengatur batas arsitektur antara halaman src/app/(protected), route API src/app/api/ berpelindung withApiSession, validator di src/validators/, layer service src/services/*.service.ts, skema Drizzle di src/db/schema/, komponen src/components/ui, serta pengujian nyata dengan e2e/notes.spec.ts."
+  },
+  ".agents/skills/create-variant/SKILL.md": {
+    "summary": "Panduan skill agen untuk membuat proyek turunan independen seperti dashboard atau chatbot dari starter dasar PostgreSQL melalui perintah npm run create:variant. Menjelaskan aturan salin allowlist tanpa membawa berkas lingkungan lokal, inisialisasi database terpisah lewat npm run setup, penyesuaian POSTGRES_PORT, serta kewajiban mempertahankan autentikasi, Compose, dan seluruh skill proyek."
+  },
+  ".agents/skills/dev-database/SKILL.md": {
+    "summary": "Panduan skill agen untuk memulai, memeriksa, menghentikan, dan memecahkan masalah database PostgreSQL lokal berbasis Docker Compose (compose.dev.yaml) tanpa kehilangan data. Mendokumentasikan skrip npm run setup, db:up, db:status, db:logs, db:down, db:migrate, doctor, dan test:setup, serta penanganan COMPOSE_PROJECT_NAME, POSTGRES_PORT, dan bypass Docker saat koneksi eksternal tersedia."
+  },
+  ".agents/skills/starter-setup/SKILL.md": {
+    "summary": "Panduan skill agen untuk menyiapkan lingkungan pengembangan lokal pada prompt pembangunan fitur pertama atau memperbaiki kendala dependensi, Docker, dan migrasi. Merinci alur eksekusi npm run setup, npm run predev, npm run doctor, dan npm run dev, sinkronisasi port BETTER_AUTH_URL, serta rujukan ke skill dev-database dan build-feature."
+  },
+  ".codex/config.toml": {
+    "summary": "Konfigurasi MCP lingkup proyek untuk Codex yang mendaftarkan server mcp_servers.context7 menuju endpoint dokumentasi Context7. Menetapkan batas waktu startup dan eksekusi tool tanpa menyimpan kredensial di repositori."
+  },
+  ".cursor/mcp.json": {
+    "summary": "Konfigurasi MCP tingkat proyek untuk editor Cursor yang menghubungkan server context7 di dalam blok mcpServers. Memungkinkan agen di Cursor mengakses dokumentasi pustaka terkini secara anonim."
+  },
+  ".cursor/rules/starter.mdc": {
+    "summary": "Aturan selalu-aktif (alwaysApply: true) untuk editor Cursor yang mengarahkan agen membaca AGENTS.md di akar proyek dan membuka berkas .agents/skills/*/SKILL.md secara langsung. Menegaskan penggunaan penjelasan praktis bagi pemula dan menjaga basis starter bebas dari fitur turunan."
+  },
+  ".dockerignore": {
+    "summary": "Daftar pengecualian build context Docker agar file rahasia (.env*), direktori state lokal (.data, .firebase), artefak build (.next, out, dist), pengujian (tests, e2e, playwright-report), dan dokumentasi tidak ikut masuk ke image produksi."
+  },
+  ".firebaserc": {
+    "summary": "Berkas konfigurasi Firebase CLI yang memetakan alias proyek default ke proyek Firebase kurirtracker. Digunakan oleh perintah Firebase lokal untuk menargetkan proyek hosting yang tepat secara otomatis."
+  },
+  ".github/copilot-instructions.md": {
+    "summary": "Instruksi singkat bagi GitHub Copilot agar membaca AGENTS.md sebelum bekerja dan membuka .agents/skills/*/SKILL.md secara langsung bila penemuan skill tidak aktif. Menekankan penggunaan ulang autentikasi, database, dan komponen UI yang sudah ada."
+  },
+  ".github/workflows/ci.yml": {
+    "summary": "Alur kerja GitHub Actions KurirTracker CI pada event push dan pull_request dengan Node.js dari .nvmrc dan mode penyimpanan lokal terisolasi (KURIR_STORAGE_MODE=local). Menjalankan setup, check (lint, typecheck, unit test), format:check, build, instalasi Chromium Playwright, test:e2e, serta unggah artefak test-results saat gagal."
+  },
+  ".gitignore": {
+    "summary": "Daftar file dan direktori yang diabaikan Git pada KurirTracker, mencakup node_modules, artefak Next.js (.next, out, dist), file lingkungan (.env* kecuali .env.example), state RTDB lokal (.data, .firebase), laporan tes, log debug Firebase, dan konfigurasi editor lokal."
+  },
+  ".kanban/BOARD.md": {
+    "summary": "Papan Kanban lokal KurirTracker yang dihasilkan otomatis dari tasks.json untuk merangkum progres migrasi PRD Versi 2 (19/19 task selesai). Mencakup lima kelompok fitur lintas empat fase: fondasi-rtdb, autentikasi-rbac, absensi-operasional, integrasi-ui, dan verifikasi-tooling."
+  },
+  ".kanban/context.md": {
+    "summary": "Dokumen audit codebase, gap analysis, dan kontrak arsitektur bersama PRD Versi 2 KurirTracker antara lapisan backend, frontend, dan infrastruktur. Memetakan struktur backward-compatible seluruh node Firebase RTDB (users, userIndex, credentials, sessions, attendance, activeShifts, dailySummary, slaConfig, auditLog), kontrak endpoint /api/kurir/*, serta pembagian kepemilikan berkas swarm."
+  },
+  ".kanban/PRD.md": {
+    "summary": "Product Requirements Document (PRD) KurirTracker yang merinci latar belakang masalah, persyaratan fungsional dan non-fungsional, delapan fitur inti kurir dan owner, serta alur pengguna. Menetapkan arsitektur tiga lapisan dengan penyimpanan tunggal Firebase Realtime Database, autentikasi kustom scrypt + cookie HttpOnly, skema node dan indeks database.rules.json, serta tech stack Next.js App Router."
+  },
+  ".kanban/tasks.json": {
+    "summary": "Daftar terstruktur berformat JSON berisi definisi lima fitur dan 19 task atomik implementasi PRD Versi 2 KurirTracker beserta ketergantungan (dependsOn), kriteria penerimaan, status penyelesaian, dan log eksekusi. Menjadi sumber kebenaran bagi generator papan .kanban/BOARD.md untuk fase fondasi RTDB, autentikasi RBAC, API absensi, integrasi UI, dan pengujian."
+  },
+  ".mcp.json": {
+    "summary": "Konfigurasi MCP standar di akar repositori yang mendeklarasikan server HTTP context7 di dalam mcpServers. Dipakai klien yang mendukung .mcp.json seperti Claude Code untuk mengakses dokumentasi Context7 tanpa kredensial tersemat."
+  },
+  ".ngodingpakeaiignore": {
+    "summary": "Berkas daftar abaian tambahan berformat .gitignore untuk mengecualikan jalur tertentu dari pemindaian sinkronisasi NgodingPakeAI. Saat ini hanya berisi komentar petunjuk contoh karena berkas rahasia, node_modules, output build, dan berkas lingkungan sudah selalu diblokir otomatis oleh CLI."
+  },
+  ".nvmrc": {
+    "summary": "Menentukan versi runtime Node.js standar proyek yaitu Node 22. Digunakan oleh pengelola versi lokal seperti nvm dan oleh langkah actions/setup-node di workflow CI."
+  },
+  ".prettierignore": {
+    "summary": "Daftar file dan direktori yang dilewati oleh Prettier saat formatting dan format:check, termasuk node_modules, .next, .data, .firebase, folder konfigurasi agen (.agents, .claude, .codex, .cursor, .ngodingpakeai), package-lock.json, next-env.d.ts, hasil Playwright, dan .env*."
+  },
+  ".prettierrc.json": {
+    "summary": "Konfigurasi gaya kode Prettier untuk proyek ini. Mengaktifkan titik koma (semi: true), tanda kutip ganda (singleQuote: false), dan koma penutup pada semua daftar (trailingComma: all)."
+  },
+  ".vscode/mcp.json": {
+    "summary": "Konfigurasi MCP tingkat workspace untuk VS Code yang mendaftarkan server HTTP context7 pada properti servers. Memungkinkan ekstensi agen di VS Code memanggil dokumentasi Context7 secara langsung."
+  },
+  "agent.md": {
+    "summary": "Berkas titik masuk alternatif yang mengarahkan alat atau prompt agen AI menuju AGENTS.md sebagai panduan kanonis. Merangkum rujukan cepat ke skill starter-setup, skill dev-database, serta pola backend berbasis API route, Better Auth, validator, service, dan Drizzle di docs/backend.md."
+  },
+  "AGENTS.md": {
+    "summary": "Panduan operasional agen AI untuk KurirTracker berbasis Next.js App Router, React 19, TypeScript, Tailwind CSS v4, Motion, Zod, dan penyimpanan tunggal Firebase Realtime Database (RTDB). Mencakup alur setup lokal tanpa PostgreSQL/Docker, struktur node RTDB, penggunaan Context7, peta batas kode, aturan verifikasi, blok aturan Next.js, dan instruksi sinkronisasi NgodingPakeAI."
+  },
+  "CLAUDE.md": {
+    "summary": "Berkas instruksi khusus Claude Code yang merujuk langsung ke AGENTS.md untuk seluruh konvensi proyek, alur Context7, dan peta skill. Menegaskan bahwa skill proyek berada di .agents/skills/ dan cukup dibaca langsung tanpa instalasi global."
+  },
+  "components.json": {
+    "summary": "Konfigurasi CLI shadcn/ui untuk proyek Next.js ini dengan gaya new-york, dukungan React Server Components (RSC), TypeScript (TSX), dan ikon Lucide. File ini mengarahkan stylesheet Tailwind ke src/app/globals.css dengan variabel CSS berbasis warna neutral serta memetakan alias impor komponen, utilitas, UI, lib, dan hooks."
+  },
+  "database.rules.json": {
+    "summary": "Aturan keamanan dan indeks .indexOn Firebase Realtime Database yang menegakkan penulisan khusus server (.write: false di semua node) dan memblokir akses klien penuh pada credentials, sessions, userIndex, dan passwordResets. Mengatur isolasi pembacaan berbasis peran owner vs kurir sendiri pada users, attendance, activeShifts, dailySummary, shiftSchedules, scheduleIndex, leaveRequests, leaveIndex, courierSettings, slaConfig, dan auditLog.",
+    "sections": [
+      {
+        "symbol": "rules.authLockedNodes",
+        "startLine": 5,
+        "endLine": 17,
+        "summary": "Menutup penuh akses baca dan tulis dari klien pada node sensitif credentials, userIndex, dan sessions dengan indeks userId serta tokenHash."
+      },
+      {
+        "symbol": "rules.coreOperationalNodes",
+        "startLine": 18,
+        "endLine": 60,
+        "summary": "Mengatur hak baca berbasis auth dan peran owner atau pemilik data pada users, attendance, activeShifts, dailySummary, serta slaConfig dengan seluruh penulisan dikunci khusus server."
+      },
+      {
+        "symbol": "rules.scheduleLeaveSettingsNodes",
+        "startLine": 61,
+        "endLine": 114,
+        "summary": "Mengatur hak baca berbasis peran dan indeks .indexOn untuk shiftSchedules, scheduleIndex, leaveRequests, leaveIndex, courierSettings, auditLog, serta penguncian penuh passwordResets."
+      }
+    ]
+  },
+  "Dockerfile": {
+    "summary": "Konfigurasi multi-stage Docker build (deps, builder, runner) berbasis Node.js 22-slim untuk menghasilkan image produksi Next.js standalone (NEXT_STANDALONE=1) KurirTracker yang terhubung ke Firebase RTDB. Berjalan sebagai user non-root node pada port 3000 dengan HEALTHCHECK liveness ke /icon.svg."
+  },
+  "docs/ai-workflow.md": {
+    "summary": "Panduan singkat konfigurasi editor AI (Codex, Claude Code, Cursor, VS Code/Copilot) beserta berkas instruksi proyek dan integrasi Context7 MCP untuk KurirTracker. Menekankan penggunaan setup/doctor lokal RTDB, pencegahan pengiriman kredensial ke prompt, dan verifikasi akhir dengan check, build, serta test:e2e."
+  },
+  "docs/architecture.md": {
+    "summary": "Dokumentasi arsitektur tiga lapis KurirTracker (klien KurirTrackerApp, Route Handlers Next.js App Router, dan penyimpanan tunggal Firebase RTDB) beserta peta direktori src/, struktur node RTDB, alur data autentikasi/RBAC, serta tiga mode build (default server, standalone Docker, dan static export)."
+  },
+  "docs/backend.md": {
+    "summary": "Standar backend KurirTracker yang menjelaskan alur permintaan HTTP ke /api/kurir/*, autentikasi scrypt + SHA-256 tokenHash + cookie HttpOnly + cek CSRF Origin, matriks RBAC kurir vs owner di permissions.ts, tabel kontrak endpoint API, dan transaksi multi-path atomik rtdbMultiUpdate."
+  },
+  "docs/deployment.md": {
+    "summary": "Panduan deployment produksi KurirTracker pada host Node.js >=22.12.0 atau Docker standalone dengan Firebase Realtime Database cloud. Menjelaskan variabel lingkungan produksi, deploy aturan database.rules.json, perintah build standar maupun static export, serta pemeriksaan liveness/readiness."
+  },
+  "docs/derivatives.md": {
+    "summary": "Panduan singkat membuat proyek turunan dari fondasi KurirTracker (Next.js App Router + Firebase RTDB) memakai npm run create:variant. Merinci berkas yang disalin dan berkas sensitif/state lokal yang otomatis dikecualikan oleh scripts/create-variant.mjs."
+  },
+  "docs/local-development.md": {
+    "summary": "Panduan pengembangan lokal KurirTracker tanpa Docker atau PostgreSQL yang mencakup setup pertama kali, perbandingan tiga mode penyimpanan RTDB (Local JSON, Firebase RTDB Emulator, dan Firebase RTDB Cloud), cara menjalankan emulator, serta isolasi pengujian unit dan E2E."
+  },
+  "docs/prompts.md": {
+    "summary": "Kumpulan contoh prompt terstruktur untuk memperluas KurirTracker bersama asisten AI, meliputi persiapan lokal, penambahan fitur baru di atas Firebase RTDB (Zod, RBAC, rtdbMultiUpdate, unit test), audit pengujian, dan pembuatan proyek turunan."
+  },
+  "docs/variant.md": {
+    "summary": "Ringkasan identitas KurirTracker edisi Firebase RTDB (PRD v2) yang mendokumentasikan penyatuan seluruh penyimpanan ke Firebase RTDB tanpa PostgreSQL/Drizzle/Better Auth, autentikasi scrypt + HttpOnly cookie, RBAC murni TypeScript, rtdbMultiUpdate atomik, serta pengujian lokal terisolasi."
+  },
+  "e2e/kurir.spec.ts": {
+    "summary": "Suite pengujian end-to-end Playwright untuk alur operasional KurirTracker terhadap penyimpanan lokal Firebase RTDB. Memverifikasi penolakan login invalid (401 + alert aksesibel), alur mobile kurir 390px dengan reduced motion (cookie HttpOnly, guard RBAC 403, clock-in/clock-out GPS + fallback selfie SVG, logout), serta alur desktop owner (metrik SLA, peta klaster maksimal 6 titik, pembaruan slaConfig, ekspor CSV, dan logout)."
+  },
+  "eslint.config.mjs": {
+    "summary": "Konfigurasi flat config ESLint untuk proyek Next.js dan TypeScript menggunakan defineConfig dan globalIgnores. Menggabungkan aturan eslint-config-next/core-web-vitals serta eslint-config-next/typescript dan mengecualikan direktori build maupun laporan uji seperti .next, node_modules, next-env.d.ts, playwright-report, dan test-results."
+  },
+  "firebase.json": {
+    "summary": "Konfigurasi Firebase CLI untuk KurirTracker yang mengarahkan aturan database ke database.rules.json, konfigurasi hosting statis dari direktori out dengan rewrite SPA, serta Firebase RTDB Emulator pada 127.0.0.1:9000 dan Emulator UI pada 127.0.0.1:4000."
+  },
+  "LICENSE": {
+    "summary": "Berkas lisensi MIT untuk repositori starter ngodingpakeai dengan hak cipta tahun 2026 bagi para kontributor. Memberikan izin penggunaan, modifikasi, penggabungan, dan distribusi perangkat lunak secara bebas tanpa jaminan."
+  },
+  "next-env.d.ts": {
+    "summary": "Berkas deklarasi tipe TypeScript yang dihasilkan otomatis oleh Next.js untuk referensi tipe next, tipe gambar global Next.js, serta deklarasi rute dan root params dari direktori .next/types. Berkas ini tidak perlu disunting secara manual."
+  },
+  "next.config.ts": {
+    "summary": "Konfigurasi Next.js untuk KurirTracker dengan root Turbopack ke process.cwd(), menonaktifkan header X-Powered-By, mengaktifkan gambar unoptimized, serta memilih mode output dinamis antara export (NEXT_STATIC_EXPORT=1), standalone (NEXT_STANDALONE=1), atau server default."
+  },
+  "package-lock.json": {
+    "summary": "Lockfile npm untuk proyek kurirtracker yang mengunci versi deterministik seluruh dependensi runtime (Next.js 16.3, React 19, firebase-admin, motion, radix-ui, lucide-react, zod) dan dependensi pengembangan (Playwright, Tailwind CSS v4, TypeScript, ESLint, Prettier) sesuai package.json."
+  },
+  "package.json": {
+    "summary": "Manifes paket kurirtracker (ESM, Node.js >=22.12.0) yang mendefinisikan skrip setup, predev, dev, emulators, doctor, build, build:export, lint, typecheck, check, test, test:e2e, create:variant, dan format. Memuat dependensi Next.js App Router, React 19, firebase-admin, Motion, Radix UI, Zod, Tailwind CSS v4, dan Playwright tanpa pustaka PostgreSQL/Drizzle/Better Auth."
+  },
+  "playwright.config.ts": {
+    "summary": "Konfigurasi pengujian E2E Playwright pada direktori ./e2e yang menjalankan satu worker berurutan terhadap server produksi Next.js di port 3101 dengan mode penyimpanan lokal terisolasi (KURIR_STORAGE_MODE=local dan path JSON sementara). Menyediakan deteksi otomatis channel browser Chromium/Chrome/Edge di Windows."
+  },
+  "postcss.config.mjs": {
+    "summary": "Konfigurasi PostCSS minimalis yang mendaftarkan plugin @tailwindcss/postcss untuk memproses utilitas dan token tema Tailwind CSS v4."
+  },
+  "README.md": {
+    "summary": "Dokumentasi utama proyek KurirTracker yang merangkum fitur operasional kurir dan dashboard owner, arsitektur penyimpanan tunggal Firebase RTDB, panduan mulai cepat (mode lokal JSON, Firebase RTDB Emulator, dan Firebase Cloud), tabel perintah npm utama, serta tautan ke seluruh dokumen di docs/."
+  },
+  "scripts/build-export.mjs": {
+    "summary": "Skrip build ekspor statis Next.js (NEXT_STATIC_EXPORT=1) yang sementara memindahkan direktori src/app/api ke cache node_modules agar route handler tidak memblokir output statis. Memastikan direktori src/app/api selalu dipulihkan kembali lewat blok finally serta handler sinyal SIGINT dan SIGTERM."
+  },
+  "scripts/create-variant.mjs": {
+    "summary": "Skrip CLI dan modul createVariant untuk menyalin fondasi KurirTracker (Next.js App Router + Firebase RTDB) ke folder proyek turunan baru secara aman. Menolak tujuan di dalam repo, path symlink, atau folder yang sudah ada, mengecualikan rahasia/state lokal, lalu memperbarui starter.config.json, package.json, package-lock.json, README.md, dan docs/variant.md.",
+    "sections": [
+      {
+        "symbol": "allowed & copySource",
+        "startLine": 65,
+        "endLine": 101,
+        "summary": "Menyaring file dan direktori yang boleh disalin dengan memblokir .env* non-example, serviceAccountKey.json, log, artefak build, state lokal (.data, .firebase), dan symlink."
+      },
+      {
+        "symbol": "createVariant",
+        "startLine": 103,
+        "endLine": 185,
+        "summary": "Memvalidasi slug dan path tujuan di luar direktori sumber, menyalin daftar file fondasi, lalu menulis ulang identitas paket, konfigurasi starter, README, dan docs/variant.md."
+      }
+    ]
+  },
+  "scripts/doctor.mjs": {
+    "summary": "Skrip diagnostik lingkungan (npm run doctor) yang memverifikasi versi Node.js, validitas firebase.json dan database.rules.json (termasuk penguncian credentials, sessions, userIndex), konektivitas atau izin tulis konfigurasi penyimpanan RTDB (local/emulator/firebase), keberadaan berkas inti, serta kebersihan single-storage tanpa sisa PostgreSQL/Drizzle/Better Auth.",
+    "sections": [
+      {
+        "symbol": "checkFirebaseFiles",
+        "startLine": 28,
+        "endLine": 67,
+        "summary": "Memvalidasi keberadaan dan struktur firebase.json (rules dan port emulator) serta database.rules.json (objek rules dan penguncian .read/.write false pada node sensitif)."
+      },
+      {
+        "symbol": "checkRtdbAndHygiene",
+        "startLine": 69,
+        "endLine": 159,
+        "summary": "Memeriksa konfigurasi mode RTDB (akses tulis file lokal, jangkauan HTTP emulator, atau URL cloud), kelengkapan berkas proyek wajib, dan ketiadaan berkas/dependensi lama PostgreSQL/Drizzle/Better Auth."
+      }
+    ]
+  },
+  "scripts/lib.mjs": {
+    "summary": "Utilitas bersama untuk skrip tooling (setup, prepare, doctor, test, create-variant) yang menangani pengecekan versi Node.js >=22.12, eksekusi npm lintas platform, pemuatan environment via @next/env, validasi dan resolusi konfigurasi Firebase RTDB, serta penulisan default lokal yang idempoten ke .env.local.",
+    "sections": [
+      {
+        "symbol": "assertNode & runNpm & loadEnvironment",
+        "startLine": 8,
+        "endLine": 37,
+        "summary": "Memastikan versi Node.js minimum terpenuhi, menjalankan perintah npm secara sinkron, dan memuat variabel lingkungan proyek memakai @next/env."
+      },
+      {
+        "symbol": "validateRtdbUrl & resolveRtdbConfig",
+        "startLine": 39,
+        "endLine": 126,
+        "summary": "Memvalidasi protokol URL RTDB dan struktur JSON service account, lalu menentukan mode penyimpanan aktif (local, emulator, atau firebase) beserta path lokalnya."
+      },
+      {
+        "symbol": "prepareEnvironment",
+        "startLine": 128,
+        "endLine": 176,
+        "summary": "Menyiapkan default mode RTDB lokal pada .env.local tanpa menimpa konfigurasi eksternal yang sudah ada serta memastikan direktori penyimpanan lokal tersedia."
+      }
+    ]
+  },
+  "scripts/prepare.mjs": {
+    "summary": "Skrip predev (npm run predev) yang memvalidasi versi Node.js, menjalankan prepareEnvironment untuk memastikan mode RTDB lokal siap, serta memverifikasi bahwa firebase.json dan database.rules.json merupakan JSON yang valid sebelum server pengembangan dijalankan."
+  },
+  "scripts/setup.mjs": {
+    "summary": "Skrip setup satu perintah (npm run setup) untuk inisialisasi proyek KurirTracker: memverifikasi versi Node.js, menginstal dependensi dengan npm ci atau npm install, lalu menjalankan predev dan doctor secara berurutan."
+  },
+  "scripts/test.mjs": {
+    "summary": "Runner pengujian unit (node --test dengan loader TypeScript scripts/ts-test-register.mjs) dan pengujian E2E (Playwright) yang selalu membuat file JSON RTDB terisolasi sementara di direktori temp OS, membersihkan variabel RTDB cloud dari proses anak, dan menghapus direktori sementara pada blok finally.",
+    "sections": [
+      {
+        "symbol": "isolatedTestEnv",
+        "startLine": 17,
+        "endLine": 68,
+        "summary": "Membuat direktori sementara unik untuk KURIR_LOCAL_RTDB_PATH, memasang handler sinyal SIGINT/SIGTERM, dan menghapus variabel lingkungan Firebase cloud agar pengujian tidak menyentuh data pengembangan atau produksi."
+      },
+      {
+        "symbol": "runTestMode",
+        "startLine": 70,
+        "endLine": 111,
+        "summary": "Menjalankan seluruh file tests/*.test.mjs memakai node --test untuk mode unit atau CLI Playwright untuk mode e2e, lalu membersihkan direktori sementara di blok finally."
+      }
+    ]
+  },
+  "scripts/ts-test-loader.mjs": {
+    "summary": "Custom ESM module resolution hook untuk Node.js test runner melalui fungsi resolveSync dan resolve. Memetakan alias path @/ ke direktori src/, menyelesaikan ekstensi berkas TypeScript/JavaScript secara otomatis, serta me-stub impor server-only agar modul layanan server dapat diuji langsung di Node.js."
+  },
+  "scripts/ts-test-register.mjs": {
+    "summary": "Skrip bootstrap yang mendaftarkan hook resolusi ts-test-loader.mjs ke Node.js melalui module.registerHooks atau fallback module.register. Digunakan oleh runner unit/integration test agar berkas .test.mjs dapat mengimpor kode TypeScript KurirTracker secara langsung."
+  },
+  "src/app/api/kurir/attendance/clock-in/route.ts": {
+    "summary": "Route handler POST `/api/kurir/attendance/clock-in` untuk mencatat absensi masuk kurir dengan validasi izin `attendance:clock-in` melalui `requireKurirPermission` dan validasi payload Zod `clockActionSchema`. Memanggil `performClockIn` di `kurir.service` lalu mengembalikan catatan absensi beserta ringkasan `locationVerification` berheader `private, no-store`."
+  },
+  "src/app/api/kurir/attendance/clock-out/route.ts": {
+    "summary": "Route handler POST `/api/kurir/attendance/clock-out` untuk mencatat absensi pulang kurir yang dilindungi `requireKurirPermission` (`attendance:clock-out`) dan divalidasi dengan skema Zod `clockActionSchema`. Memanggil `performClockOut` di `kurir.service` dan mengembalikan data absensi beserta status `locationVerification` clock-out."
+  },
+  "src/app/api/kurir/attendance/location-review/route.ts": {
+    "summary": "Route handler GET `/api/kurir/attendance/location-review` khusus owner untuk meninjau status verifikasi lokasi absensi berdasarkan rentang tanggal, kurir, aktivitas, dan `locationStatus`. Menggunakan guard `requireKurirPermission` (`attendance:read-any`), validator `attendanceQuerySchema`, dan service `listAttendanceRecords` untuk menghitung ringkasan valid, luar radius, lokasi tidak tersedia, dan belum dikonfigurasi."
+  },
+  "src/app/api/kurir/attendance/route.ts": {
+    "summary": "Route handler GET `/api/kurir/attendance` untuk mengambil daftar catatan absensi dengan filter `courierId`, `startDate`, `endDate`, dan `activity`. Memverifikasi sesi lewat `requireKurirAuth`, memvalidasi query menggunakan `attendanceQuerySchema`, lalu meneruskannya ke `listAttendanceRecords` di `kurir.service`."
+  },
+  "src/app/api/kurir/attendance/[attendanceId]/route.ts": {
+    "summary": "Route handler GET `/api/kurir/attendance/[attendanceId]` untuk mengambil detail satu catatan absensi beserta profil kurir, pengaturan lokasi kerja, dan hasil verifikasi lokasi clock-in/clock-out. Dilindungi `requireKurirAuth` serta pengecekan izin `attendance:read-any` via `hasPermission`, dan membaca langsung node RTDB `attendance`, `users`, `slaConfig`, serta `courierSettings/{userId}` melalui `rtdbGet`."
+  },
+  "src/app/api/kurir/auth/forgot-password/route.ts": {
+    "summary": "Route handler POST `/api/kurir/auth/forgot-password` untuk memproses permintaan reset kata sandi berbasis identitas akun. Melindungi mutasi dengan `verifySameOriginMutation`, memvalidasi body lewat `forgotPasswordSchema`, dan memanggil `requestPasswordReset` di `account.service`."
+  },
+  "src/app/api/kurir/auth/login/route.ts": {
+    "summary": "Route handler POST `/api/kurir/auth/login` untuk autentikasi pengguna dengan nomor HP, email, atau ID karyawan dan kata sandi. Menerapkan proteksi CSRF `verifySameOriginMutation`, validasi `loginSchema`, pemanggilan `loginWithCredentials` di `auth.service`, serta pemasangan cookie sesi `HttpOnly` lewat `attachSessionCookie`."
+  },
+  "src/app/api/kurir/auth/logout/route.ts": {
+    "summary": "Route handler POST `/api/kurir/auth/logout` untuk mengakhiri sesi aktif dan menghapus cookie sesi. Mengekstrak token lewat `extractTokenWithSource`, memeriksa CSRF `verifySameOriginMutation` saat token berasal dari cookie, lalu memanggil `logoutSession` di `auth.service` dan `clearSessionCookie`."
+  },
+  "src/app/api/kurir/auth/me/route.ts": {
+    "summary": "Route handler GET `/api/kurir/auth/me` untuk mengembalikan profil pengguna yang sedang login beserta laporan kelengkapan profilnya. Menggunakan `requireKurirAuth` dan memanggil `getProfileCompletenessReport` dari `account.service`."
+  },
+  "src/app/api/kurir/auth/register/route.ts": {
+    "summary": "Route handler POST `/api/kurir/auth/register` untuk pendaftaran akun kurir baru secara mandiri. Menerapkan `verifySameOriginMutation`, validasi Zod `registerCourierSchema`, pemanggilan `registerCourierAccount` di `account.service`, serta pemasangan cookie sesi melalui `attachSessionCookie`."
+  },
+  "src/app/api/kurir/auth/reset-password/route.ts": {
+    "summary": "Route handler POST `/api/kurir/auth/reset-password` untuk menyelesaikan proses reset kata sandi menggunakan token reset dan kata sandi baru. Dilindungi `verifySameOriginMutation`, divalidasi dengan `resetPasswordSchema`, dan memanggil `completePasswordReset` di `account.service`."
+  },
+  "src/app/api/kurir/compliance/route.ts": {
+    "summary": "Route handler GET `/api/kurir/compliance` khusus owner untuk mengambil papan kepatuhan jadwal dan absensi kurir berdasarkan parameter `date`, `courierId`, dan `status`. Menggunakan `requireKurirPermission` (`attendance:read-any`), validator `complianceQuerySchema`, dan service `getComplianceBoard` di `compliance.service`."
+  },
+  "src/app/api/kurir/compliance/[courierId]/route.ts": {
+    "summary": "Route handler GET `/api/kurir/compliance/[courierId]` untuk melihat detail kepatuhan operasional satu kurir pada tanggal tertentu. Memeriksa izin `attendance:read-any` via `requireKurirPermission`, memvalidasi query `date` dengan `complianceQuerySchema`, dan memanggil `getCourierComplianceDetail` di `compliance.service`."
+  },
+  "src/app/api/kurir/couriers/route.ts": {
+    "summary": "Route handler `/api/kurir/couriers` untuk melihat daftar kurir terkelola dan membuat akun kurir baru oleh owner. Mendukung method GET (`couriers:read-any`) dan POST (`couriers:manage`) dengan validator `createCourierSchema` serta service `listManagedCouriers` dan `createManagedCourier`.",
+    "sections": [
+      {
+        "symbol": "GET",
+        "startLine": 12,
+        "endLine": 33,
+        "summary": "Mengambil daftar kurir dengan filter `includeInactive` dan `search` setelah memverifikasi izin `couriers:read-any` melalui `listManagedCouriers`."
+      },
+      {
+        "symbol": "POST",
+        "startLine": 35,
+        "endLine": 75,
+        "summary": "Membuat akun kurir baru dengan guard `couriers:manage`, validasi payload Zod `createCourierSchema`, dan pemanggilan `createManagedCourier`."
+      }
+    ]
+  },
+  "src/app/api/kurir/couriers/[courierId]/checkpoints/route.ts": {
+    "summary": "Route handler `/api/kurir/couriers/[courierId]/checkpoints` untuk membaca, menambah, dan mengganti seluruh daftar titik checkpoint absensi kurir (maksimal 15 titik). Menggunakan `requireKurirAuth` untuk GET dan `requireKurirPermission` (`couriers:manage`) untuk POST/PUT dengan skema `courierCheckpointSchema` dan `replaceCheckpointsSchema`.",
+    "sections": [
+      {
+        "symbol": "GET",
+        "startLine": 23,
+        "endLine": 47,
+        "summary": "Mengambil `workLocation` dan `checkpoints` milik kurir setelah autentikasi `requireKurirAuth` melalui `getManagedCourierDetail`."
+      },
+      {
+        "symbol": "POST",
+        "startLine": 49,
+        "endLine": 125,
+        "summary": "Menambahkan satu checkpoint baru berbatas maksimal 15 titik dengan izin `couriers:manage`, validasi `courierCheckpointSchema`, dan `updateManagedCourierSettings`."
+      },
+      {
+        "symbol": "PUT",
+        "startLine": 127,
+        "endLine": 178,
+        "summary": "Mengganti seluruh daftar checkpoint kurir dengan izin `couriers:manage`, validasi `replaceCheckpointsSchema`, dan `updateManagedCourierSettings`."
+      }
+    ]
+  },
+  "src/app/api/kurir/couriers/[courierId]/checkpoints/[checkpointId]/route.ts": {
+    "summary": "Route handler `/api/kurir/couriers/[courierId]/checkpoints/[checkpointId]` untuk memperbarui sebagian atau menghapus satu checkpoint milik kurir. Kedua method PATCH dan DELETE memerlukan izin `couriers:manage` via `requireKurirPermission` serta memanggil `getManagedCourierDetail` dan `updateManagedCourierSettings`.",
+    "sections": [
+      {
+        "symbol": "PATCH",
+        "startLine": 14,
+        "endLine": 89,
+        "summary": "Memperbarui atribut checkpoint tertentu dengan validasi `patchCheckpointSchema` (parsial ketat dari `courierCheckpointSchema`) lalu menyimpannya lewat `updateManagedCourierSettings`."
+      },
+      {
+        "symbol": "DELETE",
+        "startLine": 91,
+        "endLine": 134,
+        "summary": "Menghapus checkpoint berdasarkan `checkpointId` dari daftar pengaturan kurir dan memperbarui data melalui `updateManagedCourierSettings`."
+      }
+    ]
+  },
+  "src/app/api/kurir/couriers/[courierId]/location/route.ts": {
+    "summary": "Route handler PATCH dan PUT `/api/kurir/couriers/[courierId]/location` untuk memperbarui lokasi kerja utama (`workLocation`) dan/atau daftar checkpoint kurir. Dilindungi `requireKurirPermission` (`couriers:manage`), divalidasi dengan `saveLocationPayloadSchema` (gabungan `courierWorkLocationSchema` dan `courierCheckpointSchema`), lalu disimpan melalui `updateManagedCourierSettings`.",
+    "sections": [
+      {
+        "symbol": "handleLocationUpdate",
+        "startLine": 26,
+        "endLine": 82,
+        "summary": "Handler bersama untuk PATCH dan PUT yang memeriksa izin `couriers:manage`, memvalidasi payload lewat `saveLocationPayloadSchema`, dan memanggil `updateManagedCourierSettings`."
+      },
+      {
+        "symbol": "PATCH",
+        "startLine": 84,
+        "endLine": 89,
+        "summary": "Mendelegasikan pembaruan parsial lokasi kerja dan checkpoint kurir ke `handleLocationUpdate`."
+      },
+      {
+        "symbol": "PUT",
+        "startLine": 91,
+        "endLine": 96,
+        "summary": "Mendelegasikan penyimpanan lokasi kerja dan checkpoint kurir ke `handleLocationUpdate`."
+      }
+    ]
+  },
+  "src/app/api/kurir/couriers/[courierId]/reset-password/route.ts": {
+    "summary": "Route handler POST `/api/kurir/couriers/[courierId]/reset-password` agar owner dapat mereset kata sandi akun kurir tertentu. Menggunakan guard `requireKurirPermission` (`couriers:manage`), validasi `resetCourierPasswordSchema`, dan service `resetManagedCourierPassword` di `courier-settings.service`."
+  },
+  "src/app/api/kurir/couriers/[courierId]/route.ts": {
+    "summary": "Route handler `/api/kurir/couriers/[courierId]` untuk melihat detail kurir, memperbarui profil/pengaturan kurir, dan menonaktifkan akun kurir. Mendukung GET (`requireKurirAuth`), PATCH (`couriers:manage` dengan `updateCourierSettingsSchema`), dan DELETE (`couriers:manage`) melalui `courier-settings.service`.",
+    "sections": [
+      {
+        "symbol": "GET",
+        "startLine": 17,
+        "endLine": 33,
+        "summary": "Mengambil detail kurir dan pengaturannya menggunakan `requireKurirAuth` serta `getManagedCourierDetail`."
+      },
+      {
+        "symbol": "PATCH",
+        "startLine": 35,
+        "endLine": 83,
+        "summary": "Memperbarui pengaturan kurir dengan izin `couriers:manage`, validasi `updateCourierSettingsSchema`, dan `updateManagedCourierSettings`."
+      },
+      {
+        "symbol": "DELETE",
+        "startLine": 85,
+        "endLine": 106,
+        "summary": "Menonaktifkan akun kurir secara lunak dengan izin `couriers:manage` melalui `updateManagedCourierStatus`."
+      }
+    ]
+  },
+  "src/app/api/kurir/couriers/[courierId]/settings/route.ts": {
+    "summary": "Route handler `/api/kurir/couriers/[courierId]/settings` untuk membaca serta menyimpan konfigurasi kerja khusus per kurir. Mendukung GET (`requireKurirAuth`) dan PATCH/PUT (`couriers:manage` dengan `updateCourierSettingsSchema`) melalui `getManagedCourierDetail` dan `updateManagedCourierSettings`.",
+    "sections": [
+      {
+        "symbol": "GET",
+        "startLine": 16,
+        "endLine": 34,
+        "summary": "Mengembalikan objek `settings` milik kurir setelah validasi sesi lewat `requireKurirAuth` dan pemanggilan `getManagedCourierDetail`."
+      },
+      {
+        "symbol": "handleSaveSettings",
+        "startLine": 36,
+        "endLine": 89,
+        "summary": "Handler bersama untuk PATCH dan PUT yang memeriksa izin `couriers:manage`, memvalidasi `updateCourierSettingsSchema`, lalu menyimpan lewat `updateManagedCourierSettings`."
+      },
+      {
+        "symbol": "PATCH",
+        "startLine": 91,
+        "endLine": 96,
+        "summary": "Meneruskan pembaruan pengaturan kerja kurir ke `handleSaveSettings`."
+      },
+      {
+        "symbol": "PUT",
+        "startLine": 98,
+        "endLine": 103,
+        "summary": "Meneruskan penyimpanan pengaturan kerja kurir ke `handleSaveSettings`."
+      }
+    ]
+  },
+  "src/app/api/kurir/couriers/[courierId]/status/route.ts": {
+    "summary": "Route handler PATCH `/api/kurir/couriers/[courierId]/status` untuk mengaktifkan atau menonaktifkan status akun kurir oleh owner. Memeriksa izin `couriers:manage` lewat `requireKurirPermission`, memvalidasi body dengan `updateCourierStatusSchema`, dan memanggil `updateManagedCourierStatus` di `courier-settings.service`."
+  },
+  "src/app/api/kurir/export/csv/route.ts": {
+    "summary": "Route handler GET `/api/kurir/export/csv` untuk mengekspor laporan absensi dalam format berkas CSV unduhan. Dilindungi `requireKurirPermission` (`reports:export-csv`), memvalidasi filter query dengan `attendanceQuerySchema`, lalu memanggil `exportAttendanceCsvForOwner` di `kurir.service`."
+  },
+  "src/app/api/kurir/health/route.ts": {
+    "summary": "Route handler GET `/api/kurir/health` untuk memeriksa status kesehatan koneksi backend ke Firebase Realtime Database tanpa autentikasi. Memanggil `getHealthStatus` di `kurir.service` dan mengembalikan status 200 atau 503 dengan header `private, no-store`."
+  },
+  "src/app/api/kurir/leaves/pending/route.ts": {
+    "summary": "Route handler GET `/api/kurir/leaves/pending` khusus owner untuk mengambil antrean pengajuan izin berstatus `pending` secara FIFO berdasarkan `createdAt`. Memeriksa izin `leaves:review` via `requireKurirPermission` dan memanggil `listLeaveRequests` di `leave.service`."
+  },
+  "src/app/api/kurir/leaves/route.ts": {
+    "summary": "Route handler `/api/kurir/leaves` untuk melihat daftar pengajuan izin/cuti dan mengajukan permohonan izin baru. Mendukung GET (`requireKurirAuth` + `leaveQuerySchema`) dan POST (`leaves:create` + `leaveRequestCreateSchema`) melalui `listLeaveRequests` dan `createLeaveRequest` di `leave.service`.",
+    "sections": [
+      {
+        "symbol": "GET",
+        "startLine": 19,
+        "endLine": 51,
+        "summary": "Mengambil daftar pengajuan izin berdasarkan filter `status` dan `courierId` yang divalidasi `leaveQuerySchema` lewat `listLeaveRequests`."
+      },
+      {
+        "symbol": "POST",
+        "startLine": 53,
+        "endLine": 100,
+        "summary": "Membuat pengajuan izin/cuti baru dengan izin `leaves:create`, validasi `leaveRequestCreateSchema`, serta deteksi tumpang tindih lewat `createLeaveRequest`."
+      }
+    ]
+  },
+  "src/app/api/kurir/leaves/[requestId]/cancel/route.ts": {
+    "summary": "Route handler POST `/api/kurir/leaves/[requestId]/cancel` agar kurir dapat membatalkan pengajuan izin miliknya sendiri. Menggunakan `requireKurirPermission` (`leaves:cancel-own`) dan memanggil `cancelLeaveRequest` di `leave.service`."
+  },
+  "src/app/api/kurir/leaves/[requestId]/decision/route.ts": {
+    "summary": "Route handler POST `/api/kurir/leaves/[requestId]/decision` bagi owner untuk menyetujui atau menolak pengajuan izin berdasarkan `requestId`. Dilindungi `requireKurirPermission` (`leaves:review`), divalidasi dengan `leaveDecisionSchema`, dan diproses melalui `reviewLeaveRequest` di `leave.service`."
+  },
+  "src/app/api/kurir/leaves/[requestId]/route.ts": {
+    "summary": "Route handler `/api/kurir/leaves/[requestId]` untuk melihat detail, meninjau keputusan, dan membatalkan satu pengajuan izin. Mendukung GET (`requireKurirAuth`), PATCH (`leaves:review` + `leaveDecisionSchema`), dan DELETE (`leaves:cancel-own`) melalui `leave.service`.",
+    "sections": [
+      {
+        "symbol": "GET",
+        "startLine": 17,
+        "endLine": 33,
+        "summary": "Mengambil detail pengajuan izin dengan autentikasi `requireKurirAuth` melalui `getLeaveRequestDetail`."
+      },
+      {
+        "symbol": "PATCH",
+        "startLine": 35,
+        "endLine": 79,
+        "summary": "Memproses keputusan persetujuan atau penolakan izin dengan izin `leaves:review`, validasi `leaveDecisionSchema`, dan `reviewLeaveRequest`."
+      },
+      {
+        "symbol": "DELETE",
+        "startLine": 81,
+        "endLine": 99,
+        "summary": "Membatalkan pengajuan izin milik sendiri dengan izin `leaves:cancel-own` melalui `cancelLeaveRequest`."
+      }
+    ]
+  },
+  "src/app/api/kurir/profile/change-password/route.ts": {
+    "summary": "Route handler POST `/api/kurir/profile/change-password` bagi pengguna terautentikasi untuk mengganti kata sandi akunnya sendiri. Memeriksa sesi via `requireKurirAuth`, memvalidasi payload dengan `changePasswordSchema`, dan memanggil `changeOwnPassword` di `account.service` sambil mempertahankan `sessionId` aktif."
+  },
+  "src/app/api/kurir/profile/route.ts": {
+    "summary": "Route handler `/api/kurir/profile` untuk mengambil dan memperbarui profil pribadi pengguna yang sedang login. Mendukung GET dan PATCH yang keduanya dilindungi `requireKurirAuth`, dengan skema ketat `updateProfileSchema` untuk menolak field terkunci melalui `getOwnProfile` dan `updateOwnProfile` di `account.service`.",
+    "sections": [
+      {
+        "symbol": "GET",
+        "startLine": 9,
+        "endLine": 15,
+        "summary": "Mengambil data profil pengguna aktif menggunakan `requireKurirAuth` dan `getOwnProfile`."
+      },
+      {
+        "symbol": "PATCH",
+        "startLine": 17,
+        "endLine": 56,
+        "summary": "Memperbarui profil pengguna aktif dengan validasi ketat `updateProfileSchema` dan pemanggilan `updateOwnProfile`."
+      }
+    ]
+  },
+  "src/app/api/kurir/schedules/couriers/route.ts": {
+    "summary": "Route handler GET `/api/kurir/schedules/couriers` untuk mengambil daftar kurir aktif yang tersedia untuk penjadwalan shift. Dilindungi `requireKurirPermission` (`schedules:read-any`) dan memanggil `listActiveCouriersForScheduling` di `schedule.service`."
+  },
+  "src/app/api/kurir/schedules/my/route.ts": {
+    "summary": "Route handler GET `/api/kurir/schedules/my` bagi kurir untuk melihat ringkasan jadwal shift pribadinya hingga jumlah hari `daysAhead` (default 7). Menggunakan `requireKurirPermission` (`schedules:read-own`), validator `myScheduleQuerySchema`, dan service `getMyScheduleOverview` di `schedule.service`."
+  },
+  "src/app/api/kurir/schedules/my/stream/route.ts": {
+    "summary": "Route handler GET `/api/kurir/schedules/my/stream` untuk menyalurkan pembaruan jadwal pribadi kurir via Server-Sent Events (`mode=sse` atau header `Accept: text/event-stream`) maupun snapshot JSON hemat kuota dengan validasi `ETag`/`If-None-Match` (304). Dilindungi `requireKurirPermission` (`schedules:read-own`), memanggil `getMyScheduleOverview`, dan menghitung hash versi SHA-256 lewat `computePayloadVersion`.",
+    "sections": [
+      {
+        "symbol": "computePayloadVersion",
+        "startLine": 12,
+        "endLine": 18,
+        "summary": "Menghitung ringkasan hash SHA-256 sepanjang 16 karakter dari payload jadwal untuk versi `ETag` dan event SSE."
+      },
+      {
+        "symbol": "GET",
+        "startLine": 25,
+        "endLine": 92,
+        "summary": "Melayani stream SSE `schedule-update` atau respons JSON ber-`ETag` (304 jika tidak berubah) setelah verifikasi izin `schedules:read-own` dan pemanggilan `getMyScheduleOverview`."
+      }
+    ]
+  },
+  "src/app/api/kurir/schedules/route.ts": {
+    "summary": "Route handler `/api/kurir/schedules` untuk menampilkan daftar jadwal shift dan membuat jadwal shift baru. Mendukung GET (`requireKurirAuth` + `scheduleQuerySchema`) dan POST (`schedules:create` + `shiftScheduleCreateSchema`) melalui `listSchedules` dan `createShiftSchedule` di `schedule.service`.",
+    "sections": [
+      {
+        "symbol": "GET",
+        "startLine": 19,
+        "endLine": 61,
+        "summary": "Mengambil daftar jadwal shift berdasarkan filter `weekStart`, `startDate`, `endDate`, `courierId`, dan `includeCancelled` yang divalidasi `scheduleQuerySchema` lewat `listSchedules`."
+      },
+      {
+        "symbol": "POST",
+        "startLine": 63,
+        "endLine": 110,
+        "summary": "Membuat jadwal shift baru dengan izin `schedules:create`, validasi `shiftScheduleCreateSchema`, dan pelaporan konflik jadwal melalui `createShiftSchedule`."
+      }
+    ]
+  },
+  "src/app/api/kurir/schedules/[shiftId]/cancel/route.ts": {
+    "summary": "Route handler POST `/api/kurir/schedules/[shiftId]/cancel` untuk membatalkan satu jadwal shift berdasarkan `shiftId`. Menggunakan guard `requireKurirPermission` (`schedules:cancel`) dan memanggil `cancelShiftSchedule` di `schedule.service`."
+  },
+  "src/app/api/kurir/schedules/[shiftId]/route.ts": {
+    "summary": "Route handler `/api/kurir/schedules/[shiftId]` untuk melihat detail, mengubah, dan membatalkan jadwal shift tertentu. Mendukung GET (`requireKurirAuth`), PATCH (`schedules:update` + `shiftScheduleUpdateSchema`), dan DELETE (`schedules:cancel`) melalui `schedule.service`.",
+    "sections": [
+      {
+        "symbol": "GET",
+        "startLine": 17,
+        "endLine": 33,
+        "summary": "Mengambil detail satu jadwal shift dengan autentikasi `requireKurirAuth` melalui `getShiftScheduleDetail`."
+      },
+      {
+        "symbol": "PATCH",
+        "startLine": 35,
+        "endLine": 86,
+        "summary": "Memperbarui jadwal shift dengan izin `schedules:update`, validasi `shiftScheduleUpdateSchema`, serta pelaporan konflik lewat `updateShiftSchedule`."
+      },
+      {
+        "symbol": "DELETE",
+        "startLine": 88,
+        "endLine": 106,
+        "summary": "Membatalkan jadwal shift berdasarkan `shiftId` dengan izin `schedules:cancel` melalui `cancelShiftSchedule`."
+      }
+    ]
+  },
+  "src/app/api/kurir/sla-config/route.ts": {
+    "summary": "Route handler `/api/kurir/sla-config` untuk membaca dan memperbarui konfigurasi SLA operasional serta tarif harian. Mendukung GET (`slaConfig:read`) dan PATCH (`slaConfig:update` dengan `updateSlaConfigSchema`) melalui `getSlaConfig` dan `updateSlaConfig` di `kurir.service`.",
+    "sections": [
+      {
+        "symbol": "GET",
+        "startLine": 9,
+        "endLine": 15,
+        "summary": "Mengambil konfigurasi SLA aktif setelah memverifikasi izin `slaConfig:read` melalui `getSlaConfig`."
+      },
+      {
+        "symbol": "PATCH",
+        "startLine": 17,
+        "endLine": 58,
+        "summary": "Memperbarui konfigurasi SLA dengan izin `slaConfig:update`, validasi Zod `updateSlaConfigSchema`, dan pemanggilan `updateSlaConfig`."
+      }
+    ]
+  },
+  "src/app/error.tsx": {
+    "summary": "Komponen ErrorPage berbasis klien untuk error boundary global Next.js App Router. Menampilkan pesan kesalahan umum beserta tombol aksi ulang yang memanggil prop reset untuk memuat ulang segmen halaman yang gagal."
+  },
+  "src/app/globals.css": {
+    "summary": "Stylesheet global Tailwind CSS v4 untuk KurirTracker yang mendefinisikan token warna permukaan/primer/tersier, radius, font Inter dan Plus Jakarta Sans, utilitas no-scrollbar, dukungan aksesibilitas prefers-reduced-motion, serta aturan @media print (.no-print dan .print-break-avoid) untuk cetak laporan PDF."
+  },
+  "src/app/layout.tsx": {
+    "summary": "RootLayout Next.js App Router dengan bahasa dokumen id, konfigurasi font Google Inter dan Plus Jakarta Sans, metadata judul/deskripsi dari siteConfig, viewport mobile themeColor teal, serta pembungkus <Providers> untuk konfigurasi animasi aplikasi."
+  },
+  "src/app/loading.tsx": {
+    "summary": "Komponen Loading bawaan Next.js App Router yang menampilkan indikator status pemuatan sederhana dengan atribut aksesibilitas role status saat rute sedang dimuat."
+  },
+  "src/app/not-found.tsx": {
+    "summary": "Halaman NotFound untuk rute 404 pada Next.js App Router. Menampilkan kode status 404, pesan informasi halaman tidak ditemukan, serta tombol tautan menggunakan komponen Button dan Link menuju rute utama."
+  },
+  "src/app/page.tsx": {
+    "summary": "Halaman beranda utama (HomePage) pada rute akar aplikasi yang merender komponen inti KurirTrackerApp sebagai titik masuk antarmuka absensi kurir dan dashboard owner."
+  },
+  "src/components/kurir/CameraSelfie.tsx": {
+    "summary": "Komponen klien pengambilan swafoto verifikasi untuk Clock-In dan Clock-Out menggunakan WebRTC getUserMedia dengan kompresi JPEG di canvas. Bila kamera tidak tersedia atau izin ditolak, otomatis beralih ke pembuatan kartu verifikasi cadangan berbasis SVG base64 bertanda waktu.",
+    "sections": [
+      {
+        "symbol": "CameraSelfie.startCamera",
+        "startLine": 53,
+        "endLine": 107,
+        "summary": "Menginisialisasi stream kamera depan saat belum ada foto, mengatur fallback ke mode Kartu SVG bila kamera gagal, dan menghentikan seluruh track media saat unmount."
+      },
+      {
+        "symbol": "CameraSelfie.handleCapture",
+        "startLine": 109,
+        "endLine": 158,
+        "summary": "Menangkap frame video ke canvas beresolusi terkompresi (JPEG) atau menghasilkan data URL kartu verifikasi SVG bertanda waktu dan nama kurir saat dalam mode fallback."
+      }
+    ]
+  },
+  "src/components/kurir/ChangePasswordCard.tsx": {
+    "summary": "Komponen kartu ganti kata sandi `ChangePasswordCard` untuk halaman profil pengguna. Memvalidasi kata sandi lama, panjang minimal dan konfirmasi sandi baru, lalu memanggil `POST /api/kurir/profile/change-password` dengan kredensial cookie (serta fallback pratinjau jika endpoint belum tersedia). Mendukung props `mustChangePassword` untuk membuka form otomatis bagi akun bersandi sementara dan callback `onPasswordChanged`.",
+    "sections": [
+      {
+        "symbol": "ChangePasswordCard",
+        "startLine": 11,
+        "endLine": 228,
+        "summary": "Merender kartu keamanan yang dapat dibuka-tutup beserta toggle visibilitas input sandi, validasi klien di `handleSubmit`, dan notifikasi status keberhasilan pencabutan sesi perangkat lain."
+      }
+    ]
+  },
+  "src/components/kurir/ClockActionView.tsx": {
+    "summary": "Tampilan alur aksi Clock-In dan Clock-Out kurir yang menggabungkan CameraSelfie, akuisisi koordinat GPS browser (geo-tagging) dengan opsi fallback lokasi hub cadangan, pratinjau verifikasi radius lokasi ClockLocationVerificationCard, jam WIB langsung, serta pengiriman ke kurirApi.clockIn/clockOut dengan penanganan sesi kedaluwarsa.",
+    "sections": [
+      {
+        "symbol": "ClockActionView.gpsFlow",
+        "startLine": 90,
+        "endLine": 176,
+        "summary": "Meminta koordinat navigator.geolocation dengan proteksi urutan permintaan, memetakan status ready/denied/unavailable, serta menyediakan fungsi useFallbackLocation untuk lokasi hub cadangan."
+      },
+      {
+        "symbol": "ClockActionView.handleSubmit",
+        "startLine": 182,
+        "endLine": 223,
+        "summary": "Memvalidasi kesiapan bukti foto dan koordinat GPS sebelum memanggil kurirApi.clockIn atau kurirApi.clockOut serta memicu onSessionExpired jika server mengembalikan 401."
+      }
+    ]
+  },
+  "src/components/kurir/ClockLocationVerificationCard.tsx": {
+    "summary": "Komponen kartu verifikasi lokasi absensi `ClockLocationVerificationCard` yang menampilkan status checkpoint saat kurir melakukan clock-in atau clock-out. Menghitung hasil pengecekan posisi melalui `verifyAttendanceLocation` terhadap daftar `checkpoints` (dengan fallback `DEFAULT_PREVIEW_CHECKPOINTS`) dan merender `LocationStatusBadge` beserta detail nama checkpoint, jarak, radius, dan akurasi GPS. Absensi di luar radius atau lokasi tidak terbaca tetap diizinkan sambil menampilkan peringatan untuk ditinjau owner."
+  },
+  "src/components/kurir/ComplianceBoardView.tsx": {
+    "summary": "Halaman utama papan kesesuaian jadwal harian owner (`ComplianceBoardView`) yang menggabungkan jadwal shift, catatan absensi, dan overlay izin disetujui (`extraApprovedLeaves`). Mengorkestrasi `ComplianceDatePicker`, `ComplianceDailySummary`, `UnscheduledAttendanceSpotlight`, toolbar pencarian serta filter lokasi, `ComplianceCourierList`, `LocationVerificationPanel`, dan `ComplianceDetailDrawer` menggunakan data `getMockComplianceBoard` dan `computeComplianceSummary`. Mendukung pengurutan prioritas perhatian, navigasi antar kurir di drawer, dan pintasan tombol Escape.",
+    "sections": [
+      {
+        "symbol": "ComplianceBoardView",
+        "startLine": 36,
+        "endLine": 296,
+        "summary": "Mengelola state tanggal terpilih, filter status/lokasi/pencarian, pengurutan, penggabungan izin yang disetujui ke status `on_leave`, serta pemilihan item untuk panel detail slide-over."
+      }
+    ]
+  },
+  "src/components/kurir/ComplianceCourierList.tsx": {
+    "summary": "Komponen daftar kurir papan kesesuaian (`ComplianceCourierList`) dan tipe pengurutan `ComplianceSortKey` yang adaptif antara tabel desktop dan kartu bertumpuk mobile (390px). Menampilkan info kurir, jadwal shift, waktu clock-in/clock-out, status lokasi atau izin melalui `ComplianceStatusBadge` dan `LocationStatusBadge`, serta pemilih urutan daftar. Menyediakan empty state dengan tombol `onResetFilters` dan interaksi klik/keyboard untuk memicu `onSelectItem`.",
+    "sections": [
+      {
+        "symbol": "ComplianceCourierList",
+        "startLine": 34,
+        "endLine": 328,
+        "summary": "Merender header penghitung hasil dan dropdown pengurutan, tabel penuh untuk layar besar, serta kartu ringkas responsif untuk layar mobile dengan aksesibilitas keyboard."
+      }
+    ]
+  },
+  "src/components/kurir/ComplianceDailySummary.tsx": {
+    "summary": "Komponen ringkasan kepatuhan harian `ComplianceDailySummary` untuk papan kesesuaian owner. Menampilkan persentase pemenuhan jadwal aktif, tingkat ketepatan waktu, lencana kurir perlu perhatian, tombol filter cepat lokasi bermasalah (`onToggleOutsideLocation`), bilah distribusi tersegmentasi, serta grid 8 kartu filter interaktif berbasis `COMPLIANCE_STATUS_META` dan `COMPLIANCE_STATUS_ORDER` yang memanggil `onSelectStatus`.",
+    "sections": [
+      {
+        "symbol": "ComplianceDailySummary",
+        "startLine": 19,
+        "endLine": 224,
+        "summary": "Menghitung metrik pemenuhan jadwal dan ketepatan waktu dari props `summary`, merender grafik batang distribusi status harian, dan menyediakan tombol kartu filter status."
+      }
+    ]
+  },
+  "src/components/kurir/ComplianceDatePicker.tsx": {
+    "summary": "Komponen header pemilih tanggal `ComplianceDatePicker` untuk papan kesesuaian harian. Menampilkan tanggal terpilih terformat melalui `formatDateId`, lencana relatif (Hari Ini, Kemarin, Besok, Riwayat, Mendatang), pintasan cepat tiga hari, serta kontrol navigasi mundur/maju dan input tanggal berbasis `shiftDateYmd` yang memicu `onChangeDate`."
+  },
+  "src/components/kurir/ComplianceDetailDrawer.tsx": {
+    "summary": "Komponen panel slide-over penelusuran detail kurir (`ComplianceDetailDrawer`) di papan kesesuaian owner. Menyediakan tab filter (Ringkasan, Jadwal, Absensi, Izin), perbandingan batas toleransi terhadap waktu clock-in aktual, pratinjau foto verifikasi, koordinat GPS dengan tautan Google Maps, peringatan radius/akurasi lokasi, serta informasi izin yang disetujui. Mendukung navigasi kurir sebelumnya/berikutnya melalui props `onNavigatePrev` dan `onNavigateNext`.",
+    "sections": [
+      {
+        "symbol": "addMinutesToHm",
+        "startLine": 40,
+        "endLine": 49,
+        "summary": "Helper lokal untuk menjumlahkan menit toleransi ke jam mulai shift berformat HH:MM guna menghitung batas tepat waktu."
+      },
+      {
+        "symbol": "ComplianceDetailDrawer",
+        "startLine": 51,
+        "endLine": 520,
+        "summary": "Merender dialog drawer kanan dengan tab konten, kartu status kesesuaian, detail jadwal, catatan absensi lengkap dengan foto dan peta, rincian izin, serta footer navigasi antar item."
+      }
+    ]
+  },
+  "src/components/kurir/ComplianceStatusBadge.tsx": {
+    "summary": "Modul komponen lencana status visual untuk papan kesesuaian yang mengekspor `ComplianceStatusBadge` dan `LocationStatusBadge`. Menggunakan konfigurasi warna, label, dan ikon dari `COMPLIANCE_STATUS_META` serta `getLocationBadge` untuk merender seluruh 7 status kesesuaian jadwal dan status verifikasi lokasi absensi secara konsisten.",
+    "sections": [
+      {
+        "symbol": "ComplianceStatusBadge",
+        "startLine": 26,
+        "endLine": 59,
+        "summary": "Merender pill status kesesuaian (Terjadwal, Hadir, Terlambat, Belum Clock-In, Tidak Hadir, Izin, Di Luar Jadwal) dengan opsi `size`, mode `compact`, dan `showIcon`."
+      },
+      {
+        "symbol": "LocationStatusBadge",
+        "startLine": 67,
+        "endLine": 94,
+        "summary": "Merender pill status verifikasi lokasi GPS/checkpoint beserta ikon pin atau peringatan lokasi berdasarkan `LocationVerificationStatus`."
+      }
+    ]
+  },
+  "src/components/kurir/CourierHomeView.tsx": {
+    "summary": "Beranda operasional peran kurir yang menampilkan kartu status shift hari ini dan jam WIB langsung, ringkasan jadwal hari ini (TodayScheduleCard), tombol cepat Clock-In/Clock-Out, ringkasan performa pribadi (hadir, tepat SLA, total jam) dengan tombol sinkronisasi, serta 5 riwayat absensi terakhir lengkap dengan status SLA, checkpoint, dan LocationStatusBadge."
+  },
+  "src/components/kurir/CourierLeaveView.tsx": {
+    "summary": "Tampilan manajemen izin dan cuti sisi kurir (`CourierLeaveView`) yang menampilkan ringkasan jumlah pengajuan menunggu, disetujui, dan total, serta daftar riwayat dengan filter status. Mengelola pembuatan pengajuan baru via `LeaveRequestFormModal`, peninjauan rincian lewat `LeaveDetailSheet`, dan dialog konfirmasi pembatalan pengajuan berstatus `pending` berbasis data `buildMockCourierLeaves` untuk props `user`.",
+    "sections": [
+      {
+        "symbol": "CourierLeaveView",
+        "startLine": 44,
+        "endLine": 390,
+        "summary": "Mengelola state daftar pengajuan izin kurir, filter tab status, pembuatan item baru, pembatalan dengan dialog konfirmasi, serta banner umpan balik aksi."
+      }
+    ]
+  },
+  "src/components/kurir/CourierScheduleView.tsx": {
+    "summary": "Tampilan jadwal shift sisi kurir (`CourierScheduleView`) yang memuat jadwal hari ini (`TodayScheduleCard`), daftar jadwal mendatang (`UpcomingScheduleList`), dan sheet detail (`CourierShiftDetailSheet`). Dilengkapi bilah sinkronisasi otomatis berkala tiap 30 detik dan saat tab browser kembali aktif, tombol segarkan manual, serta simulasi pembaruan jadwal dari owner untuk data tiruan (`buildMockCourierSchedule`). Meneruskan aksi absensi `onStartClockIn` dan `onStartClockOut` berdasarkan props `hasOpenShift`."
+  },
+  "src/components/kurir/CourierSettingsDrawer.tsx": {
+    "summary": "Panel slide-over pengaturan kerja kurir milik owner (`CourierSettingsDrawer`) yang terbagi menjadi tiga tab: Hari & Jam kerja bawaan (termasuk toleransi global atau khusus), Lokasi Kerja Utama (`WorkLocationMapPicker`) & manajemen daftar checkpoint absensi (tambah, ubah, aktif/nonaktif, hapus), serta Reset Sandi sementara. Memvalidasi seluruh input sebelum memanggil `onSaveSettings` atau `onResetPassword`, serta menyediakan pintasan `onOpenSchedule` dan `onOpenCompliance`.",
+    "sections": [
+      {
+        "symbol": "CourierSettingsDrawer",
+        "startLine": 34,
+        "endLine": 769,
+        "summary": "Mengelola form multi-tab untuk hari kerja sepekan, jam default, toleransi keterlambatan, koordinat/radius hub utama, CRUD checkpoint absensi, dan penetapan kata sandi sementara."
+      }
+    ]
+  },
+  "src/components/kurir/CourierShiftDetailSheet.tsx": {
+    "summary": "Komponen bottom sheet/modal detail shift harian bagi kurir (`CourierShiftDetailSheet`). Menampilkan status hari (Ada Shift, Sedang Izin, Tidak Ada Jadwal), rentang jam shift, batas tepat waktu hasil `computeCutoffHm`, area tugas, catatan owner, atau detail izin disetujui. Saat `isToday` bernilai benar, menyediakan tombol aksi langsung ke `onStartClockIn` atau `onStartClockOut` sesuai `hasOpenShift`.",
+    "sections": [
+      {
+        "symbol": "CourierShiftDetailSheet",
+        "startLine": 60,
+        "endLine": 228,
+        "summary": "Merender dialog responsif dengan penutupan tombol Escape, rincian shift/izin/hari libur, dan footer aksi absensi untuk hari berjalan."
+      }
+    ]
+  },
+  "src/components/kurir/ExportReportView.tsx": {
+    "summary": "Tampilan laporan rekap absensi dan invoicing khusus Owner dengan filter periode (1 hari, 2 hari, custom), filter kurir, dan filter aktivitas (clock-in/clock-out). Menampilkan daftar kartu absensi beserta swafoto dan estimasi biaya harian, peta sebaran titik GPS MapClusterCard, tombol cetak PDF (.no-print), serta unduh CSV dari server melalui kurirApi.downloadCsv.",
+    "sections": [
+      {
+        "symbol": "ExportReportView.filtersAndBilling",
+        "startLine": 47,
+        "endLine": 94,
+        "summary": "Mengelola pergantian preset rentang tanggal, penyaringan daftar absensi di klien, kalkulasi total biaya dan jam kerja, serta pemanggilan kurirApi.downloadCsv dengan penanganan sesi kedaluwarsa."
+      },
+      {
+        "symbol": "ExportReportView.renderReport",
+        "startLine": 96,
+        "endLine": 387,
+        "summary": "Merender panel filter (disembunyikan saat cetak via no-print), daftar detail kartu absensi dengan bukti foto, peta MapClusterCard, ringkasan total invoicing, serta tombol Cetak PDF dan Export CSV."
+      }
+    ]
+  },
+  "src/components/kurir/ForgotPasswordFlow.tsx": {
+    "summary": "Alur pemulihan kata sandi 3 langkah (`ForgotPasswordFlow`) yang mencakup permintaan kode reset (`request`), pembuatan kata sandi baru dengan token (`reset`), dan konfirmasi selesai (`done`). Memanggil `POST /api/kurir/auth/forgot-password` dan `POST /api/kurir/auth/reset-password` dengan fallback mode pratinjau jika endpoint belum tersedia, serta menerima `initialIdentifier` dan callback `onBack` ke halaman login.",
+    "sections": [
+      {
+        "symbol": "ForgotPasswordFlow",
+        "startLine": 18,
+        "endLine": 331,
+        "summary": "Mengelola state multi-langkah lupa sandi, validasi input identitas/token/sandi baru, tampilan petunjuk kode pemulihan lokal, dan tombol kembali ke form masuk."
+      }
+    ]
+  },
+  "src/components/kurir/KurirTrackerApp.tsx": {
+    "summary": "Orkestrator UI klien utama KurirTracker yang mengelola bootstrap sesi cookie via /api/kurir/auth/me, sinkronisasi periodik setiap 10 detik (plus focus/visibilitychange), serta perutean tab peran Owner (dashboard, schedule, leaves, compliance, couriers, export, profile) dan peran Kurir (home, schedule, leave, clock-in, clock-out, profile) beserta banner kelengkapan profil dan navigasi responsif.",
+    "sections": [
+      {
+        "symbol": "KurirTrackerApp.sessionAndSync",
+        "startLine": 95,
+        "endLine": 229,
+        "summary": "Menangani pembersihan sesi klien, pemuatan data absensi/kurir dari kurirApi, inisialisasi sesi awal (/health dan /auth/me), polling real-time 10 detik saat tab aktif, serta login/logout."
+      },
+      {
+        "symbol": "KurirTrackerApp.navigationAndViews",
+        "startLine": 256,
+        "endLine": 748,
+        "summary": "Menentukan tata letak desktop/mobile berdasarkan peran, merender header navigasi, seluruh tampilan tab Owner dan Kurir termasuk state overlay izin yang disetujui, serta bilah navigasi bawah mobile."
+      }
+    ]
+  },
+  "src/components/kurir/LeaveDetailSheet.tsx": {
+    "summary": "Komponen sheet detail pengajuan izin kurir (`LeaveDetailSheet`) yang menampilkan lencana jenis dan status (`LeaveTypeBadge`, `LeaveStatusBadge`), rentang tanggal, durasi hari via `countDaysInclusive`, jumlah shift terdampak, alasan pengajuan, dan rincian keputusan owner. Menyediakan alur konfirmasi dua tahap untuk membatalkan pengajuan berstatus `pending` melalui callback `onCancelRequest`."
+  },
+  "src/components/kurir/LeaveRequestFormModal.tsx": {
+    "summary": "Modal formulir pengajuan izin/sakit/cuti kurir (`LeaveRequestFormModal`) beserta tipe ekspor `LeaveFormSubmission`. Mendukung pilihan satu hari atau rentang tanggal (maksimal 30 hari), validasi urutan tanggal dan panjang alasan, deteksi bentrok otomatis terhadap `existingRequests` via `findOverlappingLeave` lengkap dengan tombol geser tanggal otomatis, lalu mengirim hasil bersih melalui `onSubmit`.",
+    "sections": [
+      {
+        "symbol": "LeaveRequestFormModal",
+        "startLine": 28,
+        "endLine": 400,
+        "summary": "Merender modal pengajuan izin dengan pemilih jenis, toggle satu hari/rentang, penghitung durasi, daftar izin aktif untuk pencegahan duplikasi, dan tombol kirim yang dinonaktifkan saat terjadi irisan tanggal."
+      }
+    ]
+  },
+  "src/components/kurir/LeaveStatusBadge.tsx": {
+    "summary": "Modul komponen lencana status dan jenis izin yang mengekspor `LeaveStatusBadge` dan `LeaveTypeBadge`. Memetakan status pengajuan (`pending`, `approved`, `rejected`, `cancelled`) serta jenis izin (`izin`, `sakit`, `cuti`) ke skema warna, ikon, dan label Bahasa Indonesia yang konsisten."
+  },
+  "src/components/kurir/LocationVerificationPanel.tsx": {
+    "summary": "Panel tinjauan verifikasi lokasi absensi milik owner (`LocationVerificationPanel`) yang merangkum catatan absensi hari ini berdasarkan kategori status lokasi (Semua, Di Luar Lokasi, GPS Kasar, Valid). Menggunakan data `getMockComplianceBoard`, menampilkan kartu ringkasan jarak/radius/akurasi GPS tiap kurir, menyediakan tombol tandai sudah ditinjau, dan membuka `OwnerAttendanceLocationDetailModal` untuk inspeksi mendalam.",
+    "sections": [
+      {
+        "symbol": "LocationVerificationPanel",
+        "startLine": 19,
+        "endLine": 243,
+        "summary": "Menyaring item papan kesesuaian yang memiliki data absensi, mengelola tab filter status lokasi, state `reviewedIds`, dan modal detail inspeksi lokasi."
+      }
+    ]
+  },
+  "src/components/kurir/LoginView.tsx": {
+    "summary": "Halaman autentikasi KurirTracker yang mendukung tiga mode tampilan: form login (email, nomor HP, username, atau ID karyawan dengan deteksi otomatis jenis identitas via detectIdentityKind), alur lupa kata sandi (ForgotPasswordFlow), dan pendaftaran akun kurir baru (RegisterCourierForm). Memanggil kurirApi.login dan menampilkan banner sesi kedaluwarsa atau pesan kesalahan."
+  },
+  "src/components/kurir/MapClusterCard.tsx": {
+    "summary": "Komponen peta vektor SVG interaktif yang memproyeksikan hingga 6 titik lokasi absensi terbaru (membedakan pin Clock-In aktif dan Clock-Out selesai) secara proporsional dari rentang koordinat lat/lng atau slot cadangan. Mendukung pemilihan pin untuk menampilkan label kurir, alamat, dan koordinat."
+  },
+  "src/components/kurir/OwnerAttendanceLocationDetailModal.tsx": {
+    "summary": "Modal inspeksi detail absensi dan lokasi milik owner (`OwnerAttendanceLocationDetailModal`) untuk satu `ComplianceBoardItem`. Menampilkan waktu clock-in/clock-out, pratinjau swafoto verifikasi, alamat, koordinat GPS dengan tautan Google Maps, detail checkpoint, serta peringatan khusus saat posisi di luar radius atau akurasi GPS lebih kasar daripada ambang radius. Mendukung tombol status tinjauan `onToggleReviewed` dan penutupan via Escape.",
+    "sections": [
+      {
+        "symbol": "OwnerAttendanceLocationDetailModal",
+        "startLine": 25,
+        "endLine": 254,
+        "summary": "Merender dialog detail lokasi absensi dengan metrik perbandingan akurasi GPS terhadap radius checkpoint, tautan peta eksternal, dan aksi penandaan selesai ditinjau."
+      }
+    ]
+  },
+  "src/components/kurir/OwnerCourierManagementView.tsx": {
+    "summary": "Halaman manajemen akun kurir dan pengaturan kerja untuk owner (`OwnerCourierManagementView`) berbasis data awal `buildMockManagedCouriers`. Menyediakan filter status aktif/nonaktif, pencarian kurir, kartu ringkasan kelengkapan profil serta jam/lokasi/checkpoint kerja, pembuatan kurir baru lewat `OwnerCreateCourierModal`, pengaturan kerja via `CourierSettingsDrawer`, dan dialog konfirmasi aktivasi/penonaktifan akun tanpa menghapus riwayat absensi.",
+    "sections": [
+      {
+        "symbol": "OwnerCourierManagementView",
+        "startLine": 42,
+        "endLine": 492,
+        "summary": "Mengelola state daftar akun kurir, pencarian dan filter status, handler pembuatan kurir, pembaruan pengaturan kerja, reset sandi sementara, dan konfirmasi toggle status aktif."
+      }
+    ]
+  },
+  "src/components/kurir/OwnerCreateCourierModal.tsx": {
+    "summary": "Modal tambah akun kurir baru oleh owner (`OwnerCreateCourierModal`) beserta tipe ekspor `CreateCourierFormValues`. Mengumpulkan nama, username, nomor HP, email, area/hub, kendaraan, dan kata sandi sementara, lalu memvalidasi format serta keunikan email, username, dan nomor HP terhadap `existingCouriers` sebelum memanggil `onCreate`.",
+    "sections": [
+      {
+        "symbol": "OwnerCreateCourierModal",
+        "startLine": 23,
+        "endLine": 281,
+        "summary": "Merender form dialog pembuatan kurir dengan validasi ketat di `handleSubmit`, pesan galat inline, dan dukungan tombol Escape untuk menutup modal."
+      }
+    ]
+  },
+  "src/components/kurir/OwnerDashboardView.tsx": {
+    "summary": "Dashboard operasional utama Owner yang menampilkan filter periode dan kurir, grid 4 kartu KPI (Aktif Shift, Clock-Out, SLA Compliance, Total Jam Kerja), tabel/kartu log absensi, ringkasan harian (dailySummary), peta sebaran MapClusterCard, status armada real-time, serta editor konfigurasi SLA khusus Owner yang menyimpan perubahan ke /api/kurir/sla-config.",
+    "sections": [
+      {
+        "symbol": "OwnerDashboardView.metricsAndSlaSubmit",
+        "startLine": 60,
+        "endLine": 177,
+        "summary": "Menghitung metrik KPI dan ringkasan harian sesuai filter periode/kurir serta memvalidasi dan mengirim pembaruan draft konfigurasi SLA melalui kurirApi.updateSlaConfig."
+      },
+      {
+        "symbol": "OwnerDashboardView.dashboardLayout",
+        "startLine": 179,
+        "endLine": 883,
+        "summary": "Merender banner kontrol periode, grid KPI, tabel absensi desktop dan kartu mobile, riwayat dailySummary, peta MapClusterCard, daftar status kurir live, serta form editor konfigurasi SLA."
+      }
+    ]
+  },
+  "src/components/kurir/OwnerLeaveApprovalView.tsx": {
+    "summary": "Pusat persetujuan izin dan cuti untuk owner (`OwnerLeaveApprovalView`) yang mengelola antrean pengajuan dari `buildMockOwnerLeaves`. Menyediakan metrik ringkas, tab filter status, filter jenis izin, pengurutan, pencarian, penandaan konflik absensi, serta panel tinjauan `OwnerLeaveReviewDrawer`. Memancarkan callback `onLeaveApproved` (dengan payload `WeeklyLeaveOverlay`) atau `onLeaveRejected` agar jadwal mingguan dan papan kesesuaian langsung tersinkronisasi.",
+    "sections": [
+      {
+        "symbol": "OwnerLeaveApprovalView",
+        "startLine": 33,
+        "endLine": 393,
+        "summary": "Mengelola daftar pengajuan izin seluruh kurir, penyaringan dan pengurutan, kartu pengajuan dengan info shift terdampak, serta handler keputusan persetujuan/penolakan."
+      }
+    ]
+  },
+  "src/components/kurir/OwnerLeaveReviewDrawer.tsx": {
+    "summary": "Panel slide-over peninjauan dan keputusan pengajuan izin oleh owner (`OwnerLeaveReviewDrawer`). Menampilkan pratinjau tanggal dan shift yang terdampak, peringatan wajib centang konfirmasi bila kurir sudah memiliki catatan absensi pada tanggal tersebut, templat catatan keputusan cepat, serta konfirmasi dua tahap untuk menyetujui atau menolak via `onDecision`. Pengajuan yang sudah diputuskan ditampilkan dalam mode terkunci.",
+    "sections": [
+      {
+        "symbol": "OwnerLeaveReviewDrawer",
+        "startLine": 41,
+        "endLine": 337,
+        "summary": "Merender drawer tinjauan izin dengan pratinjau dampak jadwal, guard konfirmasi konflik absensi, editor catatan keputusan, dan footer tombol Tolak/Setujui dengan langkah konfirmasi."
+      }
+    ]
+  },
+  "src/components/kurir/OwnerScheduleView.tsx": {
+    "summary": "Tampilan kalender jadwal shift mingguan untuk owner (`OwnerScheduleView`) dalam grid 7 hari yang menampilkan shift aktif, overlay izin disetujui (`extraApprovedLeaves`), dan opsi tampilkan shift dibatalkan. Mengintegrasikan `ScheduleWeekNavigator`, filter kurir (dropdown dan chip cepat), serta `ScheduleShiftModal` untuk membuat, mengubah, dan membatalkan shift per minggu berbasis `buildMockWeeklySchedules` atau daftar props `couriers`.",
+    "sections": [
+      {
+        "symbol": "OwnerScheduleView",
+        "startLine": 39,
+        "endLine": 542,
+        "summary": "Mengelola state minggu terpilih, penyesuaian shift per minggu (`customShiftsByWeek`), penyaringan berdasarkan kurir, overlay izin, dan siklus buka-simpan-batal pada modal shift."
+      }
+    ]
+  },
+  "src/components/kurir/ProfileCompletenessBanner.tsx": {
+    "summary": "Komponen banner pengingat kelengkapan profil kurir (`ProfileCompletenessBanner`) beserta fungsi utilitas `getProfileCompletenessSummary`. Mengevaluasi 8 atribut profil `SafeKurirUser` (nama, email, HP, area, kendaraan, foto profil, alamat, kontak darurat), menyembunyikan banner otomatis bila sudah 100% atau ditutup pengguna, serta menyediakan tombol `onOpenProfile` untuk melengkapi data."
+  },
+  "src/components/kurir/ProfileView.tsx": {
+    "summary": "Tampilan profil akun untuk Kurir maupun Owner yang menghitung dan menampilkan progres kelengkapan profil, menyediakan form edit data pribadi (nama, username, nomor HP, kendaraan, alamat, tanggal lahir, kontak darurat) ke PATCH /api/kurir/profile, menampilkan informasi akun serta mode penyimpanan RTDB aktif, menyematkan ChangePasswordCard, dan tombol keluar akun.",
+    "sections": [
+      {
+        "symbol": "computeCompleteness",
+        "startLine": 41,
+        "endLine": 69,
+        "summary": "Menghitung persentase kelengkapan 8 atribut profil pengguna dan mengembalikan daftar bidang yang belum diisi."
+      },
+      {
+        "symbol": "ProfileView.handleSaveProfile",
+        "startLine": 100,
+        "endLine": 174,
+        "summary": "Memvalidasi input form profil pribadi lalu mengirim permintaan PATCH ke /api/kurir/profile dan menyinkronkan perubahan ke state induk via onUserUpdated."
+      }
+    ]
+  },
+  "src/components/kurir/RegisterCourierForm.tsx": {
+    "summary": "Formulir pendaftaran mandiri akun kurir baru (`RegisterCourierForm`) untuk layar autentikasi. Memvalidasi nama, email, nomor HP, area operasional, kendaraan, dan konfirmasi kata sandi, lalu memanggil `POST /api/kurir/auth/register` dengan cookie (disertai fallback pratinjau jika endpoint belum tersedia). Mendukung callback `onRegistered` untuk langsung masuk atau menampilkan layar konfirmasi ID karyawan dengan tombol `onBack`.",
+    "sections": [
+      {
+        "symbol": "RegisterCourierForm",
+        "startLine": 22,
+        "endLine": 345,
+        "summary": "Mengelola state seluruh field pendaftaran kurir, validasi klien di `handleSubmit`, pemanggilan API registrasi, dan tampilan status pendaftaran berhasil."
+      }
+    ]
+  },
+  "src/components/kurir/ScheduleShiftModal.tsx": {
+    "summary": "Modal pembuatan dan pengubahan jadwal shift kurir (`ScheduleShiftModal`) untuk kalender owner. Memanfaatkan `validateShiftFormValues` untuk deteksi langsung shift melewati tengah malam dan bentrok jadwal dengan shift lain di hari yang sama (lengkap dengan tombol geser waktu otomatis), mengisi jam bawaan saat memilih kurir di mode `create`, serta mendukung pembatalan shift dua tahap melalui `onCancelShift` pada mode `edit`.",
+    "sections": [
+      {
+        "symbol": "ScheduleShiftModal",
+        "startLine": 23,
+        "endLine": 427,
+        "summary": "Merender dialog form shift dengan pemilih kurir, tanggal, jam mulai/selesai, toleransi menit, catatan, peringatan bentrok real-time, dan aksi simpan atau batalkan shift."
+      }
+    ]
+  },
+  "src/components/kurir/ScheduleWeekNavigator.tsx": {
+    "summary": "Komponen navigasi minggu (`ScheduleWeekNavigator`) untuk kalender jadwal owner. Menyediakan pintasan cepat (Minggu Lalu, Minggu Ini, Minggu Depan), tombol geser mundur/maju 7 hari, input tanggal yang otomatis dinormalisasi ke hari Senin melalui `getMondayOfWeekYmd`, serta label selisih minggu relatif (`getRelativeWeekLabel`) yang memicu `onChangeWeekStart`."
+  },
+  "src/components/kurir/TodayScheduleCard.tsx": {
+    "summary": "Komponen kartu ringkas jadwal hari ini milik kurir (`TodayScheduleCard`) yang dapat dipakai dalam mode penuh maupun `compact` di beranda. Menampilkan status hari (Ada Shift, Sedang Izin, Tidak Ada Jadwal), rentang jam shift, toleransi keterlambatan, area tugas, catatan owner, atau detail izin disetujui, serta tombol aksi `onStartClockIn`, `onStartClockOut`, `onOpenDetail`, atau `onOpenAllSchedules`."
+  },
+  "src/components/kurir/UnscheduledAttendanceSpotlight.tsx": {
+    "summary": "Komponen sorotan khusus (`UnscheduledAttendanceSpotlight`) di papan kesesuaian owner untuk meninjau kurir yang melakukan absensi tanpa jadwal shift pada tanggal terpilih. Merender kartu per kurir lengkap dengan waktu clock-in/out, alamat, `LocationStatusBadge`, tombol `onSelectItem` untuk membuka detail, dan tombol `onToggleFilterUnscheduled` untuk menyaring tabel utama; tidak dirender bila daftar `items` kosong."
+  },
+  "src/components/kurir/UpcomingScheduleList.tsx": {
+    "summary": "Komponen daftar jadwal mendatang kurir (`UpcomingScheduleList`) dengan pill filter status (Semua, Shift, Izin, Libur) dan penghitung jumlah per kategori. Merender tiap hari dalam bentuk kartu tombol bertanggal dengan ringkasan jam shift, alasan izin, atau keterangan libur yang memicu `onSelectDay` saat dipilih."
+  },
+  "src/components/kurir/WorkLocationMapPicker.tsx": {
+    "summary": "Komponen pemilih titik lokasi kerja dan radius interaktif (`WorkLocationMapPicker`) yang dipakai di pengaturan kerja kurir. Memproyeksikan koordinat dalam bounding box Jabodetabek ke kanvas peta grid yang dapat diklik untuk memindahkan pin, menyediakan slider radius absensi (50–1000m), tautan Google Maps, serta tombol preset lokasi hub utama (`HUB_PRESETS`) yang memanggil `onChange`."
+  },
+  "src/components/providers.tsx": {
+    "summary": "Komponen klien Providers yang membungkus subtree aplikasi dengan MotionConfig dari motion/react menggunakan pengaturan reducedMotion user untuk menghormati preferensi pengurangan animasi sistem pengguna."
+  },
+  "src/components/ui/button.tsx": {
+    "summary": "Komponen UI primitif tombol berbasis shadcn/ui dan Radix Slot untuk aplikasi KurirTracker. Mengekspor komponen Button dan konfigurasi varian gaya buttonVariants dengan dukungan berbagai variant (default, destructive, outline, secondary, ghost, link), ukuran, serta prop asChild."
+  },
+  "src/components/ui/card.tsx": {
+    "summary": "Kumpulan komponen UI primitif kartu berbasis shadcn/ui untuk menyusun kontainer konten terstruktur. Mengekspor Card, CardHeader, CardTitle, CardDescription, CardAction, CardContent, dan CardFooter yang memanfaatkan utilitas penggabung kelas cn."
+  },
+  "src/components/ui/input.tsx": {
+    "summary": "Komponen UI primitif bidang masukan teks berbasis shadcn/ui yang membungkus elemen input standar HTML. Mengekspor Input dengan dukungan gaya fokus, status nonaktif, validasi aria-invalid, serta tampilan responsif tema gelap."
+  },
+  "src/components/ui/label.tsx": {
+    "summary": "Komponen UI primitif label formulir sisi klien berbasis Radix UI Label Primitive dan shadcn/ui. Mengekspor Label yang terintegrasi dengan status disabled grup maupun peer input melalui utilitas cn."
+  },
+  "src/config/site.ts": {
+    "summary": "Konfigurasi identitas situs dan jalur navigasi utama aplikasi KurirTracker. Mengekspor objek siteConfig yang mendefinisikan id, name, description, serta jalur default homePath, defaultSignedInPath, signInPath, dan signUpPath."
+  },
+  "src/lib/compliance-engine.ts": {
+    "summary": "Mesin evaluasi kepatuhan jadwal murni (tanpa I/O) yang menghitung status kesesuaian jadwal kurir pada zona waktu WIB berdasarkan kombinasi jadwal shift, absensi, dan izin disetujui. Menyediakan utilitas waktu WIB, agregasi ringkasan KPI, deteksi absensi di luar jadwal, dan penentuan status harian kurir.",
+    "sections": [
+      {
+        "symbol": "parseHmToMinutes / getWibMinutesFromIso / getWibNowParts / formatMinutesToHm",
+        "startLine": 7,
+        "endLine": 56,
+        "summary": "Sekumpulan utilitas konversi waktu berzona Asia/Jakarta (WIB) untuk mengubah string HH:mm atau ISO timestamp menjadi menit harian dan format tanggal YYYY-MM-DD."
+      },
+      {
+        "symbol": "evaluateCourierCompliance",
+        "startLine": 86,
+        "endLine": 198,
+        "summary": "Mengevaluasi satu entri kurir terhadap jadwal aktif, catatan clock-in, izin disetujui, dan toleransi keterlambatan untuk menghasilkan salah satu dari tujuh ComplianceStatus (present, late, not_clocked_in, absent, on_leave, scheduled, unscheduled) beserta alasan deskriptif."
+      },
+      {
+        "symbol": "computeComplianceSummary / detectUnscheduledAttendance / resolveCourierDayStatus",
+        "startLine": 200,
+        "endLine": 255,
+        "summary": "Menghitung agregasi ComplianceSummaryCounts termasuk jumlah pelanggaran lokasi, menyaring daftar absensi unscheduled untuk sorotan owner, dan menyelesaikan prioritas status harian kurir (izin mengungguli shift)."
+      }
+    ]
+  },
+  "src/lib/compliance-ui.ts": {
+    "summary": "Konfigurasi tampilan dan helper UI untuk modul Papan Kesesuaian Jadwal KurirTracker. Mengekspor peta COMPLIANCE_STATUS_META (label, warna badge/aksen, dan ikon Lucide untuk 7 status kepatuhan), getLocationBadge untuk status verifikasi lokasi, shiftDateYmd untuk navigasi tanggal, serta formatLeaveKind."
+  },
+  "src/lib/firebase-rtdb.ts": {
+    "summary": "Lapisan akses tunggal server-only untuk Firebase Realtime Database yang mendukung 4 transport (Firebase Admin SDK, REST API cloud, Firebase RTDB Emulator, dan file JSON lokal terisolasi) beserta operasi atomik rtdbMultiUpdate. Juga menyediakan konstanta 15 node RTDB, normalisasi kunci login, hashing/verifikasi scrypt, kalkulasi SLA dan ringkasan harian, seeding data demo, serta migrasi aman data legacy.",
+    "sections": [
+      {
+        "symbol": "configAndCryptoHelpers",
+        "startLine": 20,
+        "endLine": 224,
+        "summary": "Mendefinisikan konstanta RTDB_ROOT_NODES, DEFAULT_SLA_CONFIG, deteksi mode penyimpanan (getStorageMode), normalisasi kunci login aman RTDB (normalizeLoginKey), hash/verifikasi kata sandi scrypt, dan utilitas waktu WIB."
+      },
+      {
+        "symbol": "normalizersAndMetrics",
+        "startLine": 226,
+        "endLine": 745,
+        "summary": "Menormalisasi entitas SlaConfig, KurirUser, AttendanceRecord (termasuk field geofencing dan jadwal), dan ActiveShiftRecord dengan kompatibilitas struktur legacy, serta menghitung SLA (computeSlaFromClockIn), ringkasan harian, dan entri userIndex."
+      },
+      {
+        "symbol": "buildSeedRtdb",
+        "startLine": 762,
+        "endLine": 1263,
+        "summary": "Membangun dataset awal lengkap untuk 4 kurir demo, 1 owner, kredensial scrypt, indeks login, catatan absensi hari ini dan kemarin, shift aktif, dailySummary, serta inisialisasi node jadwal, izin, pengaturan kurir, reset password, dan auditLog."
+      },
+      {
+        "symbol": "rtdbTransportAndMigration",
+        "startLine": 1269,
+        "endLine": 1616,
+        "summary": "Mengimplementasikan rtdbGet, rtdbSet, rtdbRemove, dan rtdbMultiUpdate di atas Firebase Admin SDK, REST API, Emulator, atau file JSON lokal atomik, serta ensureRtdbSeeded untuk seeding dan migrasi aman dari data legacy."
+      }
+    ]
+  },
+  "src/lib/identity-helper.ts": {
+    "summary": "Utilitas ringan untuk mendeteksi jenis identitas login pengguna (email, nomor HP Indonesia, ID karyawan, atau username) dari input teks bebas. Mengekspor tipe DetectedIdentityKind, fungsi detectIdentityKind, dan peta label IDENTITY_KIND_LABEL untuk umpan balik UI formulir masuk."
+  },
+  "src/lib/kurir-auth.ts": {
+    "summary": "Modul autentikasi dan otorisasi server-only untuk Route Handlers /api/kurir/* yang menyediakan pengelolaan cookie HttpOnly kurirtrack_token, ekstraksi token (Bearer, cookie, atau query), validasi Origin/Sec-Fetch-Site anti-CSRF untuk mutasi cookie, serta guard requireKurirAuth dan requireKurirPermission berbasis matriks RBAC.",
+    "sections": [
+      {
+        "symbol": "cookieAndTokenHelpers",
+        "startLine": 13,
+        "endLine": 93,
+        "summary": "Menambahkan header Cache-Control private/no-store, memasang dan menghapus cookie HttpOnly kurirtrack_token dengan deteksi HTTPS, serta mengekstrak token beserta sumbernya dari request."
+      },
+      {
+        "symbol": "verifySameOriginMutation",
+        "startLine": 95,
+        "endLine": 172,
+        "summary": "Memverifikasi header Origin dan Sec-Fetch-Site pada metode mutasi (POST/PUT/PATCH/DELETE) untuk mencegah serangan CSRF lintas situs pada autentikasi berbasis cookie."
+      },
+      {
+        "symbol": "requireKurirAuth & requireKurirPermission",
+        "startLine": 187,
+        "endLine": 260,
+        "summary": "Memvalidasi token sesi terhadap auth.service (menghapus cookie bila tidak valid/kedaluwarsa) dan menegakkan pemeriksaan izin peran dari permissions.ts dengan respons 401/403."
+      }
+    ]
+  },
+  "src/lib/kurir-client-api.ts": {
+    "summary": "Klien HTTP browser untuk seluruh endpoint /api/kurir/* memakai fetch dengan credentials: include dan cache: no-store, serta kelas error terstruktur KurirApiError dan helper isUnauthorizedError. Mencakup metode autentikasi, kurir, absensi, clock-in/out, SLA, compliance, jadwal shift, izin/cuti, unduh CSV blob, serta utilitas pemformatan waktu WIB, tanggal Indonesia, dan Rupiah.",
+    "sections": [
+      {
+        "symbol": "KurirApiError & apiRequest",
+        "startLine": 38,
+        "endLine": 145,
+        "summary": "Mendefinisikan error API berkode status, pembentuk query string, parser pesan galat JSON/teks, dan wrapper fetch universal dengan cookie sesi."
+      },
+      {
+        "symbol": "kurirApi",
+        "startLine": 147,
+        "endLine": 287,
+        "summary": "Objek klien typed yang memanggil endpoint health, auth, couriers, attendance, clock-in/out, sla-config, compliance, schedules, leaves, serta unduhan file CSV otomatis di browser."
+      },
+      {
+        "symbol": "formattersAndDateHelpers",
+        "startLine": 289,
+        "endLine": 336,
+        "summary": "Menyediakan fungsi formatTimeWib, formatDateId, formatRupiah, getTodayYmdClient, dan getDaysAgoYmdClient untuk tampilan klien."
+      }
+    ]
+  },
+  "src/lib/location-verification.ts": {
+    "summary": "Modul verifikasi lokasi absensi kurir berbasis jarak Haversine terhadap daftar checkpoint aktif dan lokasi kerja utama tanpa pernah memblokir proses absensi. Menghasilkan LocationVerificationResult (valid, outside_radius, location_unavailable, unconfigured) untuk peninjauan owner.",
+    "sections": [
+      {
+        "symbol": "haversineDistanceMeters",
+        "startLine": 17,
+        "endLine": 33,
+        "summary": "Menghitung jarak permukaan bumi dalam meter (dibulatkan) antara dua koordinat lintang dan bujur GPS menggunakan rumus Haversine."
+      },
+      {
+        "symbol": "verifyAttendanceLocation",
+        "startLine": 48,
+        "endLine": 154,
+        "summary": "Memilih checkpoint aktif terdekat sesuai tujuan aksi (clock-in/clock-out/both) dengan fallback ke workLocation, memeriksa ambang akurasi GPS terhadap radius checkpoint, lalu menentukan status valid, outside_radius, location_unavailable, atau unconfigured."
+      }
+    ]
+  },
+  "src/lib/mock-compliance.ts": {
+    "summary": "Generator data tiruan deterministik untuk Papan Kesesuaian Jadwal (getMockComplianceBoard) dan penghitung ringkasan computeComplianceSummary sebagai fallback pengembangan frontend-first. Menghasilkan tujuh profil kurir sampel yang mencakup seluruh spektrum status kepatuhan, lokasi valid/di luar radius, izin sakit, dan absensi di luar jadwal."
+  },
+  "src/lib/mock-courier-management.ts": {
+    "summary": "Menyediakan konstanta opsi hari kerja WORK_DAY_OPTIONS (Senin–Minggu) serta builder data tiruan buildMockManagedCouriers untuk tampilan manajemen akun kurir owner. Mencakup sampel kurir aktif dan nonaktif lengkap dengan kelengkapan profil, lokasi kerja utama, dan konfigurasi checkpoint."
+  },
+  "src/lib/mock-courier-schedule.ts": {
+    "summary": "Mendefinisikan tipe CourierDayStatus, CourierScheduleDayItem, CourierScheduleBundle serta fungsi buildMockCourierSchedule untuk menghasilkan data tiruan Jadwal Saya (hari ini plus enam hari ke depan) pada antarmuka kurir, mencakup variasi shift pagi/sore, cuti disetujui, dan hari libur."
+  },
+  "src/lib/mock-leave-requests.ts": {
+    "summary": "Menyediakan utilitas domain pengajuan izin (countDaysInclusive dan findOverlappingLeave) serta data tiruan buildMockCourierLeaves dan buildMockOwnerLeaves untuk antarmuka izin kurir dan owner. Mendefinisikan tipe MockLeaveItem beserta contoh status pending, approved, rejected, cancelled, dan indikasi konflik absensi."
+  },
+  "src/lib/mock-schedules.ts": {
+    "summary": "Kumpulan utilitas penanggalan mingguan (addDaysYmd, getMondayOfWeekYmd, getWeekDatesYmd, formatDayHeaderId, formatWeekRangeId), detektor bentrok jadwal findScheduleConflict, serta generator data tiruan buildMockWeeklySchedules dan MOCK_SCHEDULE_COURIERS untuk tampilan jadwal shift mingguan."
+  },
+  "src/lib/permissions.ts": {
+    "summary": "Matriks RBAC murni TypeScript (aman untuk server dan klien) yang mendefinisikan resource dan aksi untuk peran kurir serta owner pada attendance, shifts, schedules, leaves, couriers, slaConfig, reports, auditLog, dan profile. Menyediakan fungsi pengecekan isValidRole, isOwnerRole, hasPermission, dan hasPermissions.",
+    "sections": [
+      {
+        "symbol": "statement & ROLE_PERMISSIONS",
+        "startLine": 7,
+        "endLine": 53,
+        "summary": "Mendefinisikan daftar aksi tiap resource dan pemetaan izin eksplisit antara peran kurir (akses data sendiri, clock-in/out, pengajuan izin) dan peran owner (akses penuh manajemen armada, jadwal, review izin, SLA, laporan, dan audit)."
+      },
+      {
+        "symbol": "hasPermission & hasPermissions",
+        "startLine": 58,
+        "endLine": 99,
+        "summary": "Memvalidasi peran dan mengevaluasi apakah suatu peran memiliki izin tunggal maupun gabungan matriks izin yang disyaratkan."
+      }
+    ]
+  },
+  "src/lib/schedule-validation.ts": {
+    "summary": "Validator formulir jadwal shift sisi klien melalui fungsi validateShiftFormValues dan tipe ShiftFormValidationResult. Memeriksa format YYYY-MM-DD dan HH:MM, melarang shift melewati tengah malam, mewajibkan durasi minimal 30 menit, memvalidasi toleransi 0–180 menit, serta mendeteksi bentrok jadwal kurir melalui findScheduleConflict."
+  },
+  "src/lib/utils.ts": {
+    "summary": "Utilitas gaya bersama yang mengekspor ulang fungsi cn dari paket utilitas shadcn/ui untuk menggabungkan kelas Tailwind CSS secara aman dan kondisional."
+  },
+  "src/services/account.service.ts": {
+    "summary": "Layanan server-only untuk siklus hidup akun pengguna KurirTracker: pendaftaran kurir mandiri, lupa/reset kata sandi dengan token hash SHA-256 sekali pakai, pembacaan dan pembaruan profil pribadi, serta ganti kata sandi. Menulis secara atomik ke node RTDB users, credentials, userIndex, courierSettings, passwordResets, sessions, dan auditLog.",
+    "sections": [
+      {
+        "symbol": "registerCourierAccount",
+        "startLine": 43,
+        "endLine": 183,
+        "summary": "Mendaftarkan akun kurir baru dengan cek duplikasi email dan nomor HP pada userIndex, menghasilkan kredensial scrypt dan pengaturan kerja default secara atomik, lalu langsung membuat sesi login via loginWithCredentials."
+      },
+      {
+        "symbol": "requestPasswordReset / completePasswordReset",
+        "startLine": 189,
+        "endLine": 364,
+        "summary": "Membuat token reset sandi berumur 30 menit (disimpan sebagai SHA-256 hash di passwordResets) dengan respons netral anti-enumerasi, lalu memvalidasi token sekali pakai, memperbarui hash scrypt di credentials, dan mencabut seluruh sesi aktif di sessions."
+      },
+      {
+        "symbol": "getProfileCompletenessReport / getOwnProfile / updateOwnProfile",
+        "startLine": 373,
+        "endLine": 553,
+        "summary": "Menghitung persentase kelengkapan profil delapan field, mengambil profil terbaru pengguna, dan memperbarui data pribadi secara aman sekaligus menyinkronkan perubahan nomor HP atau username ke node userIndex dan auditLog."
+      },
+      {
+        "symbol": "changeOwnPassword",
+        "startLine": 559,
+        "endLine": 625,
+        "summary": "Memverifikasi kata sandi lama menggunakan scrypt, mengganti hash di credentials/{userId}, mereset flag mustChangePassword, mencabut sesi perangkat lain sambil mempertahankan sesi saat ini, dan mencatat auditLog."
+      }
+    ]
+  },
+  "src/services/auth.service.ts": {
+    "summary": "Layanan autentikasi kustom server-only di atas Firebase RTDB menggunakan hashing scrypt, pencarian identitas melalui userIndex, manajemen sesi bertoken hash SHA-256 di node sessions, dan pencatatan auditLog. Menjadi fondasi bagi kurir-auth.ts dan seluruh endpoint /api/kurir/auth/*.",
+    "sections": [
+      {
+        "symbol": "hashSessionToken / timingSafeHexEqual / sanitizeUser / createAuditLogEntry / writeAuditLog",
+        "startLine": 42,
+        "endLine": 91,
+        "summary": "Helper kriptografi dan audit untuk hashing token sesi SHA-256, perbandingan timing-safe, sanitasi objek pengguna tanpa kredensial, serta pembuatan dan penulisan entri ke node RTDB auditLog."
+      },
+      {
+        "symbol": "resolveUserIdByIdentifier / loginWithCredentials",
+        "startLine": 104,
+        "endLine": 233,
+        "summary": "Menyelesaikan email/HP/ID karyawan/username lewat userIndex (dengan backfill fallback dari users), memverifikasi status aktif dan hash scrypt di credentials/{userId}, lalu menulis sesi baru dan entri audit login secara atomik."
+      },
+      {
+        "symbol": "findSessionByRawToken / verifySessionToken / logoutSession",
+        "startLine": 235,
+        "endLine": 356,
+        "summary": "Memvalidasi token sesi menggunakan perbandingan timing-safe pada tokenHash, membersihkan otomatis sesi kedaluwarsa atau pengguna nonaktif, memperbarui lastSeenAt secara ter-throttle, serta menghapus sesi dan mencatat audit saat logout."
+      }
+    ]
+  },
+  "src/services/compliance.service.ts": {
+    "summary": "Layanan server-only Papan Kesesuaian Jadwal khusus Owner yang menggabungkan data node RTDB users, shiftSchedules/{date}, attendance, leaveRequests, dan slaConfig. Menerapkan guard RBAC attendance:read-any serta mesin evaluasi compliance-engine untuk menghasilkan papan harian dan detail per kurir.",
+    "sections": [
+      {
+        "symbol": "normalizeUsersMap / resolveActiveSchedulesByCourier / resolveApprovedLeavesByCourier / resolveAttendanceByCourierForDate",
+        "startLine": 42,
+        "endLine": 114,
+        "summary": "Sekumpulan helper internal untuk menormalkan peta pengguna dan memetakan jadwal aktif, izin disetujui, serta catatan absensi terbaru per courierId pada tanggal target."
+      },
+      {
+        "symbol": "getComplianceBoard",
+        "startLine": 120,
+        "endLine": 302,
+        "summary": "Mengambil dan menyatukan seluruh data operasional tanggal target untuk Owner, mengevaluasi status kepatuhan setiap kurir kandidat via evaluateCourierCompliance, menghitung ringkasan KPI sebelum filter status, dan mengembalikan ComplianceBoardResponse."
+      },
+      {
+        "symbol": "getCourierComplianceDetail",
+        "startLine": 307,
+        "endLine": 372,
+        "summary": "Mengambil detail penelusuran kesesuaian satu kurir pada tanggal tertentu bagi Owner, termasuk fallback untuk kurir terdaftar yang tidak memiliki jadwal, absensi, maupun izin pada tanggal tersebut."
+      }
+    ]
+  },
+  "src/services/courier-settings.service.ts": {
+    "summary": "Layanan server-only manajemen akun dan pengaturan kerja kurir bagi Owner yang membaca dan menulis node RTDB users, credentials, userIndex, courierSettings, sessions, slaConfig, dan auditLog. Mencakup daftar kurir, pembuatan akun baru, konfigurasi hari/jam/lokasi/checkpoint, aktivasi/nonaktivasi dengan pencabutan sesi, serta reset sandi sementara.",
+    "sections": [
+      {
+        "symbol": "computeProfileCompletenessPct / buildDefaultWorkSettings / toManagedCourierAccount",
+        "startLine": 37,
+        "endLine": 122,
+        "summary": "Helper untuk menghitung persentase kelengkapan profil kurir, menyusun CourierWorkSettings default dari slaConfig, dan menggabungkan profil dengan pengaturan menjadi ManagedCourierAccount."
+      },
+      {
+        "symbol": "listManagedCouriers / getManagedCourierDetail",
+        "startLine": 127,
+        "endLine": 236,
+        "summary": "Menyajikan daftar kurir terfilter dan ringkasan statistik lokasi/checkpoint bagi Owner, serta detail satu kurir dengan kontrol akses owner atau kurir yang bersangkutan."
+      },
+      {
+        "symbol": "createManagedCourier",
+        "startLine": 241,
+        "endLine": 389,
+        "summary": "Membuat akun kurir baru oleh Owner dengan cek duplikasi email/HP/ID karyawan di userIndex, hash sandi sementara scrypt (mustChangePassword=true), dan penulisan atomik ke users, credentials, courierSettings, userIndex, dan auditLog."
+      },
+      {
+        "symbol": "updateManagedCourierSettings",
+        "startLine": 394,
+        "endLine": 547,
+        "summary": "Memperbarui profil operasional, hari kerja, jam default, toleransi, lokasi kerja, dan daftar checkpoint kurir secara atomik sekaligus memperbarui userIndex bila nomor HP berubah."
+      },
+      {
+        "symbol": "updateManagedCourierStatus / resetManagedCourierPassword",
+        "startLine": 553,
+        "endLine": 723,
+        "summary": "Mengaktifkan atau menonaktifkan akun kurir tanpa menghapus riwayat serta mereset sandi sementara dengan hash scrypt baru; kedua aksi mencabut seluruh sesi aktif kurir di node sessions dan mencatat auditLog."
+      }
+    ]
+  },
+  "src/services/kurir.service.ts": {
+    "summary": "Lapisan layanan domain server-only untuk operasional KurirTracker di atas Firebase RTDB: pengecekan health, baca/ubah slaConfig (Owner RBAC), daftar kurir dengan shift aktif, query absensi ter-scope RBAC beserta ringkasan harian dan filter status lokasi, clock-in/clock-out atomik (dengan pencocokan jadwal shift dan verifikasi geofencing checkpoint), serta ekspor CSV UTF-8 tahan formula injection.",
+    "sections": [
+      {
+        "symbol": "getHealthStatus & getSlaConfig & updateSlaConfig",
+        "startLine": 93,
+        "endLine": 162,
+        "summary": "Mengembalikan status layanan dan mode RTDB, membaca konfigurasi SLA ternormalisasi, serta memperbarui slaConfig secara atomik bersama auditLog khusus Owner."
+      },
+      {
+        "symbol": "listCouriersWithLiveStatus & listAttendanceRecords",
+        "startLine": 164,
+        "endLine": 272,
+        "summary": "Mengambil daftar kurir dengan status activeShifts terkini serta menyaring catatan absensi sesuai cakupan RBAC, rentang tanggal, aktivitas, dan status lokasi sambil membangun agregasi dailySummary."
+      },
+      {
+        "symbol": "performClockIn & performClockOut",
+        "startLine": 278,
+        "endLine": 618,
+        "summary": "Mencatat absensi masuk dan keluar secara atomik melalui rtdbMultiUpdate ke attendance, activeShifts, dailySummary, dan auditLog, termasuk pencocokan shiftSchedules hari ini dan verifikasi lokasi checkpoint."
+      },
+      {
+        "symbol": "csvEscape & buildAttendanceCsv & exportAttendanceCsvForOwner",
+        "startLine": 620,
+        "endLine": 710,
+        "summary": "Menyusun laporan CSV ber-BOM UTF-8 dengan proteksi formula injection dan mencatat jejak audit export_csv khusus Owner."
+      }
+    ]
+  },
+  "src/services/leave.service.ts": {
+    "summary": "Layanan server-only manajemen pengajuan izin/cuti/sakit kurir dan peninjauan Owner dengan penyimpanan atomik di node RTDB leaveRequests, leaveIndex, dan auditLog. Menegakkan RBAC, anti-irisan tanggal, pengayaan shift terdampak dan konflik absensi, pembatalan mandiri saat pending, serta kunci keputusan anti-balapan.",
+    "sections": [
+      {
+        "symbol": "expandDateRangeYmd / findOverlappingLeaveRecord / rebuildLeaveIndexFromRequests",
+        "startLine": 71,
+        "endLine": 149,
+        "summary": "Utilitas uraian rentang tanggal inklusif, deteksi irisan pengajuan izin berstatus pending/approved milik kurir yang sama, serta rekonstruksi idempoten node leaveIndex dari leaveRequests."
+      },
+      {
+        "symbol": "enrichLeaveRecord / listLeaveRequests / getLeaveRequestDetail",
+        "startLine": 158,
+        "endLine": 487,
+        "summary": "Memperkaya setiap pengajuan izin dengan profil kurir, metadata keputusan, daftar shift terdampak dari shiftSchedules, dan deteksi konflik absensi, dengan pembatasan akses sesuai peran kurir atau owner."
+      },
+      {
+        "symbol": "createLeaveRequest",
+        "startLine": 285,
+        "endLine": 405,
+        "summary": "Memvalidasi rentang maksimal 30 hari dan anti-irisan tanggal untuk pengajuan izin baru kurir, lalu menyimpan secara atomik ke leaveRequests/{courierId}/{id}, leaveIndex/{date}/{id}, dan auditLog."
+      },
+      {
+        "symbol": "cancelLeaveRequest / reviewLeaveRequest",
+        "startLine": 492,
+        "endLine": 642,
+        "summary": "Memungkinkan kurir membatalkan pengajuan berstatus pending dan Owner menyetujui/menolak (wajib catatan penolakan minimal 3 karakter) dengan decisionLocks anti-balapan dan penguncian keputusan final."
+      }
+    ]
+  },
+  "src/services/schedule.service.ts": {
+    "summary": "Layanan server-only pengelolaan jadwal shift mingguan yang mengakses node RTDB shiftSchedules, scheduleIndex, leaveRequests, users, slaConfig, dan auditLog. Menyediakan daftar jadwal terpadu dengan overlay izin, CRUD shift khusus Owner dengan deteksi bentrok dan soft-cancel, serta tampilan Jadwal Saya untuk kurir.",
+    "sections": [
+      {
+        "symbol": "findOverlappingScheduleRecord / toWeeklyShiftItem",
+        "startLine": 48,
+        "endLine": 102,
+        "summary": "Mendeteksi bentrok rentang jam shift aktif pada tanggal dan kurir yang sama serta memetakan ShiftScheduleRecord menjadi objek WeeklyShiftItem yang diperkaya data kurir."
+      },
+      {
+        "symbol": "listSchedules",
+        "startLine": 107,
+        "endLine": 211,
+        "summary": "Mengambil daftar jadwal shift dalam rentang minggu atau tanggal tertentu beserta overlay izin disetujui dari leaveRequests, dengan cakupan seluruh kurir untuk Owner atau milik sendiri untuk kurir."
+      },
+      {
+        "symbol": "createShiftSchedule / updateShiftSchedule / cancelShiftSchedule",
+        "startLine": 216,
+        "endLine": 517,
+        "summary": "Operasi tulis khusus Owner untuk membuat, mengubah, dan membatalkan (soft-cancel) jadwal shift; menolak shift lintas tengah malam dan jadwal bentrok, serta memperbarui shiftSchedules, scheduleIndex, dan auditLog secara atomik."
+      },
+      {
+        "symbol": "getMyScheduleOverview / listActiveCouriersForScheduling / rebuildScheduleIndexFromSchedules / getShiftScheduleDetail",
+        "startLine": 522,
+        "endLine": 721,
+        "summary": "Menyediakan ringkasan jadwal kurir hari ini plus hari mendatang, daftar kurir aktif untuk dropdown Owner, rekonstruksi idempoten scheduleIndex, dan detail satu shift dengan guard kepemilikan."
+      }
+    ]
+  },
+  "src/types/compliance.ts": {
+    "summary": "Definisi kontrak tipe TypeScript untuk fitur Papan Kesesuaian Jadwal, mencakup union ComplianceStatus (7 status), LocationVerificationStatus, LeaveKind, serta antarmuka ComplianceScheduleInfo, ComplianceAttendanceInfo, ComplianceLeaveInfo, ComplianceBoardItem, ComplianceSummaryCounts, dan ComplianceBoardResponse."
+  },
+  "src/types/courier-settings.ts": {
+    "summary": "Definisi tipe TypeScript untuk pengaturan kerja dan manajemen akun kurir: CheckpointPurpose, CourierCheckpoint, CourierWorkLocation, CourierWorkSettings (hari kerja, jam default, toleransi, lokasi, checkpoint), dan ManagedCourierAccount."
+  },
+  "src/types/kurir.ts": {
+    "summary": "Kontrak tipe TypeScript terpusat untuk seluruh skema Firebase RTDB dan respons API /api/kurir/*, mencakup KurirUser/SafeKurirUser (termasuk field profil lengkap), UserIndexEntry, CredentialRecord, SessionRecord, AttendanceRecord (dengan field verifikasi lokasi dan jadwal), ActiveShiftRecord, SlaConfig, DailySummaryRecord, ShiftScheduleRecord, LeaveRequestRecord, PasswordResetTokenRecord, AuditLogRecord, RtdbSchema, dan tipe respons endpoint.",
+    "sections": [
+      {
+        "symbol": "AuthAndAttendanceTypes",
+        "startLine": 3,
+        "endLine": 227,
+        "summary": "Mendefinisikan struktur profil pengguna tanpa password, indeks login, kredensial scrypt, sesi tokenHash, catatan absensi lengkap beserta lokasi/checkpoint, shift aktif, konfigurasi SLA, dan ringkasan harian."
+      },
+      {
+        "symbol": "ScheduleLeaveAuditAndSchema",
+        "startLine": 229,
+        "endLine": 357,
+        "summary": "Mendefinisikan tipe jadwal shift, pengajuan dan indeks izin/cuti, daftar aksi auditLog, token reset password, serta antarmuka gabungan RtdbSchema."
+      },
+      {
+        "symbol": "ApiResponseContracts",
+        "startLine": 363,
+        "endLine": 400,
+        "summary": "Mendefinisikan tipe respons endpoint API /api/kurir/* seperti CourierWithShift, HealthResponse, LoginResponse, MeResponse, CouriersResponse, AttendanceResponse, ClockActionResponse, dan SlaConfigResponse."
+      }
+    ]
+  },
+  "src/types/schedule.ts": {
+    "summary": "Definisi tipe TypeScript untuk modul penjadwalan shift mingguan KurirTracker: ScheduleCourierOption untuk pilihan kurir aktif, WeeklyShiftItem untuk entri shift, WeeklyLeaveOverlay untuk penanda izin disetujui, serta ShiftFormValues untuk state formulir shift."
+  },
+  "src/validators/kurir.ts": {
+    "summary": "Kumpulan skema validasi Zod ketat (.strict()) untuk seluruh payload dan query API /api/kurir/*, mencakup autentikasi (login, register, forgot/reset password, ubah password), profil pengguna, clock-in/out dengan batas ukuran foto ~450 KB dan koordinat GPS, query absensi dan compliance, konfigurasi SLA, jadwal shift, pengajuan/review izin, serta manajemen kurir beserta lokasi kerja dan checkpoint.",
+    "sections": [
+      {
+        "symbol": "coreAttendanceAndSlaSchemas",
+        "startLine": 14,
+        "endLine": 150,
+        "summary": "Skema loginSchema, clockActionSchema (validasi data URL gambar, lat/lng, akurasi, catatan lokasi), attendanceQuerySchema, dan updateSlaConfigSchema."
+      },
+      {
+        "symbol": "complianceScheduleLeaveSchemas",
+        "startLine": 152,
+        "endLine": 287,
+        "summary": "Skema complianceQuerySchema, shiftScheduleCreateSchema, shiftScheduleUpdateSchema, scheduleQuerySchema, myScheduleQuerySchema, leaveRequestCreateSchema, leaveQuerySchema, dan leaveDecisionSchema."
+      },
+      {
+        "symbol": "courierManagementAndProfileSchemas",
+        "startLine": 289,
+        "endLine": 498,
+        "summary": "Skema lokasi kerja dan checkpoint, createCourierSchema, updateCourierSettingsSchema, updateCourierStatusSchema, resetCourierPasswordSchema, forgot/resetPasswordSchema, registerCourierSchema, updateProfileSchema, changePasswordSchema, beserta ekspor tipe inferensi Zod."
+      }
+    ]
+  },
+  "starter.config.json": {
+    "summary": "Berkas metadata konfigurasi starter dasar proyek yang mendefinisikan identitas template PostgreSQL (id, name, description, baseVersion, dan tipe database) untuk keperluan skrip manajemen starter dan pembuatan varian."
+  },
+  "tests/account-profile.test.mjs": {
+    "summary": "Pengujian integrasi Node.js test runner pada RTDB lokal terisolasi yang memverifikasi siklus hidup akun di account.service.ts dan auth.service.ts. Menguji self-register dengan cek duplikasi 409, login multi-identitas, penolakan field terkunci di updateProfileSchema, reset kata sandi sekali pakai beserta pencabutan sesi, dan ganti kata sandi yang mempertahankan sesi aktif saat ini."
+  },
+  "tests/compliance.test.mjs": {
+    "summary": "Pengujian unit dan integrasi untuk mesin compliance-engine.ts, validator complianceQuerySchema, layanan compliance.service.ts, dan aturan database.rules.json. Memastikan ketujuh status kepatuhan dievaluasi akurat, RBAC Owner ditegakkan, agregasi jadwal/absensi/izin bekerja pada RTDB lokal, serta node jadwal dan izin terkunci server-only write."
+  },
+  "tests/courier-management.test.mjs": {
+    "summary": "Pengujian integrasi untuk courier-settings.service.ts pada RTDB lokal terisolasi. Memverifikasi guard RBAC Owner (403 untuk kurir), pembuatan kurir dengan lokasi kerja dan checkpoint, penolakan duplikasi email (409), pembaruan jam kerja, penonaktifan kurir yang langsung mencabut sesi dan memblokir login, serta reaktivasi dan reset sandi sementara."
+  },
+  "tests/kurir-auth-rtdb.test.mjs": {
+    "summary": "Suite pengujian inti untuk fondasi keamanan dan domain KurirTracker (firebase-rtdb.ts, permissions.ts, auth.service.ts, kurir.service.ts, validators/kurir.ts, dan database.rules.json). Memverifikasi hash scrypt dan timingSafeEqual, sanitasi normalizeLoginKey, seed tanpa plaintext password, sesi SHA-256 + kedaluwarsa, matriks RBAC, transaksi atomik clock-in/clock-out pada 4 node RTDB, kalkulasi dan update SLA, ekspor CSV anti-formula-injection, serta validasi aturan dan indeks RTDB."
+  },
+  "tests/location-verification.test.mjs": {
+    "summary": "Pengujian unit dan integrasi untuk location-verification.ts dan integrasinya pada performClockIn serta performClockOut di kurir.service.ts. Memastikan status valid, outside_radius, location_unavailable (ambang akurasi GPS kasar), unconfigured, dan fallback workLocation dihitung akurat tanpa pernah memblokir absensi kurir."
+  },
+  "tests/schedules-leaves.test.mjs": {
+    "summary": "Pengujian integrasi untuk schedule.service.ts, leave.service.ts, dan compliance.service.ts pada RTDB lokal terisolasi. Memverifikasi guard Owner, deteksi bentrok jadwal (409), penolakan shift tengah malam (422), soft-cancel shift, pencegahan izin beririsan, kunci keputusan review izin, integrasi overlay izin di jadwal mingguan, serta pengecualian status absent di papan kepatuhan saat izin disetujui."
+  },
+  "tests/setup.test.mjs": {
+    "summary": "Pengujian unit (node:test) untuk scripts/lib.mjs yang memverifikasi idempotensi penulisan konfigurasi RTDB lokal ke .env.local, pelestarian pengaturan Firebase yang sudah ada, pencegahan kebocoran kredensial environment ke .env.local, serta deteksi dan penolakan konfigurasi tidak valid pada resolveRtdbConfig."
+  },
+  "tests/variant.test.mjs": {
+    "summary": "Pengujian unit (node:test) untuk scripts/create-variant.mjs yang memastikan pembuatan proyek turunan menyalin berkas fondasi Firebase RTDB dengan benar, memperbarui nama paket, mengecualikan rahasia/state lokal/symlink, serta menolak penimpaan folder, tujuan bersarang, atau slug tidak valid."
+  },
+  "THIRD_PARTY_NOTICES.md": {
+    "summary": "Dokumen atribusi lisensi pihak ketiga yang mencatat bahwa komponen primitif UI di dalam src/components/ui berasal dari shadcn/ui di bawah lisensi MIT, serta menegaskan bahwa dependensi lain tetap tunduk pada lisensi masing-masing."
+  },
+  "tsconfig.json": {
+    "summary": "Konfigurasi compiler TypeScript untuk proyek Next.js App Router dengan mode strict aktif, resolusi modul bundler, dukungan React JSX, plugin tipe Next.js, serta pemetaan alias path @/* menuju direktori src/*."
+  }
+}

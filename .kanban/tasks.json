@@ -1,0 +1,659 @@
+{
+  "version": 1,
+  "project": "KurirTracker",
+  "executionMode": "autopilot",
+  "createdAt": "2026-12-01T07:30:00.000Z",
+  "updatedAt": "2026-12-01T07:54:31.525Z",
+  "lastCompleted": {
+    "ref": "verifikasi-tooling/playwright-e2e-kurir",
+    "phase": 4,
+    "layer": "infra",
+    "feature": "verifikasi-tooling",
+    "at": "2026-12-01T07:54:31.523Z"
+  },
+  "features": [
+    {
+      "id": "fondasi-rtdb",
+      "name": "Fondasi Penyimpanan Tunggal Firebase RTDB & Konfigurasi",
+      "phase": 1,
+      "description": "Menyatukan seluruh penyimpanan ke Firebase RTDB (tanpa PostgreSQL/Drizzle/Better Auth), memperbaiki aturan keamanan RTDB, dan menyelaraskan konfigurasi Next.js & Firebase Emulator."
+    },
+    {
+      "id": "autentikasi-rbac",
+      "name": "Autentikasi Kustom Scrypt, Sesi RTDB & RBAC",
+      "phase": 2,
+      "description": "Lapisan autentikasi server-side dengan hash scrypt pada node credentials, pencarian userIndex, sesi bertoken hash dengan masa berlaku + cookie httpOnly, serta RBAC peran kurir/owner."
+    },
+    {
+      "id": "absensi-operasional",
+      "name": "Layanan Domain Absensi, Shift Aktif, SLA & API Routes",
+      "phase": 2,
+      "description": "Layanan domain kurir dengan transaksi multi-path RTDB atomik, auditLog, konfigurasi SLA owner, dan seluruh Next.js App Router API routes di /api/kurir/*."
+    },
+    {
+      "id": "integrasi-ui",
+      "name": "Integrasi Frontend Aman, GPS Gating, Motion & Real-Time",
+      "phase": 3,
+      "description": "Menghubungkan seluruh UI ke API server dengan cookie httpOnly, mengaktifkan MotionConfig reduced motion, GPS readiness gating + SVG selfie fallback, pembaruan real-time, editor SLA, dan ekspor CSV/PDF."
+    },
+    {
+      "id": "verifikasi-tooling",
+      "name": "Tooling Lokal, Pengujian Unit/Integrasi/E2E & Dokumentasi",
+      "phase": 4,
+      "description": "Memperbarui skrip setup/doctor/test tanpa Docker Postgres, membangun unit/integration test dan Playwright E2E KurirTracker, serta memperbarui CI dan dokumentasi proyek."
+    }
+  ],
+  "tasks": [
+    {
+      "ref": "fondasi-rtdb/skema-tipe-validasi",
+      "title": "Perbarui tipe RTDB PRD v2 & skema validator Zod",
+      "feature": "fondasi-rtdb",
+      "phase": 1,
+      "layer": "backend",
+      "position": 1,
+      "status": "done",
+      "description": "[Owner: backend-dev] Perbarui `src/types/kurir.ts` dan `src/validators/kurir.ts` agar mencakup seluruh entitas PRD Versi 2 (`users` tanpa plaintext password, `userIndex`, `credentials`, `sessions` dengan `tokenHash` & expiry, `attendance` terdenormalisasi + koordinat, `activeShifts/{tanggal}/{userId}`, `slaConfig` + metadata pembaruan, `dailySummary/{tanggal}/{userId}`, `auditLog`) sambil menjaga backward compatibility field eksisting. Tambahkan validator Zod ketat untuk login, clock-in/out (termasuk batas ukuran photoDataUrl), filter absensi, dan update `slaConfig`.",
+      "dependsOn": [],
+      "acceptanceCriteria": [
+        "src/types/kurir.ts tidak menyimpan field password plaintext pada KurirUser dan mendefinisikan CredentialRecord, UserIndexEntry, SessionRecord (tokenHash, peran, kedaluwarsaPada, lastSeenAt, userAgent), AuditLogRecord, serta DailyUserSummaryRecord",
+        "src/validators/kurir.ts mengekspor loginSchema, clockActionSchema, attendanceQuerySchema, dan updateSlaConfigSchema dengan validasi ketat",
+        "Tidak ada referensi ke PostgreSQL, Drizzle, atau Better Auth pada kedua file"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:37:12.087Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:37:12.238Z",
+          "action": "complete",
+          "note": "backend-dev menyelesaikan tipe RTDB PRD v2 tanpa plaintext password dan validator Zod ketat di src/types/kurir.ts & src/validators/kurir.ts (#9)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:37:12.086Z",
+      "completedAt": "2026-12-01T07:37:12.237Z"
+    },
+    {
+      "ref": "fondasi-rtdb/lapisan-akses-rtdb",
+      "title": "Refaktor lapisan akses RTDB tunggal dengan multi-path update & emulator",
+      "feature": "fondasi-rtdb",
+      "phase": 1,
+      "layer": "backend",
+      "position": 2,
+      "status": "done",
+      "description": "[Owner: backend-dev] Refaktor `src/lib/firebase-rtdb.ts` sebagai satu-satunya gerbang data RTDB: dukung mode Firebase Admin SDK, REST fallback, Firebase RTDB Emulator (`FIREBASE_DATABASE_EMULATOR_HOST`), dan local JSON (`KURIR_STORAGE_MODE=local` / `KURIR_LOCAL_RTDB_PATH` / default `.data/rtdb-local.json` bila URL tidak diset). Tambahkan `rtdbMultiUpdate` untuk update atomik multi-path, `normalizeLoginKey` yang aman dari karakter ilegal key RTDB (`.#$[]/`), serta seed awal yang mengisi `users` (tanpa password), `userIndex`, `credentials` (scrypt hash+salt), `attendance`, `activeShifts`, `slaConfig`, `dailySummary`, dan `auditLog`. Hilangkan penulisan file foto ke disk lokal `public/uploads` agar kompatibel dengan penyimpanan tunggal RTDB.",
+      "dependsOn": [
+        "fondasi-rtdb/skema-tipe-validasi"
+      ],
+      "acceptanceCriteria": [
+        "firebase-rtdb.ts mendukung mode firebase-rtdb (Admin SDK & REST), firebase-rtdb-emulator, dan local-rtdb-json melalui env tanpa URL hardcoded yang memblokir local/emulator",
+        "rtdbMultiUpdate menulis beberapa path RTDB sekaligus secara atomik pada ketiga mode penyimpanan",
+        "buildSeedRtdb & ensureRtdbSeeded menghasilkan hash scrypt di credentials/{userId} dan indeks di userIndex/{kunciLogin}, tanpa satu pun password teks polos di users"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:47:02.119Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:47:02.311Z",
+          "action": "complete",
+          "note": "backend-dev merefaktor src/lib/firebase-rtdb.ts (env-driven Admin SDK/REST/Emulator/local JSON, rtdbMultiUpdate atomik, normalizeLoginKey, scrypt seed) (#12)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:47:02.117Z",
+      "completedAt": "2026-12-01T07:47:02.308Z"
+    },
+    {
+      "ref": "fondasi-rtdb/aturan-keamanan-rtdb",
+      "title": "Kunci aturan keamanan & indeks Firebase RTDB (database.rules.json)",
+      "feature": "fondasi-rtdb",
+      "phase": 1,
+      "layer": "backend",
+      "position": 3,
+      "status": "done",
+      "description": "[Owner: backend-dev] Perbarui `database.rules.json` menggantikan aturan terbuka menjadi aturan ketat PRD Bagian 6.2: default `.read: false` dan `.write: false`; `credentials`, `sessions`, dan `userIndex` tertutup total untuk klien; `users`, `attendance`, `activeShifts/$tanggal/$userId`, `dailySummary/$tanggal/$userId`, `slaConfig`, dan `auditLog` hanya boleh ditulis lewat server (`\".write\": false`) dengan aturan baca berbasis peran (`owner` atau kurir pemilik data); serta tambahkan seluruh `.indexOn` yang disyaratkan.",
+      "dependsOn": [
+        "fondasi-rtdb/skema-tipe-validasi"
+      ],
+      "acceptanceCriteria": [
+        "database.rules.json valid JSON dan menutup akses baca/tulis klien pada credentials, sessions, dan userIndex",
+        "Seluruh node operasional membatasi tulis ke server-only (.write: false) dan membatasi baca per peran owner/pemilik",
+        "Indeks .indexOn terpasang pada attendance (userId, tanggal, waktu, date), activeShifts/$tanggal (userId, status), dailySummary/$tanggal (userId), sessions (userId, tokenHash), dan auditLog (userId, waktu)"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:47:02.481Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:47:02.670Z",
+          "action": "complete",
+          "note": "backend-dev mengunci database.rules.json (credentials/sessions/userIndex tertutup, write server-only, role-based read, semua .indexOn PRD 6.2) (#12)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:47:02.479Z",
+      "completedAt": "2026-12-01T07:47:02.667Z"
+    },
+    {
+      "ref": "fondasi-rtdb/migrasi-konfigurasi-next-firebase",
+      "title": "Selaraskan next.config.ts, firebase.json, .env.example & package.json",
+      "feature": "fondasi-rtdb",
+      "phase": 1,
+      "layer": "infra",
+      "position": 1,
+      "status": "done",
+      "description": "[Owner: infra-dev] Perbarui `next.config.ts` agar default berjalan dalam mode server (mengaktifkan App Router Route Handlers `/api/kurir/*`) sekaligus tetap mendukung static export saat `NEXT_STATIC_EXPORT=1` dan standalone saat `NEXT_STANDALONE=1`. Perbarui `firebase.json` dengan blok `emulators.database` (port 9000) dan `emulators.ui`. Perbarui `.env.example` dan `package.json`: hapus dependensi `better-auth`, `drizzle-orm`, `pg`, `@types/pg`, `drizzle-kit`, set nama paket ke `kurirtracker`, dan sediakan skrip `setup`, `predev`, `dev`, `build`, `build:export`, `start`, `doctor`, `emulators`, `lint`, `typecheck`, `check`, `test`, `test:e2e`, `create:variant`, `format`, `format:check`.",
+      "dependsOn": [],
+      "acceptanceCriteria": [
+        "next.config.ts mengaktifkan server Route Handlers secara default dan mendukung NEXT_STATIC_EXPORT=1 untuk static export",
+        "firebase.json mendefinisikan konfigurasi database rules dan emulators.database pada port 9000",
+        "package.json bersih dari pg, drizzle-orm, drizzle-kit, dan better-auth serta menyediakan seluruh skrip operasional PRD Bagian 7"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:43:04.481Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:43:04.720Z",
+          "action": "complete",
+          "note": "infra-dev menyelaraskan next.config.ts, firebase.json (emulator port 9000), .env.example, package.json bersih dari pg/drizzle/better-auth (#10)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:43:04.479Z",
+      "completedAt": "2026-12-01T07:43:04.718Z"
+    },
+    {
+      "ref": "fondasi-rtdb/hapus-sisa-postgres-drizzle",
+      "title": "Hapus artefak PostgreSQL/Drizzle/Better Auth & perbarui Dockerfile/create-variant",
+      "feature": "fondasi-rtdb",
+      "phase": 1,
+      "layer": "infra",
+      "position": 2,
+      "status": "done",
+      "description": "[Owner: infra-dev] Hapus berkas usang peninggalan starter PostgreSQL: `drizzle/`, `drizzle.config.ts`, `compose.dev.yaml`, `compose.test.yaml`, `scripts/postgres.mjs`, `scripts/database.mjs`, `scripts/migrate.mjs`, `scripts/set-role.mjs`, `scripts/test-setup.mjs`, `tests/database.test.mjs`, serta `e2e/auth.spec.ts`, `e2e/notes.spec.ts`, `e2e/roles.spec.ts`. Perbarui `Dockerfile` (tanpa stage migrator Drizzle/Postgres, pakai `NEXT_STANDALONE=1`) dan `scripts/create-variant.mjs` (hapus referensi `drizzle`, `compose.*.yaml`, `drizzle.config.ts`, dan sertakan `firebase.json` serta `database.rules.json`).",
+      "dependsOn": [
+        "fondasi-rtdb/migrasi-konfigurasi-next-firebase"
+      ],
+      "acceptanceCriteria": [
+        "Tidak ada lagi folder drizzle/, file compose.*.yaml, drizzle.config.ts, atau skrip/test PostgreSQL peninggalan starter",
+        "Dockerfile membangun aplikasi Next.js standalone untuk Firebase RTDB tanpa stage migrator Drizzle atau env DATABASE_URL/BETTER_AUTH_SECRET",
+        "scripts/create-variant.mjs menyalin file KurirTracker Firebase RTDB dengan aman tanpa menyertakan artefak Postgres atau file .env lokal"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:43:04.942Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:43:05.169Z",
+          "action": "complete",
+          "note": "infra-dev menghapus drizzle/, compose.*.yaml, skrip/test Postgres lama & memperbarui Dockerfile + create-variant.mjs (#10)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:43:04.937Z",
+      "completedAt": "2026-12-01T07:43:05.166Z"
+    },
+    {
+      "ref": "autentikasi-rbac/rbac-permissions",
+      "title": "Bangun modul RBAC murni KurirTracker (src/lib/permissions.ts)",
+      "feature": "autentikasi-rbac",
+      "phase": 2,
+      "layer": "backend",
+      "position": 1,
+      "status": "done",
+      "description": "[Owner: backend-dev] Tulis ulang `src/lib/permissions.ts` tanpa Better Auth: definisikan peran `kurir` dan `owner`, matriks hak akses per resource (`attendance`, `shifts`, `couriers`, `slaConfig`, `reports`, `auditLog`), fungsi `hasPermission(role, resource, action)`, `isOwnerRole(role)`, dan helper shared yang aman diimpor oleh server maupun klien tanpa secret.",
+      "dependsOn": [
+        "fondasi-rtdb/skema-tipe-validasi"
+      ],
+      "acceptanceCriteria": [
+        "src/lib/permissions.ts tidak mengimpor better-auth dan hanya memakai tipe peran kurir | owner",
+        "Matriks izin membedakan akses kurir (absensi & profil sendiri) vs owner (pantau semua kurir, ubah slaConfig, ekspor laporan, baca auditLog)",
+        "Helper hasPermission dan hasPermissions diekspor dengan tipe TypeScript ketat"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:47:02.864Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:47:03.047Z",
+          "action": "complete",
+          "note": "backend-dev membangun RBAC murni kurir/owner tanpa Better Auth di src/lib/permissions.ts (#12)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:47:02.862Z",
+      "completedAt": "2026-12-01T07:47:03.043Z"
+    },
+    {
+      "ref": "autentikasi-rbac/layanan-auth-scrypt",
+      "title": "Implementasi layanan autentikasi scrypt, userIndex & sesi RTDB",
+      "feature": "autentikasi-rbac",
+      "phase": 2,
+      "layer": "backend",
+      "position": 2,
+      "status": "done",
+      "description": "[Owner: backend-dev] Buat `src/services/auth.service.ts` (server-only) untuk seluruh alur autentikasi RTDB sesuai PRD Bagian 4 & 6: `hashPasswordScrypt` & `verifyPasswordScrypt` (`node:crypto` `scryptSync` + `timingSafeEqual`), `loginWithCredentials(identifier, password, meta)` yang menormalkan kunci login -> cari `userIndex/{kunciLogin}` (fallback scan kompatibel bila node index belum terisi) -> verifikasi `credentials/{userId}` -> buat sesi `sessions/{sessionId}` dengan SHA-256 `tokenHash`, `peran`, `dibuatPada`, `kedaluwarsaPada`, `lastSeenAt`, `userAgent` -> catat `auditLog`; `verifySessionToken(rawToken)` yang memverifikasi hash token, masa berlaku (hapus sesi bila kedaluwarsa), dan peran/status aktif dari `users/{userId}`; serta `logoutSession(rawToken)` yang menghapus sesi dari RTDB dan mencatat `auditLog`.",
+      "dependsOn": [
+        "fondasi-rtdb/lapisan-akses-rtdb",
+        "autentikasi-rbac/rbac-permissions"
+      ],
+      "acceptanceCriteria": [
+        "Login mendukung email, nomor HP (dengan/tanpa spasi atau tanda hubung), dan ID karyawan melalui userIndex/{kunciLogin}",
+        "Kata sandi diverifikasi menggunakan node:crypto scrypt + timingSafeEqual terhadap credentials/{userId} dan tidak pernah bocor ke respons",
+        "Sesi menyimpan SHA-256 tokenHash (bukan token mentah), peran, kedaluwarsaPada, dan otomatis ditolak serta dibersihkan saat kedaluwarsa"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:47:03.235Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:47:03.421Z",
+          "action": "complete",
+          "note": "backend-dev membuat src/services/auth.service.ts (scrypt + timingSafeEqual, userIndex, sessions tokenHash+expiry, auditLog) (#12)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:47:03.232Z",
+      "completedAt": "2026-12-01T07:47:03.418Z"
+    },
+    {
+      "ref": "autentikasi-rbac/middleware-kurir-auth",
+      "title": "Perkuat lapisan otorisasi & cookie httpOnly (src/lib/kurir-auth.ts)",
+      "feature": "autentikasi-rbac",
+      "phase": 2,
+      "layer": "backend",
+      "position": 3,
+      "status": "done",
+      "description": "[Owner: backend-dev] Refaktor `src/lib/kurir-auth.ts` agar memakai `auth.service.ts` dan `permissions.ts`: ekstraksi token dari httpOnly cookie `kurirtrack_token`, header `Authorization: Bearer`, atau query `?token=`; validasi sesi + masa berlaku + peran via `verifySessionToken`; tambahkan `requireKurirAuth`, `requireKurirPermission(request, requiredPermissions)`, `verifySameOriginMutation(request)` untuk proteksi CSRF mutasi berbasis cookie, serta helper `attachSessionCookie(response, token, expiresAt)` dan `clearSessionCookie(response)` (httpOnly, sameSite: lax, secure di produksi). Kembalikan 401 + hapus cookie saat sesi kedaluwarsa/tidak dikenal, dan 403 saat peran tidak berhak.",
+      "dependsOn": [
+        "autentikasi-rbac/layanan-auth-scrypt"
+      ],
+      "acceptanceCriteria": [
+        "requireKurirAuth memvalidasi token dari cookie httpOnly, Bearer header, atau query param dan menghapus cookie bila sesi tidak valid/kedaluwarsa",
+        "requireKurirPermission menegakkan RBAC permissions.ts dan mengembalikan HTTP 403 JSON untuk peran tanpa izin",
+        "attachSessionCookie menetapkan cookie httpOnly + sameSite lax dan mutasi cookie memvalidasi Origin header"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:47:03.607Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:47:03.816Z",
+          "action": "complete",
+          "note": "backend-dev memperbarui src/lib/kurir-auth.ts (requireKurirAuth, requireKurirPermission, cookie httpOnly, CSRF Origin check) (#12)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:47:03.603Z",
+      "completedAt": "2026-12-01T07:47:03.813Z"
+    },
+    {
+      "ref": "absensi-operasional/layanan-domain-kurir",
+      "title": "Refaktor kurir.service.ts untuk transaksi multi-path atomik, auditLog & SLA",
+      "feature": "absensi-operasional",
+      "phase": 2,
+      "layer": "backend",
+      "position": 4,
+      "status": "done",
+      "description": "[Owner: backend-dev] Refaktor `src/services/kurir.service.ts` agar fokus pada domain operasional (hapus fungsi login/session plaintext yang dipindah ke `auth.service.ts`). Perbarui `performClockIn` dan `performClockOut` agar menulis `attendance/{attendanceId}` (dengan denormalisasi nama kurir & tarif + struktur koordinat & statusSla), `activeShifts/{tanggal}/{userId}`, `dailySummary/{tanggal}/{userId}`, dan `auditLog/{logId}` dalam **satu panggilan `rtdbMultiUpdate` atomik**. Pertahankan kompatibilitas baca terhadap node lama (`attendance/{date}/{id}`, `activeShifts/{userId}`, `dailySummary/{date}`). Tambahkan `updateSlaConfig(ownerUser, patch)` (dengan `diperbaruiPada`, `diperbaruiOleh`, `auditLog`) dan `buildAttendanceCsv(records)`.",
+      "dependsOn": [
+        "fondasi-rtdb/lapisan-akses-rtdb",
+        "autentikasi-rbac/rbac-permissions"
+      ],
+      "acceptanceCriteria": [
+        "performClockIn dan performClockOut memperbarui attendance, activeShifts/{tanggal}/{userId}, dailySummary/{tanggal}/{userId}, dan auditLog dalam satu rtdbMultiUpdate atomik",
+        "Record attendance menyimpan denormalisasi courierName, employeeId, dan tarif serta menjaga kompatibilitas baca data lama",
+        "updateSlaConfig memperbarui slaConfig beserta metadata diperbaruiPada/diperbaruiOleh dan mencatat auditLog, serta buildAttendanceCsv menghasilkan CSV valid dengan BOM UTF-8"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:47:03.994Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:47:04.177Z",
+          "action": "complete",
+          "note": "backend-dev merefaktor src/services/kurir.service.ts (clock-in/out rtdbMultiUpdate atomik, denormalisasi, updateSlaConfig, CSV UTF-8 BOM) (#12)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:47:03.991Z",
+      "completedAt": "2026-12-01T07:47:04.175Z"
+    },
+    {
+      "ref": "absensi-operasional/api-routes-kurir",
+      "title": "Buat seluruh Next.js App Router API routes di src/app/api/kurir/*",
+      "feature": "absensi-operasional",
+      "phase": 2,
+      "layer": "backend",
+      "position": 5,
+      "status": "done",
+      "description": "[Owner: backend-dev] Buat Route Handlers tipis di `src/app/api/kurir/` yang memvalidasi input via Zod (`src/validators/kurir.ts`), menegakkan autentikasi & RBAC via `kurir-auth.ts`, dan memanggil `auth.service.ts`/`kurir.service.ts`: `health/route.ts` (GET), `auth/login/route.ts` (POST), `auth/logout/route.ts` (POST), `auth/me/route.ts` (GET), `couriers/route.ts` (GET, Owner RBAC), `attendance/route.ts` (GET, scoped per peran), `attendance/clock-in/route.ts` (POST), `attendance/clock-out/route.ts` (POST), `sla-config/route.ts` (GET auth, PATCH Owner RBAC), dan `export/csv/route.ts` (GET Owner RBAC, streaming CSV attachment).",
+      "dependsOn": [
+        "autentikasi-rbac/middleware-kurir-auth",
+        "absensi-operasional/layanan-domain-kurir"
+      ],
+      "acceptanceCriteria": [
+        "Seluruh 10 route handler di src/app/api/kurir/* tersedia dan mengembalikan status HTTP semantik (200/201/400/401/403/409)",
+        "Route mutasi memvalidasi body via Zod dan mengecek Origin untuk permintaan berbasis cookie",
+        "Route khusus owner (/api/kurir/couriers, PATCH /api/kurir/sla-config, /api/kurir/export/csv) menolak peran kurir dengan HTTP 403"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:47:04.344Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:47:04.507Z",
+          "action": "complete",
+          "note": "backend-dev membuat 10 Route Handlers di src/app/api/kurir/* dengan Zod, RBAC, dan Cache-Control private no-store (#12)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:47:04.342Z",
+      "completedAt": "2026-12-01T07:47:04.504Z"
+    },
+    {
+      "ref": "integrasi-ui/providers-reduced-motion-layout",
+      "title": "Aktifkan MotionConfig reduced motion di RootLayout & poles styling cetak",
+      "feature": "integrasi-ui",
+      "phase": 3,
+      "layer": "frontend",
+      "position": 1,
+      "status": "done",
+      "description": "[Owner: frontend-dev] Perbarui `src/app/layout.tsx` untuk membungkus `{children}` dengan `<Providers>` (`src/components/providers.tsx` yang memuat `<MotionConfig reducedMotion=\"user\">`), periksa `src/app/page.tsx`, `src/config/site.ts`, dan `src/app/globals.css` (pastikan aturan `@media print` `.no-print` dan `@media (prefers-reduced-motion: reduce)` berjalan bersih pada animasi CSS maupun `motion/react`).",
+      "dependsOn": [],
+      "acceptanceCriteria": [
+        "src/app/layout.tsx membungkus children dengan komponen Providers (MotionConfig reducedMotion='user')",
+        "globals.css mendukung @media print .no-print dan mengurangi animasi CSS saat prefers-reduced-motion: reduce aktif",
+        "Metadata halaman dan siteConfig konsisten dengan identitas KurirTracker"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:46:22.851Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:46:23.077Z",
+          "action": "complete",
+          "note": "frontend-dev membungkus RootLayout dengan Providers (MotionConfig reducedMotion='user') dan menambahkan aturan print/reduced-motion di globals.css (#11)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:46:22.848Z",
+      "completedAt": "2026-12-01T07:46:23.075Z"
+    },
+    {
+      "ref": "integrasi-ui/klien-api-cookie",
+      "title": "Refaktor kurir-client-api.ts untuk memanggil /api/kurir/* via cookie httpOnly",
+      "feature": "integrasi-ui",
+      "phase": 3,
+      "layer": "frontend",
+      "position": 2,
+      "status": "done",
+      "description": "[Owner: frontend-dev] Refaktor `src/lib/kurir-client-api.ts` agar menghapus seluruh akses langsung browser ke Firebase RTDB, verifikasi password di klien, dan penyimpanan token sesi di `localStorage`. Ganti semua metode (`health`, `login`, `logout`, `me`, `couriers`, `attendance`, `clockIn`, `clockOut`, `getSlaConfig`, `updateSlaConfig`, `getExportCsvUrl`, `downloadCsv`) agar memanggil `/api/kurir/*` dengan `credentials: \"include\"`, menangani error HTTP 401/403/409 secara terstruktur (`KurirApiError` dengan `status`), serta mempertahankan utilitas pemformatan (`formatTimeWib`, `formatDateId`, `formatRupiah`, `getTodayYmdClient`, `getDaysAgoYmdClient`).",
+      "dependsOn": [
+        "fondasi-rtdb/skema-tipe-validasi"
+      ],
+      "acceptanceCriteria": [
+        "src/lib/kurir-client-api.ts tidak lagi melakukan fetch langsung ke *.firebasedatabase.app dan tidak lagi memeriksa password di browser",
+        "Semua request ke /api/kurir/* memakai credentials: 'include' dan melempar error dengan status HTTP saat gagal (termasuk 401 sesi kedaluwarsa)",
+        "Tersedia metode updateSlaConfig dan downloadCsv yang terhubung ke /api/kurir/sla-config dan /api/kurir/export/csv"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:46:23.291Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:46:23.485Z",
+          "action": "complete",
+          "note": "frontend-dev merefaktor kurir-client-api.ts ke /api/kurir/* dengan credentials:'include' (cookie httpOnly), tanpa akses RTDB/password klien (#11)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:46:23.289Z",
+      "completedAt": "2026-12-01T07:46:23.482Z"
+    },
+    {
+      "ref": "integrasi-ui/orkestrator-sesi-realtime",
+      "title": "Perbarui KurirTrackerApp, LoginView & ProfileView untuk sesi cookie & real-time",
+      "feature": "integrasi-ui",
+      "phase": 3,
+      "layer": "frontend",
+      "position": 3,
+      "status": "done",
+      "description": "[Owner: frontend-dev] Perbarui `src/components/kurir/KurirTrackerApp.tsx`, `LoginView.tsx`, dan `ProfileView.tsx`: lakukan bootstrap sesi langsung via `kurirApi.me()` (cookie httpOnly), tangani 401 / sesi kedaluwarsa dengan membersihkan state & menampilkan pesan masuk ulang di `LoginView`, tambahkan sinkronisasi real-time berkala + saat tab kembali fokus (`visibilitychange`) agar pembaruan absensi/shift dari perangkat lain muncul tanpa reload manual, tambahkan transisi halus `motion/react` (mematuhi `reducedMotion=\"user\"`), serta tambahkan `htmlFor`/`id` & `role=\"alert\"` yang aksesibel pada `LoginView`.",
+      "dependsOn": [
+        "integrasi-ui/providers-reduced-motion-layout",
+        "integrasi-ui/klien-api-cookie"
+      ],
+      "acceptanceCriteria": [
+        "KurirTrackerApp memulihkan sesi dari cookie httpOnly via /api/kurir/auth/me dan otomatis kembali ke LoginView dengan pesan jelas saat sesi 401/kedaluwarsa",
+        "Data absensi dan status shift diperbarui otomatis secara real-time (polling berkala + visibility sync) tanpa reload halaman",
+        "LoginView memiliki label aksesibel, role='alert' untuk error kredensial invalid, dan tombol pintasan akun demo Owner & Kurir"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:46:23.680Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:46:23.857Z",
+          "action": "complete",
+          "note": "frontend-dev memperbarui KurirTrackerApp, LoginView, ProfileView untuk bootstrap cookie, handle 401, dan sinkronisasi real-time (#11)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:46:23.679Z",
+      "completedAt": "2026-12-01T07:46:23.854Z"
+    },
+    {
+      "ref": "integrasi-ui/absensi-gps-gating-selfie",
+      "title": "Tambahkan GPS readiness gating & verifikasi selfie SVG di alur absensi kurir",
+      "feature": "integrasi-ui",
+      "phase": 3,
+      "layer": "frontend",
+      "position": 4,
+      "status": "done",
+      "description": "[Owner: frontend-dev] Perbarui `src/components/kurir/ClockActionView.tsx`, `CameraSelfie.tsx`, dan `CourierHomeView.tsx`: hilangkan koordinat hardcoded siap-kirim di awal, terapkan state status GPS (`acquiring` | `ready` | `denied` | `unavailable`), tahan tombol submit saat GPS belum siap (`!gpsReady || !photoDataUrl`), tampilkan status GPS yang jelas beserta tombol muat ulang GPS serta opsi penanganan perangkat saat izin GPS ditolak/tidak didukung, dan pastikan `CameraSelfie.tsx` tetap menyediakan kartu verifikasi cadangan SVG yang valid saat kamera tidak tersedia/ditolak.",
+      "dependsOn": [
+        "integrasi-ui/klien-api-cookie",
+        "integrasi-ui/orkestrator-sesi-realtime"
+      ],
+      "acceptanceCriteria": [
+        "ClockActionView menahan submit absensi saat lokasi GPS masih acquiring atau belum tersedia, dan menampilkan status GPS secara eksplisit",
+        "Saat kamera ditolak atau tidak tersedia, kurir tetap bisa mengambil kartu verifikasi cadangan SVG dan menyelesaikan clock-in/clock-out",
+        "CourierHomeView langsung memperbarui status shift hari ini, statistik personal, dan riwayat absensi setelah clock-in/clock-out"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:46:24.033Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:46:24.202Z",
+          "action": "complete",
+          "note": "frontend-dev menambahkan GPS readiness state machine di ClockActionView + SVG fallback selfie di CameraSelfie + update CourierHomeView (#11)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:46:24.031Z",
+      "completedAt": "2026-12-01T07:46:24.200Z"
+    },
+    {
+      "ref": "integrasi-ui/dashboard-owner-sla-ekspor",
+      "title": "Lengkapi Dashboard Owner (SLA config, dailySummary, peta 6 titik) & Ekspor CSV/PDF",
+      "feature": "integrasi-ui",
+      "phase": 3,
+      "layer": "frontend",
+      "position": 5,
+      "status": "done",
+      "description": "[Owner: frontend-dev] Perbarui `src/components/kurir/OwnerDashboardView.tsx`, `MapClusterCard.tsx`, dan `ExportReportView.tsx`: tambahkan panel/form pengaturan `slaConfig` khusus Owner yang terhubung ke `PATCH /api/kurir/sla-config`, tampilkan ringkasan harian & status real-time armada, pastikan `MapClusterCard` menampilkan maksimal 6 titik lokasi absensi terbaru secara akurat, dan hubungkan tombol Export CSV di `ExportReportView` ke endpoint server `/api/kurir/export/csv` dengan cetak PDF bebas navigasi (`no-print`).",
+      "dependsOn": [
+        "integrasi-ui/klien-api-cookie",
+        "integrasi-ui/orkestrator-sesi-realtime"
+      ],
+      "acceptanceCriteria": [
+        "Owner dapat memperbarui konfigurasi SLA (batas jam masuk, toleransi, tarif harian, insentif) melalui UI dan tersimpan ke RTDB via /api/kurir/sla-config",
+        "MapClusterCard menampilkan maksimal 6 titik lokasi absensi terbaru dan ringkasan harian tampil konsisten di layar desktop & mobile",
+        "ExportReportView memfilter berdasarkan tanggal, kurir, dan aktivitas, mengunduh CSV dari server /api/kurir/export/csv, dan menyembunyikan elemen navigasi/filter saat cetak PDF (.no-print)"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:46:24.363Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:46:24.521Z",
+          "action": "complete",
+          "note": "frontend-dev melengkapi OwnerDashboardView (editor slaConfig + dailySummary), MapClusterCard (maks 6 pin), dan ExportReportView (server CSV + no-print PDF) (#11)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:46:24.360Z",
+      "completedAt": "2026-12-01T07:46:24.517Z"
+    },
+    {
+      "ref": "verifikasi-tooling/skrip-setup-doctor-test",
+      "title": "Perbarui scripts/setup, prepare, doctor, lib & test runner untuk Firebase RTDB",
+      "feature": "verifikasi-tooling",
+      "phase": 4,
+      "layer": "infra",
+      "position": 1,
+      "status": "done",
+      "description": "[Owner: infra-dev] Tulis ulang `scripts/lib.mjs`, `scripts/prepare.mjs`, `scripts/setup.mjs`, `scripts/doctor.mjs`, dan `scripts/test.mjs` agar 100% berbasis Firebase RTDB (tanpa Docker, PostgreSQL, Drizzle, atau Better Auth): `prepare.mjs`/`setup.mjs` memverifikasi Node >=22.12.0, menyiapkan `.env.local` non-destruktif bila belum ada, dan memvalidasi `database.rules.json`/`firebase.json`; `doctor.mjs` memeriksa Node.js, konfigurasi RTDB (live / emulator / local JSON), aturan `database.rules.json`, dan file instruksi proyek; `test.mjs` menjalankan unit tests (`node --test`) dan Playwright E2E memakai penyimpanan RTDB lokal terisolasi (temporary JSON store) tanpa menyentuh data produksi/dev.",
+      "dependsOn": [
+        "fondasi-rtdb/hapus-sisa-postgres-drizzle"
+      ],
+      "acceptanceCriteria": [
+        "npm run doctor lolos tanpa memerlukan Docker atau PostgreSQL serta memeriksa konfigurasi Firebase RTDB & database.rules.json",
+        "scripts/setup.mjs dan scripts/prepare.mjs mempertahankan nilai .env.local yang sudah ada dan menyiapkan lingkungan KurirTracker dengan aman",
+        "scripts/test.mjs menjalankan mode unit dan e2e memakai file RTDB lokal terisolasi sementara lalu membersihkannya di blok finally"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:43:05.424Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:43:05.634Z",
+          "action": "complete",
+          "note": "infra-dev memperbarui scripts/setup, prepare, doctor, lib, test runner berbasis RTDB lokal terisolasi (#10)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:43:05.419Z",
+      "completedAt": "2026-12-01T07:43:05.631Z"
+    },
+    {
+      "ref": "verifikasi-tooling/unit-integration-tests",
+      "title": "Tulis unit & integration tests untuk auth scrypt, RBAC, RTDB & layanan kurir",
+      "feature": "verifikasi-tooling",
+      "phase": 4,
+      "layer": "infra",
+      "position": 2,
+      "status": "done",
+      "description": "[Owner: infra-dev] Perbarui `tests/setup.test.mjs` dan `tests/variant.test.mjs` agar selaras dengan arsitektur Firebase RTDB, serta tambahkan test suite KurirTracker di `tests/` (mis. `tests/auth-rbac.test.mjs`, `tests/rtdb-kurir.test.mjs`, `tests/rules.test.mjs`) yang menguji: hashing scrypt & `userIndex` normalization/sanitization, pembuatan/validasi/expiry `sessions` (`tokenHash`), RBAC `permissions.ts`, clock-in/clock-out multi-path atomik (`attendance`, `activeShifts`, `dailySummary`, `auditLog`), `slaConfig` update, CSV escaping, dan validasi struktur `database.rules.json`.",
+      "dependsOn": [
+        "absensi-operasional/api-routes-kurir",
+        "verifikasi-tooling/skrip-setup-doctor-test"
+      ],
+      "acceptanceCriteria": [
+        "npm test menjalankan seluruh suite unit & integration test dan lulus 100% tanpa ketergantungan jaringan cloud atau Docker",
+        "Pengujian mencakup verifikasi scrypt password, userIndex key sanitization, session tokenHash & expiry, RBAC kurir vs owner, transaksi clock-in/out + auditLog, dan database.rules.json",
+        "tests/setup.test.mjs dan tests/variant.test.mjs terbarui untuk KurirTracker Firebase RTDB dan lulus"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:54:30.994Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:54:31.153Z",
+          "action": "complete",
+          "note": "infra-dev menulis tests/kurir-auth-rtdb.test.mjs & memperbarui setup/variant tests (15/15 lulus) (#14)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:54:30.992Z",
+      "completedAt": "2026-12-01T07:54:31.151Z"
+    },
+    {
+      "ref": "verifikasi-tooling/playwright-e2e-kurir",
+      "title": "Perbarui playwright.config.ts & tulis Playwright E2E KurirTracker",
+      "feature": "verifikasi-tooling",
+      "phase": 4,
+      "layer": "infra",
+      "position": 3,
+      "status": "done",
+      "description": "[Owner: infra-dev] Perbarui `playwright.config.ts` agar menjalankan production server Next.js (`npm run start -- --port 3101`) terhadap store RTDB lokal terisolasi (`KURIR_STORAGE_MODE=local`, `KURIR_LOCAL_RTDB_PATH`), tanpa variabel PostgreSQL. Tulis E2E specs di `e2e/` (`e2e/kurir-flow.spec.ts`, `e2e/owner-flow.spec.ts`) yang memverifikasi: (1) Login Kurir dengan kredensial & pintasan demo + httpOnly cookie, GPS & SVG fallback selfie clock-in -> clock-out -> profil -> logout; (2) Login Owner, dashboard SLA, peta sebaran, edit `slaConfig`, filter laporan & unduh CSV; (3) Isolasi RBAC (kurir ditolak 403 pada endpoint owner) dan penolakan kredensial/sesi invalid; (4) Responsivitas mobile (390px) & desktop + `reducedMotion: 'reduce'`.",
+      "dependsOn": [
+        "integrasi-ui/absensi-gps-gating-selfie",
+        "integrasi-ui/dashboard-owner-sla-ekspor",
+        "verifikasi-tooling/skrip-setup-doctor-test"
+      ],
+      "acceptanceCriteria": [
+        "playwright.config.ts tidak lagi meminta STARTER_TEST_DATABASE_URL atau Docker PostgreSQL dan berjalan di port 3101 dengan local RTDB terisolasi",
+        "E2E memverifikasi alur penuh Kurir (login cookie httpOnly, GPS + SVG selfie, clock-in/out, logout) dan Owner (dashboard SLA, peta, edit SLA, filter & CSV)",
+        "E2E memverifikasi kontrol akses RBAC (403 untuk kurir di endpoint owner), kredensial invalid, dan layout mobile/desktop dengan reducedMotion"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:54:31.348Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:54:31.525Z",
+          "action": "complete",
+          "note": "infra-dev memperbarui playwright.config.ts (local RTDB terisolasi) & menulis e2e/kurir.spec.ts (3/3 lulus) (#14)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:54:31.346Z",
+      "completedAt": "2026-12-01T07:54:31.523Z"
+    },
+    {
+      "ref": "verifikasi-tooling/dokumentasi-ci-prd2",
+      "title": "Sinkronkan README.md, AGENTS.md, docs/ & GitHub Actions CI ke PRD Versi 2",
+      "feature": "verifikasi-tooling",
+      "phase": 4,
+      "layer": "infra",
+      "position": 4,
+      "status": "done",
+      "description": "[Owner: infra-dev] Perbarui `README.md`, `AGENTS.md` (pertahankan blok `nextjs-agent-rules` dan `ngodingpakeai:skill`), `docs/architecture.md`, `docs/backend.md`, `docs/local-development.md`, `docs/deployment.md`, serta `.github/workflows/ci.yml` agar mendokumentasikan arsitektur Firebase RTDB tunggal, autentikasi scrypt + cookie httpOnly, RBAC kurir/owner, `npm run emulators`, `npm run build` vs `npm run build:export`, dan alur CI tanpa PostgreSQL/Docker.",
+      "dependsOn": [
+        "verifikasi-tooling/skrip-setup-doctor-test"
+      ],
+      "acceptanceCriteria": [
+        "README.md dan docs/* mendokumentasikan KurirTracker berbasis Firebase RTDB tunggal tanpa instruksi PostgreSQL/Drizzle/Better Auth",
+        "AGENTS.md selaras dengan stack Firebase RTDB sambil mempertahankan blok nextjs-agent-rules dan ngodingpakeai:skill",
+        ".github/workflows/ci.yml menjalankan setup, check (lint + typecheck + unit test), format:check, build, dan Playwright E2E tanpa Docker Postgres"
+      ],
+      "log": [
+        {
+          "at": "2026-12-01T07:43:05.861Z",
+          "action": "start",
+          "note": "Task dimulai"
+        },
+        {
+          "at": "2026-12-01T07:43:06.076Z",
+          "action": "complete",
+          "note": "infra-dev menyelaraskan README.md, AGENTS.md, docs/*, dan .github/workflows/ci.yml ke PRD v2 (#10)"
+        }
+      ],
+      "startedAt": "2026-12-01T07:43:05.858Z",
+      "completedAt": "2026-12-01T07:43:06.071Z"
+    }
+  ]
+}

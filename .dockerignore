@@ -1,0 +1,44 @@
+# Keep private values, local state, and build output out of the image.
+.env
+.env.*
+node_modules
+.next
+out
+dist
+coverage
+.data
+.firebase
+*.tsbuildinfo
+
+# Local tooling and CI that the production image never runs.
+.git
+.github
+.vscode
+.cursor
+.codex
+.agents
+.claude
+e2e
+tests
+test-results
+playwright-report
+playwright.config.ts
+Dockerfile
+.dockerignore
+
+# Documentation and editor config.
+docs
+*.md
+!README.md
+.mcp.json
+.prettierrc.json
+.prettierignore
+eslint.config.mjs
+
+# Local logs and temporary artifacts.
+*.log
+firebase-debug.log*
+database-debug.log*
+ui-debug.log*
+.DS_Store
+.vercel

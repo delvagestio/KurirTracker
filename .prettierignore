@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+.data
+.firebase
+.kanban
+.agents
+.claude
+.codex
+.cursor
+.ngodingpakeai
+package-lock.json
+next-env.d.ts
+playwright-report
+test-results
+*.tsbuildinfo
+.env*

@@ -1,0 +1,487 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { root } from "../scripts/lib.mjs";
+
+const isolatedDir = mkdtempSync(resolve(tmpdir(), "kurir-rtdb-unit-"));
+const isolatedRtdbFile = resolve(isolatedDir, "rtdb.json");
+process.env.KURIR_STORAGE_MODE = "local";
+process.env.KURIR_LOCAL_RTDB_PATH = isolatedRtdbFile;
+delete process.env.FIREBASE_RTDB_URL;
+delete process.env.FIREBASE_DATABASE_URL;
+delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
+
+const rtdb = await import("../src/lib/firebase-rtdb.ts");
+const permissions = await import("../src/lib/permissions.ts");
+const authService = await import("../src/services/auth.service.ts");
+const kurirService = await import("../src/services/kurir.service.ts");
+const validators = await import("../src/validators/kurir.ts");
+
+const SAMPLE_SVG_PHOTO =
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MCIgaGVpZ2h0PSI4MCI+PHJlY3Qgd2lkdGg9IjgwIiBoZWlnaHQ9IjgwIiBmaWxsPSIjMGY3NjZlIi8+PC9zdmc+";
+
+test.after(() => {
+  rmSync(isolatedDir, { recursive: true, force: true });
+});
+
+test("scrypt password hashing uses random salt and constant-time verification", () => {
+  const first = rtdb.hashPasswordScrypt("SandiKuat#2026");
+  const second = rtdb.hashPasswordScrypt("SandiKuat#2026");
+
+  assert.equal(first.algoritma, "scrypt");
+  assert.notEqual(first.salt, second.salt);
+  assert.notEqual(first.passwordHash, second.passwordHash);
+  assert.equal(first.passwordHash.length, 128);
+
+  assert.equal(rtdb.verifyPasswordScrypt("SandiKuat#2026", first), true);
+  assert.equal(rtdb.verifyPasswordScrypt("SandiSalah", first), false);
+  assert.equal(
+    rtdb.verifyPasswordScrypt("SandiKuat#2026", {
+      ...first,
+      algoritma: "plaintext",
+    }),
+    false,
+  );
+  assert.equal(
+    rtdb.verifyPasswordScrypt("SandiKuat#2026", {
+      ...first,
+      passwordHash: "00".repeat(64),
+    }),
+    false,
+  );
+});
+
+test("normalizeLoginKey normalizes email, phone, employeeId and sanitizes illegal RTDB key chars", () => {
+  const emailKey = rtdb.normalizeLoginKey("  Owner@KurirTrack.ID ");
+  assert.equal(emailKey, "owner@kurirtrack~2eid");
+  assert.doesNotMatch(emailKey, /[.#$[\]/]/);
+
+  const phoneKey = rtdb.normalizeLoginKey("0812-3456 7890");
+  assert.equal(phoneKey, "081234567890");
+
+  const empKey = rtdb.normalizeLoginKey(" KTR-2048 ");
+  assert.equal(empKey, "ktr2048");
+
+  const hostileKey = rtdb.normalizeLoginKey("a.b#c$d[e]f/g~h");
+  assert.doesNotMatch(hostileKey, /[.#$[\]/]/);
+  assert.ok(hostileKey.includes("~7e"));
+});
+
+test("seeded local RTDB never stores plaintext passwords in users and populates scrypt credentials + userIndex", async () => {
+  await rtdb.ensureRtdbSeeded();
+  assert.equal(rtdb.getStorageMode(), "local-rtdb-json");
+
+  const users = await rtdb.rtdbGet("users");
+  const credentials = await rtdb.rtdbGet("credentials");
+  const userIndex = await rtdb.rtdbGet("userIndex");
+
+  assert.ok(users && Object.keys(users).length >= 5);
+  for (const [uid, user] of Object.entries(users)) {
+    assert.equal(
+      "password" in user,
+      false,
+      `Plaintext password leaked in users/${uid}`,
+    );
+    assert.ok(credentials[uid], `Missing credentials/${uid}`);
+    assert.equal(credentials[uid].algoritma, "scrypt");
+    assert.ok(credentials[uid].salt.length >= 16);
+    assert.equal(credentials[uid].passwordHash.length, 128);
+  }
+
+  assert.equal(
+    userIndex[rtdb.normalizeLoginKey("owner@kurirtrack.id")]?.userId,
+    "usr-owner-1",
+  );
+  assert.equal(
+    userIndex[rtdb.normalizeLoginKey("0812-3456-7890")]?.userId,
+    "usr-kurir-1",
+  );
+  assert.equal(
+    userIndex[rtdb.normalizeLoginKey("KTR-2048")]?.userId,
+    "usr-kurir-1",
+  );
+});
+
+test("login supports email, phone, and employeeId via userIndex; sessions store tokenHash, expire cleanly, and revoke on logout", async () => {
+  const invalid = await authService.loginWithCredentials(
+    "owner@kurirtrack.id",
+    "wrong-password",
+  );
+  assert.equal(invalid, null);
+
+  const byEmail = await authService.loginWithCredentials(
+    "OWNER@kurirtrack.id",
+    "password123",
+    { userAgent: "unit-test-owner" },
+  );
+  assert.ok(byEmail);
+  assert.equal(byEmail.user.role, "owner");
+
+  const storedSession = await rtdb.rtdbGet(`sessions/${byEmail.sessionId}`);
+  assert.ok(storedSession);
+  assert.equal(storedSession.userId, "usr-owner-1");
+  assert.equal(storedSession.peran, "owner");
+  assert.notEqual(storedSession.tokenHash, byEmail.token);
+  assert.equal(
+    storedSession.tokenHash,
+    authService.hashSessionToken(byEmail.token),
+  );
+  assert.equal(storedSession.userAgent, "unit-test-owner");
+
+  const verified = await authService.verifySessionToken(byEmail.token);
+  assert.ok(verified);
+  assert.equal(verified.user.id, "usr-owner-1");
+  assert.equal(verified.session.sessionId, byEmail.sessionId);
+
+  const byPhone = await authService.loginWithCredentials(
+    "0812-3456-7890",
+    "password123",
+  );
+  assert.ok(byPhone);
+  assert.equal(byPhone.user.id, "usr-kurir-1");
+
+  const byEmpId = await authService.loginWithCredentials(
+    "ktr-2048",
+    "password123",
+  );
+  assert.ok(byEmpId);
+  assert.equal(byEmpId.user.id, "usr-kurir-1");
+
+  // Short-lived session expires and gets auto-deleted from RTDB
+  const shortLived = await authService.loginWithCredentials(
+    "KTR-2048",
+    "password123",
+    { ttlMs: 10 },
+  );
+  assert.ok(shortLived);
+  await new Promise((r) => setTimeout(r, 30));
+  const afterExpiry = await authService.verifySessionToken(shortLived.token);
+  assert.equal(afterExpiry, null);
+  const deletedExpired = await rtdb.rtdbGet(`sessions/${shortLived.sessionId}`);
+  assert.equal(deletedExpired, null);
+
+  // Explicit logout removes session and logs audit entry
+  const logoutRes = await authService.logoutSession(byEmail.token);
+  assert.equal(logoutRes.ok, true);
+  assert.equal(logoutRes.revoked, true);
+  assert.equal(await rtdb.rtdbGet(`sessions/${byEmail.sessionId}`), null);
+  assert.equal(await authService.verifySessionToken(byEmail.token), null);
+
+  const auditLog = await rtdb.rtdbGet("auditLog");
+  const actions = Object.values(auditLog || {}).map((e) => e.aksi);
+  assert.ok(actions.includes("login"));
+  assert.ok(actions.includes("logout"));
+});
+
+test("RBAC permissions matrix enforces kurir vs owner boundaries", () => {
+  assert.equal(permissions.isOwnerRole("owner"), true);
+  assert.equal(permissions.isOwnerRole("kurir"), false);
+
+  assert.equal(
+    permissions.hasPermission("kurir", "attendance", "clock-in"),
+    true,
+  );
+  assert.equal(
+    permissions.hasPermission("kurir", "attendance", "clock-out"),
+    true,
+  );
+  assert.equal(
+    permissions.hasPermission("kurir", "attendance", "read-own"),
+    true,
+  );
+  assert.equal(permissions.hasPermission("kurir", "slaConfig", "read"), true);
+
+  assert.equal(
+    permissions.hasPermission("kurir", "attendance", "read-any"),
+    false,
+  );
+  assert.equal(
+    permissions.hasPermission("kurir", "couriers", "read-any"),
+    false,
+  );
+  assert.equal(
+    permissions.hasPermission("kurir", "slaConfig", "update"),
+    false,
+  );
+  assert.equal(
+    permissions.hasPermission("kurir", "reports", "export-csv"),
+    false,
+  );
+  assert.equal(
+    permissions.hasPermission("kurir", "auditLog", "read-any"),
+    false,
+  );
+
+  assert.equal(
+    permissions.hasPermissions("owner", {
+      couriers: ["read-any"],
+      slaConfig: ["read", "update"],
+      reports: ["read-any", "export-csv"],
+      auditLog: ["read-any"],
+    }),
+    true,
+  );
+  assert.equal(
+    permissions.hasPermission("unknown", "attendance", "read-own"),
+    false,
+  );
+});
+
+test("atomic multi-path clock-in & clock-out update attendance, activeShifts, dailySummary, and auditLog", async () => {
+  const loginRes = await authService.loginWithCredentials(
+    "KTR-2048",
+    "password123",
+  );
+  assert.ok(loginRes);
+  const kurir = loginRes.user;
+
+  // Clock-out before clock-in fails with 400
+  const prematureOut = await kurirService.performClockOut(kurir, {
+    photoDataUrl: SAMPLE_SVG_PHOTO,
+    lat: -6.2615,
+    lng: 106.8106,
+    accuracy: 10,
+    addressLabel: "Hub Ampera",
+  });
+  assert.equal("error" in prematureOut, true);
+  assert.equal(prematureOut.status, 400);
+
+  // Clock-in writes all 4 RTDB nodes atomically
+  const clockInRes = await kurirService.performClockIn(kurir, {
+    photoDataUrl: SAMPLE_SVG_PHOTO,
+    lat: -6.26152,
+    lng: 106.81064,
+    accuracy: 8,
+    addressLabel: "Hub Ampera Test",
+  });
+  assert.equal("record" in clockInRes, true);
+  const rec = clockInRes.record;
+  assert.equal(rec.userId, kurir.id);
+  assert.equal(rec.courierName, kurir.name);
+  assert.equal(rec.employeeId, kurir.employeeId);
+  assert.equal(rec.dailyRate, 150000);
+  assert.equal(rec.koordinat.lat, -6.26152);
+  assert.equal(rec.koordinat.lng, 106.81064);
+
+  const storedAtt = await rtdb.rtdbGet(`attendance/${rec.id}`);
+  assert.ok(storedAtt);
+  assert.equal(storedAtt.tipe, "clock_in");
+
+  const storedShiftIn = await rtdb.rtdbGet(
+    `activeShifts/${rec.date}/${kurir.id}`,
+  );
+  assert.ok(storedShiftIn);
+  assert.equal(storedShiftIn.status, "working");
+  assert.equal(storedShiftIn.attendanceMasukId, rec.id);
+
+  const storedSummaryIn = await rtdb.rtdbGet(
+    `dailySummary/${rec.date}/${kurir.id}`,
+  );
+  assert.ok(storedSummaryIn);
+  assert.ok(storedSummaryIn.jumlahShift >= 1);
+  assert.ok(storedSummaryIn.biayaEstimasi >= 150000);
+
+  // Duplicate clock-in returns 409
+  const duplicateIn = await kurirService.performClockIn(kurir, {
+    photoDataUrl: SAMPLE_SVG_PHOTO,
+    lat: -6.26152,
+    lng: 106.81064,
+  });
+  assert.equal("error" in duplicateIn, true);
+  assert.equal(duplicateIn.status, 409);
+
+  // Clock-out updates attendance, activeShifts, dailySummary, auditLog atomically
+  const clockOutRes = await kurirService.performClockOut(kurir, {
+    photoDataUrl: SAMPLE_SVG_PHOTO,
+    lat: -6.26155,
+    lng: 106.81068,
+    accuracy: 9,
+    addressLabel: "Hub Ampera Test",
+  });
+  assert.equal("record" in clockOutRes, true);
+  assert.ok(clockOutRes.record.clockOutAt);
+  assert.equal(clockOutRes.record.tipe, "clock_out");
+  assert.equal(clockOutRes.record.clockOutAddress, "Hub Ampera Test");
+
+  const storedShiftOut = await rtdb.rtdbGet(
+    `activeShifts/${rec.date}/${kurir.id}`,
+  );
+  assert.equal(storedShiftOut.status, "completed");
+  assert.equal(storedShiftOut.attendanceKeluarId, rec.id);
+
+  const auditEntries = Object.values((await rtdb.rtdbGet("auditLog")) || {});
+  assert.ok(
+    auditEntries.some(
+      (e) => e.aksi === "clock_in" && e.detail?.attendanceId === rec.id,
+    ),
+  );
+  assert.ok(
+    auditEntries.some(
+      (e) => e.aksi === "clock_out" && e.detail?.attendanceId === rec.id,
+    ),
+  );
+});
+
+test("SLA calculation, owner-only slaConfig updates, attendance scoping, and CSV export", async () => {
+  const slaCfg = rtdb.DEFAULT_SLA_CONFIG;
+  const onTime = rtdb.computeSlaFromClockIn(
+    "2026-12-01T08:10:00+07:00",
+    slaCfg,
+  );
+  assert.equal(onTime.slaStatus, "on_time");
+  assert.equal(onTime.lateMinutes, 0);
+
+  const late = rtdb.computeSlaFromClockIn("2026-12-01T08:30:00+07:00", slaCfg);
+  assert.equal(late.slaStatus, "late");
+  assert.equal(late.lateMinutes, 15);
+
+  const kurirLogin = await authService.loginWithCredentials(
+    "KTR-2048",
+    "password123",
+  );
+  const ownerLogin = await authService.loginWithCredentials(
+    "owner@kurirtrack.id",
+    "password123",
+  );
+  assert.ok(kurirLogin && ownerLogin);
+
+  // Courier cannot view other couriers' attendance even if requesting courierId
+  const kurirAtt = await kurirService.listAttendanceRecords(kurirLogin.user, {
+    courierId: "usr-kurir-2",
+  });
+  assert.ok(kurirAtt.records.every((r) => r.userId === kurirLogin.user.id));
+
+  // Courier cannot update slaConfig
+  const kurirSlaAttempt = await kurirService.updateSlaConfig(kurirLogin.user, {
+    lateToleranceMinutes: 30,
+  });
+  assert.equal("error" in kurirSlaAttempt, true);
+  assert.equal(kurirSlaAttempt.status, 403);
+
+  // Owner updates slaConfig with audit metadata
+  const ownerSlaUpdate = await kurirService.updateSlaConfig(ownerLogin.user, {
+    clockInDeadline: "08:30",
+    lateToleranceMinutes: 20,
+    dailyRate: 175000,
+    onTimeIncentive: 30000,
+  });
+  assert.equal("slaConfig" in ownerSlaUpdate, true);
+  assert.equal(ownerSlaUpdate.slaConfig.clockInDeadline, "08:30");
+  assert.equal(ownerSlaUpdate.slaConfig.targetMasuk, "08:30");
+  assert.equal(ownerSlaUpdate.slaConfig.toleransiMenit, 20);
+  assert.equal(ownerSlaUpdate.slaConfig.dailyRate, 175000);
+  assert.equal(ownerSlaUpdate.slaConfig.diperbaruiOleh, ownerLogin.user.id);
+  assert.ok(ownerSlaUpdate.slaConfig.diperbaruiPada);
+
+  // CSV export RBAC + UTF-8 BOM + formula-injection escaping
+  const kurirCsvAttempt = await kurirService.exportAttendanceCsvForOwner(
+    kurirLogin.user,
+  );
+  assert.equal("error" in kurirCsvAttempt, true);
+  assert.equal(kurirCsvAttempt.status, 403);
+
+  const ownerCsv = await kurirService.exportAttendanceCsvForOwner(
+    ownerLogin.user,
+  );
+  assert.equal("csv" in ownerCsv, true);
+  assert.ok(ownerCsv.csv.startsWith("\uFEFF"));
+  assert.ok(ownerCsv.csv.includes("Tanggal,ID Kurir,Nama Kurir"));
+  assert.equal(kurirService.csvEscape("=CMD()"), "'=CMD()");
+  assert.equal(kurirService.csvEscape(-6.26152), "-6.26152");
+
+  const auditEntries = Object.values((await rtdb.rtdbGet("auditLog")) || {});
+  assert.ok(auditEntries.some((e) => e.aksi === "sla_config_update"));
+  assert.ok(auditEntries.some((e) => e.aksi === "export_csv"));
+});
+
+test("Zod validators reject malformed inputs strictly", () => {
+  assert.equal(
+    validators.clockActionSchema.safeParse({
+      photoDataUrl: "javascript:alert(1)",
+      lat: -6.2,
+      lng: 106.8,
+    }).success,
+    false,
+  );
+  assert.equal(
+    validators.clockActionSchema.safeParse({
+      photoDataUrl: SAMPLE_SVG_PHOTO,
+      lat: 999,
+      lng: 106.8,
+    }).success,
+    false,
+  );
+  assert.equal(
+    validators.attendanceQuerySchema.safeParse({
+      startDate: "2026-12-10",
+      endDate: "2026-12-01",
+    }).success,
+    false,
+  );
+  assert.equal(validators.updateSlaConfigSchema.safeParse({}).success, false);
+  assert.equal(
+    validators.updateSlaConfigSchema.safeParse({ clockInDeadline: "25:99" })
+      .success,
+    false,
+  );
+});
+
+test("database.rules.json locks sensitive nodes, enforces server-only writes, and defines PRD 6.2 indexes", () => {
+  const rulesDoc = JSON.parse(
+    readFileSync(resolve(root, "database.rules.json"), "utf8"),
+  );
+  const rules = rulesDoc.rules;
+  assert.equal(rules[".read"], false);
+  assert.equal(rules[".write"], false);
+
+  for (const locked of ["credentials", "sessions", "userIndex"]) {
+    assert.equal(
+      rules[locked][".read"],
+      false,
+      `${locked} must deny client read`,
+    );
+    assert.equal(
+      rules[locked][".write"],
+      false,
+      `${locked} must deny client write`,
+    );
+  }
+
+  for (const serverWriteNode of [
+    "users",
+    "attendance",
+    "activeShifts",
+    "dailySummary",
+    "slaConfig",
+    "auditLog",
+  ]) {
+    assert.equal(
+      rules[serverWriteNode][".write"],
+      false,
+      `${serverWriteNode} must be server-only write`,
+    );
+  }
+
+  assert.deepEqual(
+    new Set(rules.attendance[".indexOn"]),
+    new Set(["userId", "tanggal", "waktu", "date"]),
+  );
+  assert.deepEqual(
+    new Set(rules.activeShifts.$tanggal[".indexOn"]),
+    new Set(["userId", "status"]),
+  );
+  assert.deepEqual(
+    new Set(rules.dailySummary.$tanggal[".indexOn"]),
+    new Set(["userId"]),
+  );
+  assert.deepEqual(
+    new Set(rules.sessions[".indexOn"]),
+    new Set(["userId", "tokenHash"]),
+  );
+  assert.deepEqual(
+    new Set(rules.auditLog[".indexOn"]),
+    new Set(["userId", "waktu"]),
+  );
+});
