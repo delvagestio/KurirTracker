@@ -13,8 +13,12 @@ test("isRouteAllowedForRole enforces courier, owner, and shared route boundaries
   assert.equal(routes.isRouteAllowedForRole("/beranda", "kurir"), true);
   assert.equal(routes.isRouteAllowedForRole("/clock-in/", "kurir"), true);
   assert.equal(routes.isRouteAllowedForRole("/clock-out", "kurir"), true);
+  assert.equal(routes.isRouteAllowedForRole("/checkpoint", "kurir"), true);
+  assert.equal(routes.isRouteAllowedForRole("/riwayat", "kurir"), true);
   assert.equal(routes.isRouteAllowedForRole("/beranda", "owner"), false);
   assert.equal(routes.isRouteAllowedForRole("/clock-in", "owner"), false);
+  assert.equal(routes.isRouteAllowedForRole("/checkpoint", "owner"), false);
+  assert.equal(routes.isRouteAllowedForRole("/riwayat", "owner"), false);
 
   // Owner-only routes
   assert.equal(routes.isRouteAllowedForRole("/dashboard", "owner"), true);
@@ -40,6 +44,14 @@ test("getPageTitleForRoute returns localized titles for each route and role", ()
   assert.equal(
     routes.getPageTitleForRoute("/clock-out", "kurir"),
     "Clock-Out Kurir",
+  );
+  assert.equal(
+    routes.getPageTitleForRoute("/checkpoint", "kurir"),
+    "Scan Checkpoint",
+  );
+  assert.equal(
+    routes.getPageTitleForRoute("/riwayat", "kurir"),
+    "Riwayat Absensi",
   );
   assert.equal(routes.getPageTitleForRoute("/profil", "kurir"), "Profil Akun");
   assert.equal(routes.getPageTitleForRoute("/jadwal", "kurir"), "Jadwal Saya");

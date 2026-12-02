@@ -26,8 +26,22 @@ test("courier management enforces owner guard, saves settings/locations/checkpoi
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
   const owner = users.find((u) => u.role === "owner");
-  const existingCourier = users.find((u) => u.role === "kurir");
-  assert.ok(owner && existingCourier);
+  assert.ok(owner);
+
+  const seedCourierRes = await courierService.createManagedCourier(owner, {
+    name: "Existing Courier",
+    email: "existing.courier@kurir.local",
+    phone: "081234560000",
+    area: "Jakarta Pusat",
+    temporaryPassword: "TempPassword#0",
+  });
+  assert.equal("courier" in seedCourierRes, true);
+  const existingCourierLogin = await authService.loginWithCredentials(
+    "existing.courier@kurir.local",
+    "TempPassword#0",
+  );
+  assert.ok(existingCourierLogin);
+  const existingCourier = existingCourierLogin.user;
 
   // Courier cannot list/manage couriers (403)
   const deniedList = await courierService.listManagedCouriers(existingCourier);

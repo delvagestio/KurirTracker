@@ -15,6 +15,7 @@ delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
 const authService = await import("../src/services/auth.service.ts");
 const accountService = await import("../src/services/account.service.ts");
+const kurirService = await import("../src/services/kurir.service.ts");
 const validators = await import("../src/validators/kurir.ts");
 
 test.after(() => {
@@ -56,20 +57,34 @@ test("account lifecycle: self-register, multi-identity login, profile update + l
   assert.ok(byUsername);
   assert.equal(byUsername.user.id, reg.user.id);
 
-  // 3. Profile update rejects locked fields (role, dailyRate) via strict Zod schema
+  // 3. Profile update rejects locked fields (role, dailyRate) and unsafe avatarUrl via strict Zod schema
   const lockedAttempt = validators.updateProfileSchema.safeParse({
     name: "Fajar Hacker",
     role: "owner",
   });
   assert.equal(lockedAttempt.success, false);
 
+  const unsafeAvatarAttempt = validators.updateProfileSchema.safeParse({
+    avatarUrl: "javascript:alert(1)",
+  });
+  assert.equal(unsafeAvatarAttempt.success, false);
+
+  const uploadedPhoto =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
   const profUpdated = await accountService.updateOwnProfile(reg.user, {
     address: "Jl. Braga No. 12, Bandung",
     emergencyContact: { name: "Ibu Fajar", phone: "081277770099" },
+    avatarUrl: uploadedPhoto,
   });
   assert.equal("user" in profUpdated, true);
   assert.equal(profUpdated.user.address, "Jl. Braga No. 12, Bandung");
+  assert.equal(profUpdated.user.avatarUrl, uploadedPhoto);
   assert.ok(profUpdated.completenessPct >= 80);
+
+  // Uploaded courier avatar propagates directly to Owner dashboard courier list
+  const ownerCouriers = await kurirService.listCouriersWithLiveStatus();
+  const listedFajar = ownerCouriers.find((c) => c.id === reg.user.id);
+  assert.equal(listedFajar?.avatarUrl, uploadedPhoto);
 
   // 4. Forgot password returns uniform message for both known & unknown accounts
   const unknownForgot = await accountService.requestPasswordReset(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Calendar,
@@ -9,19 +9,17 @@ import {
   Eye,
   FileCheck2,
   Search,
-  Sparkles,
 } from "lucide-react";
 import {
   LeaveStatusBadge,
   LeaveTypeBadge,
 } from "@/components/kurir/LeaveStatusBadge";
 import { OwnerLeaveReviewDrawer } from "@/components/kurir/OwnerLeaveReviewDrawer";
-import { formatDateId, getTodayYmdClient } from "@/lib/kurir-client-api";
+import { formatDateId, kurirApi } from "@/lib/kurir-client-api";
 import {
-  buildMockOwnerLeaves,
   countDaysInclusive,
-  type MockLeaveItem,
-} from "@/lib/mock-leave-requests";
+  type LeaveItem,
+} from "@/lib/schedule-helpers";
 import type { LeaveRequestStatus, LeaveRequestType } from "@/types/kurir";
 import type { WeeklyLeaveOverlay } from "@/types/schedule";
 
@@ -34,10 +32,8 @@ export function OwnerLeaveApprovalView({
   onLeaveApproved,
   onLeaveRejected,
 }: OwnerLeaveApprovalViewProps) {
-  const todayStr = useMemo(() => getTodayYmdClient(), []);
-  const [requests, setRequests] = useState<MockLeaveItem[]>(() =>
-    buildMockOwnerLeaves(todayStr),
-  );
+  const [requests, setRequests] = useState<LeaveItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"all" | LeaveRequestStatus>(
     "pending",
   );
@@ -48,6 +44,30 @@ export function OwnerLeaveApprovalView({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    kurirApi
+      .leaves()
+      .then((res) => {
+        if (!active) return;
+        setRequests(res.requests ?? []);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setFeedback(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat daftar pengajuan izin.",
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const counts = useMemo(
     () => ({
@@ -88,47 +108,46 @@ export function OwnerLeaveApprovalView({
     [requests, selectedId],
   );
 
-  function handleDecision(
+  async function handleDecision(
     decision: "approved" | "rejected",
     noteText: string,
   ) {
     if (!selectedRequest || selectedRequest.status !== "pending") return;
-    const nowIso = new Date().toISOString();
-    setRequests((prev) =>
-      prev.map((r) =>
-        r.id === selectedRequest.id
-          ? {
-              ...r,
-              status: decision,
-              reviewedBy: "Owner",
-              reviewedAt: nowIso,
-              reviewNote: noteText.trim() || null,
-              updatedAt: nowIso,
-            }
-          : r,
-      ),
-    );
-    if (decision === "approved") {
-      onLeaveApproved?.({
-        id: selectedRequest.id,
-        courierId: selectedRequest.courierId,
-        courierName: selectedRequest.courierName,
-        startDate: selectedRequest.startDate,
-        endDate: selectedRequest.endDate,
-        type: selectedRequest.type,
-        status: "approved",
-        reason: selectedRequest.reason,
-        reviewNote: noteText.trim() || null,
-      });
-    } else {
-      onLeaveRejected?.(selectedRequest.id);
+    try {
+      const res = await kurirApi.reviewLeave(
+        selectedRequest.id,
+        decision,
+        noteText.trim() || undefined,
+      );
+      setRequests((prev) =>
+        prev.map((r) => (r.id === selectedRequest.id ? res.request : r)),
+      );
+      if (decision === "approved") {
+        onLeaveApproved?.({
+          id: selectedRequest.id,
+          courierId: selectedRequest.courierId,
+          courierName: selectedRequest.courierName,
+          startDate: selectedRequest.startDate,
+          endDate: selectedRequest.endDate,
+          type: selectedRequest.type,
+          status: "approved",
+          reason: selectedRequest.reason,
+          reviewNote: noteText.trim() || null,
+        });
+      } else {
+        onLeaveRejected?.(selectedRequest.id);
+      }
+      setFeedback(
+        decision === "approved"
+          ? `Pengajuan izin ${selectedRequest.courierName} disetujui dan langsung tercatat pada jadwal & papan kesesuaian.`
+          : `Pengajuan izin ${selectedRequest.courierName} ditolak. Jadwal shift tetap berlaku normal.`,
+      );
+      setSelectedId(null);
+    } catch (err) {
+      setFeedback(
+        err instanceof Error ? err.message : "Gagal memproses keputusan izin.",
+      );
     }
-    setFeedback(
-      decision === "approved"
-        ? `Pengajuan izin ${selectedRequest.courierName} disetujui dan langsung tercatat pada jadwal & papan kesesuaian.`
-        : `Pengajuan izin ${selectedRequest.courierName} ditolak. Jadwal shift tetap berlaku normal.`,
-    );
-    setSelectedId(null);
   }
 
   return (
@@ -144,13 +163,11 @@ export function OwnerLeaveApprovalView({
               <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
                 Pusat Persetujuan Izin &amp; Cuti
               </p>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-fixed/50 text-on-primary-fixed-variant border border-primary/15">
-                <Sparkles className="w-3 h-3" />
-                Data Tiruan
-              </span>
             </div>
             <h2 className="font-headline font-bold text-lg text-on-surface mt-0.5">
-              {counts.pending} Pengajuan Menunggu Tinjauan
+              {loading
+                ? "Memuat pengajuan..."
+                : `${counts.pending} Pengajuan Menunggu Tinjauan`}
             </h2>
             <p className="text-xs text-secondary mt-0.5">
               Izin yang disetujui otomatis tampil pada jadwal mingguan dan tidak

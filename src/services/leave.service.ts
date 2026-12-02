@@ -7,7 +7,7 @@ import {
   rtdbGet,
   rtdbMultiUpdate,
 } from "@/lib/firebase-rtdb";
-import { addDaysYmd } from "@/lib/mock-schedules";
+import { addDaysYmd } from "@/lib/schedule-helpers";
 import { hasPermission } from "@/lib/permissions";
 import { createAuditLogEntry } from "@/services/auth.service";
 import type {

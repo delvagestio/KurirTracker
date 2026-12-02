@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () => {
+test.describe.serial("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () => {
+  let e2eCourierEmployeeId = "";
+
   test("invalid credentials return 401 and display accessible alert", async ({
     page,
   }) => {
@@ -25,9 +27,73 @@ test.describe("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () => {
     await expect(alert).toHaveAttribute("role", "alert");
   });
 
-  test("courier mobile flow (390x844, reducedMotion): demo login, RBAC 403 check, GPS + SVG clock-in & clock-out, and logout", async ({
+  test("courier mobile flow (390x844, reducedMotion): login, RBAC 403 check, GPS + SVG clock-in & clock-out, and logout", async ({
     browser,
+    request,
+    baseURL,
   }) => {
+    const origin = new URL(baseURL || "http://127.0.0.1:3000").origin;
+    const ownerLoginRes = await request.post("/api/kurir/auth/login", {
+      headers: { Origin: origin },
+      data: {
+        identifier: "owner@kurirtrack.id",
+        password: "password123",
+      },
+    });
+    expect(ownerLoginRes.status()).toBe(200);
+
+    const createCourierRes = await request.post("/api/kurir/couriers", {
+      headers: { Origin: origin },
+      data: {
+        name: "Budi Santoso",
+        email: "budi.e2e@kurirtrack.id",
+        phone: "081234567890",
+        area: "Jakarta Selatan (Hub Ampera)",
+        vehicle: "Motor - B 4821 SXT",
+        dailyRate: 150000,
+        temporaryPassword: "password123",
+        workLocation: {
+          name: "Hub Ampera",
+          lat: -6.26152,
+          lng: 106.81064,
+          radiusMeters: 200,
+        },
+        checkpoints: [
+          {
+            name: "Hub Ampera",
+            lat: -6.26152,
+            lng: 106.81064,
+            radiusMeters: 200,
+            purpose: "both",
+            active: true,
+          },
+        ],
+      },
+    });
+
+    if (createCourierRes.status() === 201) {
+      const createdJson = (await createCourierRes.json()) as {
+        courier: { employeeId: string };
+      };
+      e2eCourierEmployeeId = createdJson.courier.employeeId;
+    } else {
+      expect(createCourierRes.status()).toBe(409);
+      const listRes = await request.get("/api/kurir/couriers");
+      expect(listRes.status()).toBe(200);
+      const listJson = (await listRes.json()) as {
+        couriers: Array<{ email: string; employeeId: string }>;
+      };
+      const existing = listJson.couriers.find(
+        (c) => c.email === "budi.e2e@kurirtrack.id",
+      );
+      expect(existing).toBeTruthy();
+      e2eCourierEmployeeId = existing!.employeeId;
+    }
+
+    await request.post("/api/kurir/auth/logout", {
+      headers: { Origin: origin },
+    });
+
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       reducedMotion: "reduce",
@@ -51,14 +117,21 @@ test.describe("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/login$/);
 
-    // Login as Kurir (KTR-2048 - Budi Santoso)
+    // Login as Kurir (created via Owner API - Budi Santoso) using email; verify clean UI + Tab order
     await expect(page.getByTestId("forgot-password-btn")).toBeVisible();
     await expect(page.getByTestId("create-account-btn")).toBeVisible();
-    await page.fill("#login-identifier", "KTR-2048");
+    await expect(page.getByTestId("identity-kind-badge")).toHaveCount(0);
+    await page.fill("#login-identifier", "budi.e2e@kurirtrack.id");
+    await page.locator("#login-identifier").press("Tab");
+    await expect(page.locator("#login-password")).toBeFocused();
     await page.fill("#login-password", "password123");
     await page.getByTestId("login-submit-btn").click();
 
     await expect(page).toHaveURL(/\/beranda$/);
+    await expect(page.locator("header")).toHaveCount(0);
+    await expect(page.getByTestId("profile-completeness-banner")).toHaveCount(
+      0,
+    );
     await expect(page.getByText("Budi Santoso")).toBeVisible();
     await expect(page.getByTestId("courier-shift-status")).toContainText(
       "Belum Clock-In",
@@ -67,17 +140,16 @@ test.describe("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () => {
     await expect(page.getByTestId("beranda-start-time")).toContainText("-");
     await expect(page.getByTestId("beranda-end-time")).toContainText("-");
 
-    // Mobile bottom navigation has exactly 3 items: Beranda, Clock-In, Profil
-    const mobileNavLinks = page
-      .getByRole("navigation", { name: "Navigasi Bawah" })
-      .getByRole("link");
-    await expect(mobileNavLinks).toHaveCount(3);
-    await expect(mobileNavLinks.nth(0)).toContainText("Beranda");
-    await expect(mobileNavLinks.nth(0)).toHaveAttribute("href", "/beranda");
-    await expect(mobileNavLinks.nth(1)).toContainText("Clock-In");
-    await expect(mobileNavLinks.nth(1)).toHaveAttribute("href", "/clock-in");
-    await expect(mobileNavLinks.nth(2)).toContainText("Profil");
-    await expect(mobileNavLinks.nth(2)).toHaveAttribute("href", "/profil");
+    // Courier UI is clean: no multi-tab bottom nav, only floating Checkpoint dock
+    await expect(
+      page.getByRole("navigation", { name: "Navigasi Bawah" }),
+    ).toHaveCount(0);
+    await expect(page.getByTestId("floating-checkpoint-btn")).toBeVisible();
+    await expect(page.getByTestId("floating-checkpoint-btn")).toContainText(
+      "Checkpoint",
+    );
+    await expect(page.getByText("Ringkasan Performa")).toHaveCount(0);
+    await expect(page.getByTestId("see-all-attendance-btn")).toBeVisible();
 
     // Verify HttpOnly session cookie is set and inaccessible to document.cookie
     const cookies = await context.cookies();
@@ -162,7 +234,7 @@ test.describe("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () => {
     await page.getByTestId("submit-attendance-btn").click();
     expect((await clockInResPromise).status()).toBe(201);
 
-    // Home status updates in real time to "Sedang Bertugas" and middle nav switches to Clock-Out
+    // Home status updates in real time to "Sedang Bertugas" and Clock-Out button unlocks
     await expect(page).toHaveURL(/\/beranda$/);
     await expect(page.getByTestId("courier-shift-status")).toContainText(
       "Sedang Bertugas",
@@ -171,16 +243,9 @@ test.describe("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () => {
     await expect(page.getByTestId("beranda-end-time")).toContainText("-");
     await expect(page.getByTestId("start-clock-in-btn")).toBeDisabled();
     await expect(page.getByTestId("start-clock-out-btn")).toBeEnabled();
-    await expect(page.getByTestId("mobile-nav-clock")).toContainText(
-      "Clock-Out",
-    );
-    await expect(page.getByTestId("mobile-nav-clock")).toHaveAttribute(
-      "href",
-      "/clock-out",
-    );
 
     // Perform Clock-Out with valid geo-tagging + SVG fallback
-    await page.getByTestId("mobile-nav-clock").click();
+    await page.getByTestId("start-clock-out-btn").click();
     await expect(page).toHaveURL(/\/clock-out$/);
     await expect(page.getByTestId("gps-status-section")).toHaveAttribute(
       "data-gps-status",
@@ -207,19 +272,70 @@ test.describe("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () => {
     );
     await expect(page.getByTestId("beranda-start-time")).toContainText("WIB");
     await expect(page.getByTestId("beranda-end-time")).toContainText("WIB");
-    await expect(page.getByTestId("mobile-nav-clock")).toContainText(
-      "Clock-In",
+
+    // Open Scan Checkpoint via floating dock -> free geo-tagging works outside Hub radius
+    await context.setGeolocation({
+      latitude: -6.195,
+      longitude: 106.823,
+      accuracy: 10,
+    });
+    await page.getByTestId("floating-checkpoint-btn").click();
+    await expect(page).toHaveURL(/\/checkpoint$/);
+    await expect(page.getByTestId("checkpoint-gps-section")).toHaveAttribute(
+      "data-gps-status",
+      "ready",
     );
-    await expect(page.getByTestId("mobile-nav-clock")).toHaveAttribute(
-      "href",
-      "/clock-in",
+    await page.fill("#checkpoint-label", "Drop Point Thamrin");
+    await page.fill("#checkpoint-note", "Paket tiba di titik transit");
+    await page.getByTestId("capture-checkpoint-btn").click();
+    const checkpointPostPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/kurir/checkpoints") &&
+        res.request().method() === "POST",
+    );
+    await page.getByTestId("submit-checkpoint-btn").click();
+    expect((await checkpointPostPromise).status()).toBe(201);
+    await expect(page.getByTestId("checkpoint-save-success")).toBeVisible();
+    await page.getByTestId("page-back-btn").click();
+    await expect(page).toHaveURL(/\/beranda$/);
+
+    // Open full Attendance History via "Lihat Semua" and return via Back button
+    await page.getByTestId("see-all-attendance-btn").click();
+    await expect(page).toHaveURL(/\/riwayat$/);
+    await expect(page.getByTestId("courier-history-view")).toBeVisible();
+    await page.getByTestId("page-back-btn").click();
+    await expect(page).toHaveURL(/\/beranda$/);
+
+    // Open Profile via Quick Menu, upload profile photo, verify Back button, and Logout
+    await page.getByTestId("quick-menu-profil").click();
+    await expect(page).toHaveURL(/\/profil$/);
+    await expect(page.getByTestId("page-back-btn")).toBeVisible();
+    await expect(page.getByTestId("profile-completeness-banner")).toBeVisible();
+    await expect(page.getByTestId("profile-employee-id")).toHaveText(
+      e2eCourierEmployeeId,
+    );
+    await expect(page.getByText("Koneksi Penyimpanan & Sesi")).toHaveCount(0);
+
+    const avatarPatchPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/kurir/profile") &&
+        res.request().method() === "PATCH",
+    );
+    const samplePngBuffer = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    await page.getByTestId("avatar-file-input").setInputFiles({
+      name: "courier-avatar.png",
+      mimeType: "image/png",
+      buffer: samplePngBuffer,
+    });
+    expect((await avatarPatchPromise).status()).toBe(200);
+    await expect(page.getByTestId("profile-avatar-img")).toHaveAttribute(
+      "src",
+      /^data:image\/(jpeg|png);base64,/,
     );
 
-    // Open Profile and Logout -> clears HttpOnly cookie & RTDB session
-    await page.getByRole("link", { name: "Buka Profil" }).click();
-    await expect(page).toHaveURL(/\/profil$/);
-    await expect(page.getByText("KTR-2048")).toBeVisible();
-    await expect(page.getByText("Koneksi Penyimpanan & Sesi")).toHaveCount(0);
     await page.getByTestId("logout-btn").click();
 
     await expect(page).toHaveURL(/\/login$/);
@@ -260,6 +376,10 @@ test.describe("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () => {
       page.getByRole("heading", { name: "Dashboard Owner" }),
     ).toBeVisible();
     await expect(page.getByText("SLA Compliance")).toBeVisible();
+    // Verify uploaded courier profile photo renders on Owner Dashboard (not SVG initials)
+    await expect(
+      page.locator('img[alt="Budi Santoso"]').first(),
+    ).toHaveAttribute("src", /^data:image\/(jpeg|png);base64,/);
 
     // Check vector map cluster has <= 6 pins
     const mapCard = page.getByTestId("map-cluster-card");
@@ -315,7 +435,34 @@ test.describe("KurirTracker PRD v2 E2E (Firebase RTDB Local Store)", () => {
     expect(csvPayload.status).toBe(200);
     expect(csvPayload.contentType).toContain("text/csv");
     expect(csvPayload.body).toContain("Tanggal,ID Kurir,Nama Kurir");
-    expect(csvPayload.body).toContain("KTR-2048");
+    expect(csvPayload.body).toContain(e2eCourierEmployeeId);
+
+    // Navigate to Kurir management & create a Shift Profile in RTDB
+    await page
+      .getByRole("navigation", { name: "Navigasi Owner" })
+      .getByRole("link", { name: "Kurir" })
+      .click();
+    await expect(page).toHaveURL(/\/kurir$/);
+    await expect(page.getByText("Budi Santoso")).toBeVisible();
+
+    await page.getByTestId("owner-tab-shift-profiles").click();
+    await page.getByTestId("create-shift-profile-btn").click();
+    await expect(page.getByTestId("shift-profile-form")).toBeVisible();
+    await page.fill("#sp-name", "Shift Tendean");
+    await page.fill("#sp-start", "09:00");
+    await page.fill("#sp-end", "18:00");
+    await page.fill("#sp-loc-name", "Hub Tendean");
+
+    const createSpPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/kurir/shift-profiles") &&
+        res.request().method() === "POST",
+    );
+    await page.getByTestId("save-shift-profile-btn").click();
+    expect((await createSpPromise).status()).toBe(201);
+    await expect(
+      page.getByRole("heading", { name: "Shift Tendean" }),
+    ).toBeVisible();
 
     // Logout via Profile tab
     await page

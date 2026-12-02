@@ -16,8 +16,13 @@ delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
 const permissions = await import("../src/lib/permissions.ts");
 const authService = await import("../src/services/auth.service.ts");
+const courierService = await import(
+  "../src/services/courier-settings.service.ts"
+);
 const kurirService = await import("../src/services/kurir.service.ts");
 const validators = await import("../src/validators/kurir.ts");
+
+let createdCourier = null;
 
 const SAMPLE_SVG_PHOTO =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MCIgaGVpZ2h0PSI4MCI+PHJlY3Qgd2lkdGg9IjgwIiBoZWlnaHQ9IjgwIiBmaWxsPSIjMGY3NjZlIi8+PC9zdmc+";
@@ -69,15 +74,64 @@ test("normalizeLoginKey normalizes email, phone, employeeId and sanitizes illega
   assert.ok(hostileKey.includes("~7e"));
 });
 
-test("seeded local RTDB never stores plaintext passwords in users and populates scrypt credentials + userIndex", async () => {
+test("parseServiceAccountCredential supports raw JSON, base64 JSON, and split Vercel env vars", () => {
+  const sample = {
+    project_id: "kurirtracker",
+    client_email: "firebase-adminsdk@kurirtracker.iam.gserviceaccount.com",
+    private_key: "-----BEGIN PRIVATE KEY-----\\nLINE2\\n-----END PRIVATE KEY-----\\n",
+  };
+
+  const fromRaw = rtdb.parseServiceAccountCredential({
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify(sample),
+  });
+  assert.equal(fromRaw?.projectId, "kurirtracker");
+  assert.equal(fromRaw?.clientEmail, sample.client_email);
+  assert.ok(fromRaw?.privateKey?.includes("\nLINE2\n"));
+
+  const fromBase64 = rtdb.parseServiceAccountCredential({
+    FIREBASE_SERVICE_ACCOUNT_JSON: Buffer.from(
+      JSON.stringify(sample),
+      "utf8",
+    ).toString("base64"),
+  });
+  assert.equal(fromBase64?.projectId, "kurirtracker");
+  assert.ok(fromBase64?.privateKey?.includes("\nLINE2\n"));
+
+  const fromSplit = rtdb.parseServiceAccountCredential({
+    FIREBASE_PROJECT_ID: "kurirtracker",
+    FIREBASE_CLIENT_EMAIL: sample.client_email,
+    FIREBASE_PRIVATE_KEY: sample.private_key,
+  });
+  assert.equal(fromSplit?.projectId, "kurirtracker");
+  assert.equal(fromSplit?.clientEmail, sample.client_email);
+  assert.ok(fromSplit?.privateKey?.includes("\nLINE2\n"));
+
+  assert.equal(rtdb.parseServiceAccountCredential({}), null);
+});
+
+test("seeded local RTDB bootstraps owner and delvagestio only without dummy operational data and populates scrypt credentials + userIndex", async () => {
   await rtdb.ensureRtdbSeeded();
   assert.equal(rtdb.getStorageMode(), "local-rtdb-json");
 
   const users = await rtdb.rtdbGet("users");
   const credentials = await rtdb.rtdbGet("credentials");
   const userIndex = await rtdb.rtdbGet("userIndex");
+  const attendance = await rtdb.rtdbGet("attendance");
+  const activeShifts = await rtdb.rtdbGet("activeShifts");
+  const dailySummary = await rtdb.rtdbGet("dailySummary");
+  const courierSettings = await rtdb.rtdbGet("courierSettings");
+  const shiftProfiles = await rtdb.rtdbGet("shiftProfiles");
 
-  assert.ok(users && Object.keys(users).length >= 5);
+  // Bootstrap hanya 2 akun inti (owner + delvagestio), nol data dummy absensi/jadwal/shift
+  assert.equal(Object.keys(users || {}).length, 2);
+  assert.ok(users["usr-owner-1"]);
+  assert.ok(users["usr-delvagestio"]);
+  assert.equal(Object.keys(attendance || {}).length, 0);
+  assert.equal(Object.keys(activeShifts || {}).length, 0);
+  assert.equal(Object.keys(dailySummary || {}).length, 0);
+  assert.equal(Object.keys(courierSettings || {}).length, 0);
+  assert.equal(Object.keys(shiftProfiles || {}).length, 0);
+
   for (const [uid, user] of Object.entries(users)) {
     assert.equal(
       "password" in user,
@@ -95,16 +149,57 @@ test("seeded local RTDB never stores plaintext passwords in users and populates 
     "usr-owner-1",
   );
   assert.equal(
-    userIndex[rtdb.normalizeLoginKey("0812-3456-7890")]?.userId,
-    "usr-kurir-1",
+    userIndex[rtdb.normalizeLoginKey("delvagestio")]?.userId,
+    "usr-delvagestio",
+  );
+
+  // Create real courier via courierService for subsequent tests
+  const ownerLogin = await authService.loginWithCredentials(
+    "owner@kurirtrack.id",
+    "password123",
+  );
+  assert.ok(ownerLogin);
+  const res = await courierService.createManagedCourier(ownerLogin.user, {
+    name: "Budi Unit",
+    email: "budi.unit@kurirtrack.id",
+    phone: "081234567890",
+    area: "Jakarta Selatan (Hub Ampera)",
+    vehicle: "Motor - B 4821 SXT",
+    dailyRate: 150000,
+    temporaryPassword: "password123",
+    workLocation: {
+      name: "Hub Ampera",
+      lat: -6.26152,
+      lng: 106.81064,
+      radiusMeters: 200,
+    },
+    checkpoints: [
+      {
+        name: "Hub Ampera",
+        lat: -6.26152,
+        lng: 106.81064,
+        radiusMeters: 200,
+        purpose: "both",
+        active: true,
+      },
+    ],
+  });
+  assert.equal("courier" in res, true);
+  createdCourier = res.courier;
+  await authService.logoutSession(ownerLogin.token);
+
+  const updatedUserIndex = await rtdb.rtdbGet("userIndex");
+  assert.equal(
+    updatedUserIndex[rtdb.normalizeLoginKey("0812-3456-7890")]?.userId,
+    createdCourier.id,
   );
   assert.equal(
-    userIndex[rtdb.normalizeLoginKey("KTR-2048")]?.userId,
-    "usr-kurir-1",
+    updatedUserIndex[rtdb.normalizeLoginKey(createdCourier.employeeId)]?.userId,
+    createdCourier.id,
   );
 });
 
-test("login supports email, phone, and employeeId via userIndex; sessions store tokenHash, expire cleanly, and revoke on logout", async () => {
+test("login supports email and username only (rejects phone and employeeId); sessions store tokenHash, expire cleanly, and revoke on logout", async () => {
   const invalid = await authService.loginWithCredentials(
     "owner@kurirtrack.id",
     "wrong-password",
@@ -135,23 +230,28 @@ test("login supports email, phone, and employeeId via userIndex; sessions store 
   assert.equal(verified.user.id, "usr-owner-1");
   assert.equal(verified.session.sessionId, byEmail.sessionId);
 
+  const byUsername = await authService.loginWithCredentials(
+    "delvagestio",
+    "password123",
+  );
+  assert.ok(byUsername);
+  assert.equal(byUsername.user.id, "usr-delvagestio");
+
   const byPhone = await authService.loginWithCredentials(
     "0812-3456-7890",
     "password123",
   );
-  assert.ok(byPhone);
-  assert.equal(byPhone.user.id, "usr-kurir-1");
+  assert.equal(byPhone, null);
 
   const byEmpId = await authService.loginWithCredentials(
-    "ktr-2048",
+    createdCourier.employeeId.toLowerCase(),
     "password123",
   );
-  assert.ok(byEmpId);
-  assert.equal(byEmpId.user.id, "usr-kurir-1");
+  assert.equal(byEmpId, null);
 
   // Short-lived session expires and gets auto-deleted from RTDB
   const shortLived = await authService.loginWithCredentials(
-    "KTR-2048",
+    createdCourier.email,
     "password123",
     { ttlMs: 10 },
   );
@@ -231,7 +331,7 @@ test("RBAC permissions matrix enforces kurir vs owner boundaries", () => {
 
 test("atomic multi-path clock-in & clock-out update attendance, activeShifts, dailySummary, and auditLog", async () => {
   const loginRes = await authService.loginWithCredentials(
-    "KTR-2048",
+    createdCourier.email,
     "password123",
   );
   assert.ok(loginRes);
@@ -338,7 +438,7 @@ test("SLA calculation, owner-only slaConfig updates, attendance scoping, and CSV
   assert.equal(late.lateMinutes, 15);
 
   const kurirLogin = await authService.loginWithCredentials(
-    "KTR-2048",
+    createdCourier.email,
     "password123",
   );
   const ownerLogin = await authService.loginWithCredentials(
@@ -349,7 +449,7 @@ test("SLA calculation, owner-only slaConfig updates, attendance scoping, and CSV
 
   // Courier cannot view other couriers' attendance even if requesting courierId
   const kurirAtt = await kurirService.listAttendanceRecords(kurirLogin.user, {
-    courierId: "usr-kurir-2",
+    courierId: "usr-other-courier",
   });
   assert.ok(kurirAtt.records.every((r) => r.userId === kurirLogin.user.id));
 

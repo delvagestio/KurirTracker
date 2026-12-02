@@ -110,23 +110,26 @@ async function resolveUserIdByIdentifier(
   const indexed = await rtdbGet<UserIndexEntry | string>(
     `userIndex/${loginKey}`,
   );
+  if (
+    indexed &&
+    typeof indexed === "object" &&
+    (indexed.keyType === "phone" || indexed.keyType === "employeeId")
+  ) {
+    return null;
+  }
   const indexedUserId = extractUserIdFromIndex(indexed);
   if (indexedUserId) {
     return indexedUserId;
   }
 
   // Fallback kompatibilitas jika node userIndex belum terisi untuk pengguna tertentu
+  // Login dibatasi hanya menggunakan email atau username.
   const usersMap =
     (await rtdbGet<Record<string, Record<string, unknown>>>("users")) || {};
   for (const [uid, rawUser] of Object.entries(usersMap)) {
     if (!rawUser || typeof rawUser !== "object") continue;
     const normalized = normalizeUser(rawUser, uid);
-    const candidates = [
-      normalized.email,
-      normalized.phone,
-      normalized.employeeId,
-      normalized.username || "",
-    ];
+    const candidates = [normalized.email, normalized.username || ""];
     if (candidates.some((c) => c && normalizeLoginKey(c) === loginKey)) {
       const backfillEntries = buildUserIndexEntries(normalized);
       const updates: Record<string, unknown> = {};
@@ -177,6 +180,13 @@ export async function loginWithCredentials(
   }
 
   const user = normalizeUser(rawUser, userId);
+  const loginKey = normalizeLoginKey(identifier);
+  const allowedKeys = [user.email, user.username || ""]
+    .filter(Boolean)
+    .map((val) => normalizeLoginKey(val));
+  if (!allowedKeys.includes(loginKey)) {
+    return null;
+  }
   if (!user.statusAktif) {
     return null;
   }

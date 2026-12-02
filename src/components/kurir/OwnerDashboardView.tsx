@@ -399,7 +399,7 @@ export function OwnerDashboardView({
                             <img
                               src={rec.avatarUrl}
                               alt={rec.courierName}
-                              className="w-8 h-8 rounded-lg object-cover shrink-0"
+                              className="w-9 h-9 rounded-full object-cover border border-surface-variant/70 bg-surface-container-low shrink-0"
                             />
                             <div>
                               <p className="font-semibold text-on-surface">
@@ -609,7 +609,7 @@ export function OwnerDashboardView({
                       <img
                         src={c.avatarUrl}
                         alt={c.name}
-                        className="w-8 h-8 rounded-lg object-cover shrink-0"
+                        className="w-9 h-9 rounded-full object-cover border border-surface-variant/70 bg-surface-container-low shrink-0"
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-on-surface truncate">

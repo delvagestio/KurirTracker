@@ -15,13 +15,13 @@ import {
 } from "@/components/kurir/LeaveStatusBadge";
 import { formatDateId, formatTimeWib } from "@/lib/kurir-client-api";
 import {
+  addDaysYmd,
   countDaysInclusive,
-  type MockLeaveItem,
-} from "@/lib/mock-leave-requests";
-import { addDaysYmd } from "@/lib/mock-schedules";
+  type LeaveItem,
+} from "@/lib/schedule-helpers";
 
 interface OwnerLeaveReviewDrawerProps {
-  request: MockLeaveItem;
+  request: LeaveItem;
   onDecision: (decision: "approved" | "rejected", reviewNote: string) => void;
   onClose: () => void;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -10,12 +11,12 @@ import {
   Clock,
   Eye,
   EyeOff,
-  Loader2,
   Lock,
   MapPin,
   RefreshCw,
 } from "lucide-react";
 import { CameraSelfie } from "@/components/kurir/CameraSelfie";
+import type { GeoMapTarget } from "@/components/kurir/RealtimeGeoMap";
 import {
   formatDateId,
   formatTimeWib,
@@ -30,6 +31,18 @@ import type {
   SlaConfig,
 } from "@/types/kurir";
 import type { MyScheduleOverviewResponse } from "@/types/schedule";
+
+const RealtimeGeoMap = dynamic(
+  () => import("@/components/kurir/RealtimeGeoMap"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-60 bg-slate-100 animate-pulse flex items-center justify-center text-xs text-secondary">
+        Memuat peta lokasi realtime...
+      </div>
+    ),
+  },
+);
 
 type GpsStatus = "loading" | "ready" | "denied" | "unavailable";
 
@@ -67,9 +80,11 @@ export function ClockActionView({
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>("loading");
   const [gpsMessage, setGpsMessage] = useState<string | null>(null);
   const [coords, setCoords] = useState<ResolvedCoords | null>(null);
+  const [lastGpsUpdateAt, setLastGpsUpdateAt] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestSeqRef = useRef(0);
+  const watchIdRef = useRef<number | null>(null);
 
   const isOut = mode === "clock-out";
   const todayStr = getTodayYmdClient();
@@ -78,10 +93,30 @@ export function ClockActionView({
     () => mySchedule?.checkpoints ?? [],
     [mySchedule?.checkpoints],
   );
+  const purposeCheckpoints = useMemo(
+    () =>
+      checkpoints.filter(
+        (cp) => cp.active && (cp.purpose === "both" || cp.purpose === mode),
+      ),
+    [checkpoints, mode],
+  );
   const workLocation = mySchedule?.workLocation ?? null;
 
-  const requestCurrentPosition = useCallback(
+  const stopGpsWatch = useCallback(() => {
+    if (
+      watchIdRef.current !== null &&
+      typeof navigator !== "undefined" &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+  }, []);
+
+  const startGpsWatch = useCallback(
     (seq: number) => {
+      stopGpsWatch();
+
       if (typeof navigator === "undefined" || !navigator.geolocation) {
         queueMicrotask(() => {
           if (requestSeqRef.current !== seq) return;
@@ -95,65 +130,71 @@ export function ClockActionView({
         return;
       }
 
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          if (requestSeqRef.current !== seq) return;
-          const lat = Number(pos.coords.latitude.toFixed(6));
-          const lng = Number(pos.coords.longitude.toFixed(6));
-          if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-            setCoords(null);
-            setPhotoDataUrl(null);
-            setGpsStatus("unavailable");
-            setGpsMessage(
-              "Koordinat GPS tidak valid. Silakan muat ulang lokasi.",
-            );
-            return;
-          }
-          const accuracy = Math.max(0, Math.round(pos.coords.accuracy || 10));
-          const check = verifyAttendanceLocation({
-            lat,
-            lng,
-            accuracy,
-            purpose: mode,
-            checkpoints,
-            workLocation,
-          });
-          if (
-            check.locationStatus === "outside_radius" ||
-            check.locationStatus === "location_unavailable"
-          ) {
-            setPhotoDataUrl(null);
-          }
-          setCoords({
-            lat,
-            lng,
-            accuracy,
-            addressLabel:
-              check.checkpointName || user.area || "Lokasi Terdeteksi GPS",
-          });
-          setGpsStatus("ready");
-          setGpsMessage(null);
-        },
-        (geoErr) => {
-          if (requestSeqRef.current !== seq) return;
+      const handleSuccess = (pos: GeolocationPosition) => {
+        if (requestSeqRef.current !== seq) return;
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
           setCoords(null);
           setPhotoDataUrl(null);
-          if (geoErr && geoErr.code === 1) {
-            setGpsStatus("denied");
-            setGpsMessage(
-              "Izin akses lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan browser/perangkat, lalu tekan Muat Ulang GPS.",
-            );
-          } else {
-            setGpsStatus("unavailable");
-            setGpsMessage(
-              "Sinyal GPS tidak tersedia atau waktu pencarian habis. Pastikan layanan lokasi aktif, lalu coba lagi.",
-            );
-          }
-        },
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 },
+          setGpsStatus("unavailable");
+          setGpsMessage(
+            "Koordinat GPS tidak valid. Silakan muat ulang lokasi.",
+          );
+          return;
+        }
+        const accuracy = Math.max(0, Math.round(pos.coords.accuracy || 10));
+        const check = verifyAttendanceLocation({
+          lat,
+          lng,
+          accuracy,
+          purpose: mode,
+          checkpoints,
+          workLocation,
+        });
+        if (
+          check.locationStatus === "outside_radius" ||
+          check.locationStatus === "location_unavailable"
+        ) {
+          setPhotoDataUrl(null);
+        }
+        setCoords({
+          lat,
+          lng,
+          accuracy,
+          addressLabel:
+            check.checkpointName || user.area || "Lokasi Terdeteksi GPS",
+        });
+        setLastGpsUpdateAt(new Date().toISOString());
+        setGpsStatus("ready");
+        setGpsMessage(null);
+      };
+
+      const handleError = (geoErr: GeolocationPositionError) => {
+        if (requestSeqRef.current !== seq) return;
+        setCoords(null);
+        setPhotoDataUrl(null);
+        if (geoErr && geoErr.code === 1) {
+          setGpsStatus("denied");
+          setGpsMessage(
+            "Izin akses lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan browser/perangkat, lalu tekan Muat Ulang GPS.",
+          );
+        } else {
+          setGpsStatus("unavailable");
+          setGpsMessage(
+            "Sinyal GPS tidak tersedia atau waktu pencarian habis. Pastikan layanan lokasi aktif, lalu coba lagi.",
+          );
+        }
+      };
+
+      // Pelacakan lokasi realtime berkelanjutan
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        handleSuccess,
+        handleError,
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
       );
     },
-    [checkpoints, mode, user.area, workLocation],
+    [checkpoints, mode, stopGpsWatch, user.area, workLocation],
   );
 
   const acquireGps = useCallback(() => {
@@ -161,17 +202,18 @@ export function ClockActionView({
     setGpsStatus("loading");
     setGpsMessage(null);
     setError(null);
-    requestCurrentPosition(seq);
-  }, [requestCurrentPosition]);
+    startGpsWatch(seq);
+  }, [startGpsWatch]);
 
   useEffect(() => {
     const seq = ++requestSeqRef.current;
-    requestCurrentPosition(seq);
+    startGpsWatch(seq);
     const seqRef = requestSeqRef;
     return () => {
       seqRef.current += 1;
+      stopGpsWatch();
     };
-  }, [requestCurrentPosition]);
+  }, [startGpsWatch, stopGpsWatch]);
 
   const locationCheck = useMemo(() => {
     if (!coords) return null;
@@ -184,6 +226,40 @@ export function ClockActionView({
       workLocation,
     });
   }, [coords, mode, checkpoints, workLocation]);
+
+  const nearestTarget = useMemo<GeoMapTarget | null>(() => {
+    if (locationCheck?.checkpointId) {
+      const matched = purposeCheckpoints.find(
+        (cp) => cp.id === locationCheck.checkpointId,
+      );
+      if (matched) {
+        return {
+          lat: matched.lat,
+          lng: matched.lng,
+          name: matched.name,
+          radiusMeters: matched.radiusMeters,
+        };
+      }
+    }
+    if (purposeCheckpoints[0]) {
+      const cp = purposeCheckpoints[0];
+      return {
+        lat: cp.lat,
+        lng: cp.lng,
+        name: cp.name,
+        radiusMeters: cp.radiusMeters,
+      };
+    }
+    if (workLocation) {
+      return {
+        lat: workLocation.lat,
+        lng: workLocation.lng,
+        name: workLocation.name,
+        radiusMeters: workLocation.radiusMeters,
+      };
+    }
+    return null;
+  }, [locationCheck, purposeCheckpoints, workLocation]);
 
   const locationStatus =
     gpsStatus === "loading"
@@ -294,58 +370,75 @@ export function ClockActionView({
   }
 
   return (
-    <div className="flex flex-col w-full px-4 py-4 space-y-4">
-      {/* Top Action Bar */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Kembali"
-            className="w-10 h-10 rounded-xl bg-surface-container-lowest border border-surface-variant/60 text-on-surface flex items-center justify-center shadow-xs active:scale-95 transition-transform shrink-0"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <h2 className="font-headline font-bold text-lg text-on-surface tracking-tight truncate">
-            {isOut ? "Clock-Out" : "Clock-In"}
-          </h2>
+    <div className="flex flex-col w-full pb-6">
+      {/* Full-Width Teal Hero Band */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white pt-5 pb-12 rounded-b-[32px] shadow-md">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-10 -right-10 w-40 h-40 rounded-full bg-teal-300/15 blur-2xl"
+        />
+        <div className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 space-y-3.5">
+          {/* Top Action Bar */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Kembali ke Beranda"
+                data-testid="page-back-btn"
+                className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shadow-xs active:scale-95 transition-all shrink-0"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
+                  Absensi Geo-Tagging &amp; Selfie
+                </p>
+                <h2 className="font-headline font-bold text-lg text-white tracking-tight truncate">
+                  {isOut ? "Clock-Out" : "Clock-In"}
+                </h2>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={acquireGps}
+              disabled={gpsStatus === "loading"}
+              aria-label="Muat Ulang Lokasi GPS"
+              data-testid="refresh-gps-btn"
+              className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shadow-xs transition-colors disabled:opacity-60 shrink-0"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${gpsStatus === "loading" ? "animate-spin" : ""}`}
+              />
+            </button>
+          </div>
+
+          {/* Date & Shift Summary */}
+          <div className="rounded-2xl bg-white/12 backdrop-blur-xs border border-white/15 px-3.5 py-2.5 space-y-1">
+            <div className="flex items-center gap-2 text-white">
+              <CalendarDays className="w-4 h-4 text-teal-200 shrink-0" />
+              <p className="font-headline font-bold text-sm">
+                Hari Ini, {formatDateId(todayStr)}
+              </p>
+            </div>
+            <p className="text-xs text-teal-100 flex items-center gap-2">
+              <Clock className="w-3.5 h-3.5 text-teal-200 shrink-0" />
+              <span className="truncate">{shiftSummaryText}</span>
+            </p>
+            {isOut && activeShift && (
+              <p className="text-[11px] text-emerald-200 font-mono font-semibold pl-5">
+                Masuk: {formatTimeWib(activeShift.clockInAt)} •{" "}
+                {activeShift.clockInAddress}
+              </p>
+            )}
+          </div>
         </div>
+      </section>
 
-        <button
-          type="button"
-          onClick={acquireGps}
-          disabled={gpsStatus === "loading"}
-          aria-label="Muat Ulang Lokasi GPS"
-          data-testid="refresh-gps-btn"
-          className="w-10 h-10 rounded-xl bg-surface-container-lowest border border-surface-variant/60 text-primary flex items-center justify-center shadow-xs hover:bg-surface-container-low transition-colors disabled:opacity-60 shrink-0"
-        >
-          <RefreshCw
-            className={`w-4 h-4 ${gpsStatus === "loading" ? "animate-spin" : ""}`}
-          />
-        </button>
-      </div>
+      <div className="max-w-2xl w-full mx-auto px-4 sm:px-6 -mt-6 relative z-20 space-y-4">
 
-      {/* Date & Shift Summary */}
-      <div className="space-y-1">
-        <div className="flex items-center gap-2 text-on-surface">
-          <CalendarDays className="w-4 h-4 text-primary shrink-0" />
-          <p className="font-headline font-bold text-sm">
-            Hari Ini, {formatDateId(todayStr)}
-          </p>
-        </div>
-        <p className="text-xs text-secondary flex items-center gap-2">
-          <Clock className="w-4 h-4 text-secondary shrink-0" />
-          <span className="truncate">{shiftSummaryText}</span>
-        </p>
-        {isOut && activeShift && (
-          <p className="text-[11px] text-primary font-mono font-semibold pl-6">
-            Masuk: {formatTimeWib(activeShift.clockInAt)} •{" "}
-            {activeShift.clockInAddress}
-          </p>
-        )}
-      </div>
-
-      {/* Langkah 1: Geo-Tagging Map Card */}
+      {/* Langkah 1: Realtime Geo-Tagging Map Card */}
       <section
         data-testid="gps-status-section"
         data-gps-status={gpsStatus}
@@ -353,7 +446,7 @@ export function ClockActionView({
         className="space-y-2.5"
       >
         <div
-          className={`relative w-full h-52 rounded-2xl overflow-hidden border bg-slate-100 shadow-xs ${
+          className={`relative w-full h-60 rounded-2xl overflow-hidden border bg-slate-100 shadow-xs ${
             isMapError
               ? "border-red-300"
               : isMapValid
@@ -361,56 +454,16 @@ export function ClockActionView({
                 : "border-surface-variant/70"
           }`}
         >
-          {/* Stylized Street Map SVG */}
-          <svg
-            className="absolute inset-0 w-full h-full"
-            fill="none"
-            preserveAspectRatio="none"
-            viewBox="0 0 400 220"
-            aria-hidden="true"
-          >
-            <rect fill="#EFECE6" width="400" height="220" />
-            <rect fill="#DBEAFE" x="28" y="92" width="46" height="58" rx="4" />
-            <path d="M0,48 L400,26" stroke="#FFFFFF" strokeWidth="10" />
-            <path d="M0,152 L400,192" stroke="#FFFFFF" strokeWidth="12" />
-            <path d="M84,0 L122,220" stroke="#FFFFFF" strokeWidth="9" />
-            <path d="M214,0 L188,220" stroke="#FFFFFF" strokeWidth="11" />
-            <path d="M318,0 L288,220" stroke="#FFFFFF" strokeWidth="8" />
-            <path d="M45,112 L385,78" stroke="#E2E8F0" strokeWidth="6" />
-          </svg>
-
-          {/* Geofence Ring */}
-          <div
-            className={`absolute left-1/2 top-[56%] -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border-2 border-dashed ${
-              isMapError
-                ? "border-red-400/70 bg-red-500/10"
-                : isMapValid
-                  ? "border-primary/60 bg-primary/10"
-                  : "border-amber-400/60 bg-amber-500/10"
-            }`}
+          <RealtimeGeoMap
+            lat={coords?.lat ?? null}
+            lng={coords?.lng ?? null}
+            accuracy={coords?.accuracy ?? null}
+            status={locationStatus}
+            workLocation={workLocation}
+            checkpoints={purposeCheckpoints}
+            nearestTarget={nearestTarget}
+            className="w-full h-60"
           />
-
-          {/* Center Pin */}
-          <div className="absolute left-1/2 top-[56%] -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center">
-            <div
-              className={`w-10 h-10 rounded-full border-2 border-white shadow-md flex items-center justify-center ${
-                isMapError
-                  ? "bg-red-600 text-white"
-                  : isMapValid
-                    ? "bg-primary-container text-white"
-                    : "bg-amber-500 text-white"
-              }`}
-            >
-              {gpsStatus === "loading" ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <MapPin className="w-5 h-5" />
-              )}
-            </div>
-            <span className="mt-1 px-2 py-0.5 rounded-full bg-white/95 text-[10px] font-semibold text-on-surface shadow-xs border border-black/5">
-              {user.area || "Lokasi Saya"}
-            </span>
-          </div>
 
           {/* Floating Status Card at Top of Map */}
           <div
@@ -445,11 +498,26 @@ export function ClockActionView({
                 {mapBannerText}
               </span>
             </div>
-            {coords && (
-              <span className="text-[11px] font-mono text-secondary shrink-0">
-                Akurasi: {coords.accuracy}m
-              </span>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {gpsStatus === "ready" && (
+                <span
+                  title={
+                    lastGpsUpdateAt
+                      ? `Diperbarui ${formatTimeWib(lastGpsUpdateAt)}`
+                      : "Pelacakan lokasi aktif"
+                  }
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[9px] font-bold text-emerald-700"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  LIVE
+                </span>
+              )}
+              {coords && (
+                <span className="text-[11px] font-mono text-secondary">
+                  Akurasi: {coords.accuracy}m
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Bottom-right Toggle Coordinates Button */}
@@ -469,8 +537,9 @@ export function ClockActionView({
           </button>
 
           {showCoords && coords && (
-            <div className="absolute bottom-2.5 left-2.5 z-20 rounded-lg bg-white/95 border border-surface-variant/70 px-2.5 py-1 text-[10px] font-mono font-semibold text-on-surface shadow-sm">
+            <div className="absolute bottom-2.5 right-13 z-20 rounded-lg bg-white/95 border border-surface-variant/70 px-2.5 py-1 text-[10px] font-mono font-semibold text-on-surface shadow-sm">
               {coords.lat.toFixed(6)}, {coords.lng.toFixed(6)}
+              {lastGpsUpdateAt ? ` · ${formatTimeWib(lastGpsUpdateAt)}` : ""}
             </div>
           )}
         </div>
@@ -585,6 +654,7 @@ export function ClockActionView({
               : "Simpan Clock-In"}
         </span>
       </button>
+      </div>
     </div>
   );
 }

@@ -13,6 +13,9 @@ delete process.env.FIREBASE_DATABASE_URL;
 delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
+const courierService = await import(
+  "../src/services/courier-settings.service.ts"
+);
 const scheduleService = await import("../src/services/schedule.service.ts");
 const leaveService = await import("../src/services/leave.service.ts");
 const complianceService = await import("../src/services/compliance.service.ts");
@@ -25,8 +28,18 @@ test("scheduleService creates, detects conflicts, updates, and soft-cancels shif
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
   const owner = users.find((u) => u.role === "owner");
-  const courier = users.find((u) => u.role === "kurir");
-  assert.ok(owner && courier);
+  assert.ok(owner);
+
+  const c1Res = await courierService.createManagedCourier(owner, {
+    name: "Kurir Jadwal 1",
+    email: "jadwal.1@kurir.local",
+    phone: "081255550001",
+    area: "Jakarta Pusat",
+    temporaryPassword: "TempPassword#1",
+  });
+  assert.equal("courier" in c1Res, true);
+  const rawC1 = await rtdb.rtdbGet(`users/${c1Res.courier.id}`);
+  const courier = rtdb.normalizeUser(rawC1, c1Res.courier.id);
 
   // Courier cannot create schedule
   const denied = await scheduleService.createShiftSchedule(courier, {
@@ -100,9 +113,22 @@ test("leaveService prevents overlapping pending/approved requests and allows re-
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
   const owner = users.find((u) => u.role === "owner");
-  const couriers = users.filter((u) => u.role === "kurir");
+  assert.ok(owner);
+
+  const c2Res = await courierService.createManagedCourier(owner, {
+    name: "Kurir Jadwal 2",
+    email: "jadwal.2@kurir.local",
+    phone: "081255550002",
+    area: "Jakarta Timur",
+    temporaryPassword: "TempPassword#1",
+  });
+  assert.equal("courier" in c2Res, true);
+
+  const couriers = Object.values(await rtdb.rtdbGet("users"))
+    .filter((u) => u.role === "kurir")
+    .map((u) => rtdb.normalizeUser(u, u.id));
   const [c1, c2] = couriers;
-  assert.ok(owner && c1 && c2);
+  assert.ok(c1 && c2);
 
   // Courier submits leave 2026-07-10 .. 2026-07-12
   const req1 = await leaveService.createLeaveRequest(c1, {

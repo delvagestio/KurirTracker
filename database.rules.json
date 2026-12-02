@@ -102,6 +102,19 @@
         ".write": false
       }
     },
+    "shiftProfiles": {
+      ".read": "auth != null",
+      ".write": false
+    },
+    "checkpointLogs": {
+      ".indexOn": ["userId", "tanggal", "waktu"],
+      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".write": false,
+      "$logId": {
+        ".read": "auth != null && (data.child('userId').val() == auth.uid || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+        ".write": false
+      }
+    },
     "passwordResets": {
       ".read": false,
       ".write": false,

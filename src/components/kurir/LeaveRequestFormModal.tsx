@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CalendarPlus, Send, X } from "lucide-react";
 import { formatDateId } from "@/lib/kurir-client-api";
 import {
+  addDaysYmd,
   countDaysInclusive,
   findOverlappingLeave,
-  type MockLeaveItem,
-} from "@/lib/mock-leave-requests";
-import { addDaysYmd } from "@/lib/mock-schedules";
+  type LeaveItem,
+} from "@/lib/schedule-helpers";
 import type { LeaveRequestType } from "@/types/kurir";
 
 export interface LeaveFormSubmission {
@@ -20,7 +20,7 @@ export interface LeaveFormSubmission {
 
 interface LeaveRequestFormModalProps {
   defaultDate: string;
-  existingRequests: MockLeaveItem[];
+  existingRequests: LeaveItem[];
   onSubmit: (values: LeaveFormSubmission) => void;
   onClose: () => void;
 }

@@ -14,7 +14,7 @@ import { formatDateId } from "@/lib/kurir-client-api";
 import type {
   CourierDayStatus,
   CourierScheduleDayItem,
-} from "@/lib/mock-courier-schedule";
+} from "@/lib/schedule-helpers";
 
 const STATUS_BADGE: Record<
   CourierDayStatus,

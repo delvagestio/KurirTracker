@@ -113,8 +113,19 @@ test("performClockIn & performClockOut enforce geo-tagging radius and record loc
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
   const owner = users.find((u) => u.role === "owner");
-  const courier = users.find((u) => u.role === "kurir");
-  assert.ok(owner && courier);
+  assert.ok(owner);
+
+  const created = await courierService.createManagedCourier(owner, {
+    name: "Kurir Bekasi",
+    email: "kurir.bekasi@kurir.local",
+    phone: "081288880001",
+    area: "Bekasi",
+    temporaryPassword: "TempPassword#1",
+  });
+  assert.equal("courier" in created, true);
+  const storedCourier = await rtdb.rtdbGet(`users/${created.courier.id}`);
+  assert.ok(storedCourier);
+  const courier = rtdb.normalizeUser(storedCourier, created.courier.id);
 
   // Configure courier checkpoint
   await courierService.updateManagedCourierSettings(owner, courier.id, {

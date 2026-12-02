@@ -1,31 +1,54 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Eye,
   MapPin,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { LocationStatusBadge } from "@/components/kurir/ComplianceStatusBadge";
 import { OwnerAttendanceLocationDetailModal } from "@/components/kurir/OwnerAttendanceLocationDetailModal";
-import { formatTimeWib, getTodayYmdClient } from "@/lib/kurir-client-api";
-import { getMockComplianceBoard } from "@/lib/mock-compliance";
+import {
+  formatTimeWib,
+  getTodayYmdClient,
+  kurirApi,
+} from "@/lib/kurir-client-api";
 import type {
   ComplianceBoardItem,
   LocationVerificationStatus,
 } from "@/types/compliance";
 
-export function LocationVerificationPanel() {
+interface LocationVerificationPanelProps {
+  items?: ComplianceBoardItem[];
+}
+
+export function LocationVerificationPanel({
+  items,
+}: LocationVerificationPanelProps) {
   const todayStr = useMemo(() => getTodayYmdClient(), []);
-  const board = useMemo(
-    () => getMockComplianceBoard(todayStr, todayStr),
-    [todayStr],
-  );
+  const [fetchedItems, setFetchedItems] = useState<ComplianceBoardItem[]>([]);
+
+  useEffect(() => {
+    if (items !== undefined) return;
+    let active = true;
+    kurirApi
+      .compliance({ date: todayStr })
+      .then((res) => {
+        if (active) setFetchedItems(res.items ?? []);
+      })
+      .catch(() => {
+        if (active) setFetchedItems([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [items, todayStr]);
+
+  const sourceItems = items ?? fetchedItems;
 
   const itemsWithAttendance = useMemo(
-    () => board.items.filter((i) => i.attendance !== null),
-    [board.items],
+    () => sourceItems.filter((i) => i.attendance !== null),
+    [sourceItems],
   );
 
   const [filter, setFilter] = useState<"all" | LocationVerificationStatus>(
@@ -74,10 +97,6 @@ export function LocationVerificationPanel() {
               <h3 className="font-headline font-bold text-base text-on-surface">
                 Verifikasi Lokasi Absensi
               </h3>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-fixed/50 text-on-primary-fixed-variant">
-                <Sparkles className="w-3 h-3" />
-                Data Tiruan
-              </span>
             </div>
             <p className="text-xs text-secondary mt-0.5">
               Tinjau absensi yang berada di luar radius checkpoint atau memiliki

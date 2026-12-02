@@ -4,7 +4,7 @@ import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   addDaysYmd,
   getMondayOfWeekYmd,
-} from "@/lib/mock-schedules";
+} from "@/lib/schedule-helpers";
 
 interface ScheduleWeekNavigatorProps {
   weekStart: string;

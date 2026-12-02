@@ -16,6 +16,9 @@ delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
 const complianceEngine = await import("../src/lib/compliance-engine.ts");
 const complianceService = await import("../src/services/compliance.service.ts");
+const courierService = await import(
+  "../src/services/courier-settings.service.ts"
+);
 const validators = await import("../src/validators/kurir.ts");
 
 test.after(() => {
@@ -136,9 +139,23 @@ test("getComplianceBoard & getCourierComplianceDetail enforce RBAC and aggregate
   const usersMap = await rtdb.rtdbGet("users");
   const allUsers = Object.values(usersMap);
   const owner = allUsers.find((u) => u.role === "owner");
-  const couriers = allUsers.filter((u) => u.role === "kurir");
   assert.ok(owner, "Seeded owner must exist");
-  assert.ok(couriers.length >= 3, "At least 3 seeded couriers must exist");
+
+  for (const idx of [1, 2, 3]) {
+    const res = await courierService.createManagedCourier(owner, {
+      name: `Kurir Compliance ${idx}`,
+      email: `compliance.${idx}@kurir.local`,
+      phone: `08126666000${idx}`,
+      area: "Jakarta Selatan",
+      temporaryPassword: "TempPassword#1",
+    });
+    assert.equal("courier" in res, true);
+  }
+
+  const couriers = Object.values(await rtdb.rtdbGet("users")).filter(
+    (u) => u.role === "kurir",
+  );
+  assert.ok(couriers.length >= 3, "At least 3 couriers must exist");
 
   const [c1, c2, c3] = couriers;
   const targetDate = "2026-01-15"; // Past date for deterministic absent/present/leave checks

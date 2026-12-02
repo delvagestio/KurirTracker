@@ -13,7 +13,7 @@ import {
   addDaysYmd,
   getMondayOfWeekYmd,
   getWeekDatesYmd,
-} from "@/lib/mock-schedules";
+} from "@/lib/schedule-helpers";
 import { hasPermission } from "@/lib/permissions";
 import { createAuditLogEntry } from "@/services/auth.service";
 import type {
@@ -543,7 +543,7 @@ export async function getMyScheduleOverview(
   const sla = normalizeSlaConfig(rawSla);
   const area = actor.area || "Area Operasional";
   const defaultShift = {
-    label: `Shift ${area}`,
+    label: rawSettings?.shiftProfileName || `Shift ${area}`,
     startTime:
       rawSettings?.defaultStartTime ||
       sla.targetMasuk ||

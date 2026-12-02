@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
   if (!result) {
     return withPrivateNoStore(
       NextResponse.json(
-        { error: "Nomor HP/Email/ID Karyawan atau kata sandi salah." },
+        { error: "Username/Email atau kata sandi salah." },
         { status: 401 },
       ),
     );

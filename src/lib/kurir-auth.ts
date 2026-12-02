@@ -115,6 +115,16 @@ function getAllowedOrigins(request: NextRequest): Set<string> {
   for (const configured of [
     process.env.APP_URL,
     process.env.NEXT_PUBLIC_APP_URL,
+    process.env.VERCEL_URL
+      ? process.env.VERCEL_URL.startsWith("http")
+        ? process.env.VERCEL_URL
+        : `https://${process.env.VERCEL_URL}`
+      : undefined,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL.startsWith("http")
+        ? process.env.VERCEL_PROJECT_PRODUCTION_URL
+        : `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined,
   ]) {
     if (!configured) continue;
     try {

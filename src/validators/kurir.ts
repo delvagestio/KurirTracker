@@ -3,6 +3,9 @@ import { z } from "zod";
 const PHOTO_DATA_URL_REGEX =
   /^data:image\/(png|jpeg|jpg|webp|svg\+xml)(?:;charset=utf-?8)?;(base64|utf8),/i;
 
+const AVATAR_DATA_URL_REGEX =
+  /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
+
 const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -16,7 +19,7 @@ export const loginSchema = z
     identifier: z
       .string()
       .trim()
-      .min(1, "Nomor HP/Email/ID Karyawan wajib diisi.")
+      .min(1, "Username atau Email wajib diisi.")
       .max(120, "Identitas terlalu panjang."),
     password: z
       .string()
@@ -310,6 +313,16 @@ export const courierCheckpointSchema = z
 export const createCourierSchema = z
   .object({
     name: z.string().trim().min(2, "Nama kurir minimal 2 karakter.").max(120),
+    username: z
+      .string()
+      .trim()
+      .min(3, "Username minimal 3 karakter.")
+      .max(40)
+      .regex(
+        /^[a-zA-Z0-9._-]+$/,
+        "Username hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.",
+      )
+      .optional(),
     email: z.string().trim().email("Format email tidak valid.").max(160),
     phone: z.string().trim().min(8, "Nomor HP minimal 8 digit.").max(24),
     employeeId: z.string().trim().min(2, "ID Karyawan minimal 2 karakter.").max(32).optional(),
@@ -344,6 +357,8 @@ export const updateCourierSettingsSchema = z
     area: z.string().trim().min(2).max(120).optional(),
     vehicle: z.string().trim().max(80).optional(),
     dailyRate: z.number().int().min(0).max(10_000_000).optional(),
+    shiftProfileId: z.string().trim().max(64).optional().nullable(),
+    shiftProfileName: z.string().trim().max(120).optional().nullable(),
     workDays: z.array(z.number().int().min(0).max(6)).min(1, "Minimal pilih 1 hari kerja.").max(7).optional(),
     defaultStartTime: z.string().regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM.").optional(),
     defaultEndTime: z.string().regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM.").optional(),
@@ -361,6 +376,87 @@ export const updateCourierSettingsSchema = z
     {
       message: "Jam selesai harus lebih besar dari jam mulai.",
       path: ["defaultEndTime"],
+    },
+  );
+
+export const updateManagedCourierProfileSchema = z
+  .object({
+    employeeId: z
+      .string()
+      .trim()
+      .min(3, "ID Karyawan minimal 3 karakter.")
+      .max(32, "ID Karyawan maksimal 32 karakter.")
+      .regex(
+        /^[a-zA-Z0-9._-]+$/,
+        "ID Karyawan hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.",
+      )
+      .optional(),
+    name: z.string().trim().min(2, "Nama minimal 2 karakter.").max(120).optional(),
+    username: z
+      .string()
+      .trim()
+      .min(3, "Username minimal 3 karakter.")
+      .max(40)
+      .regex(
+        /^[a-zA-Z0-9._-]+$/,
+        "Username hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.",
+      )
+      .optional(),
+    email: z.string().trim().email("Format email tidak valid.").max(160).optional(),
+    phone: z.string().trim().min(8, "Nomor HP minimal 8 digit.").max(24).optional(),
+    area: z.string().trim().min(2, "Area operasional minimal 2 karakter.").max(120).optional(),
+    vehicle: z.string().trim().max(80).optional(),
+    position: z.string().trim().min(2).max(120).optional(),
+    dailyRate: z.number().int().min(0).max(10_000_000).optional(),
+  })
+  .strict()
+  .refine((d) => Object.values(d).some((v) => v !== undefined), {
+    message: "Minimal satu data akun kurir harus diisi.",
+  });
+
+export const createShiftProfileSchema = z
+  .object({
+    name: z.string().trim().min(2, "Nama profil shift minimal 2 karakter.").max(120),
+    startTime: z.string().regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM."),
+    endTime: z.string().regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM."),
+    toleranceMinutes: z.number().int().min(0).max(180).default(15),
+    workDays: z
+      .array(z.number().int().min(0).max(6))
+      .min(1, "Minimal pilih 1 hari kerja.")
+      .max(7)
+      .default([1, 2, 3, 4, 5, 6]),
+    description: z.string().trim().max(300).optional().nullable(),
+    workLocation: courierWorkLocationSchema.optional().nullable(),
+  })
+  .strict()
+  .refine((d) => d.startTime < d.endTime, {
+    message: "Jam selesai shift harus lebih besar dari jam mulai shift.",
+    path: ["endTime"],
+  });
+
+export const updateShiftProfileSchema = z
+  .object({
+    name: z.string().trim().min(2, "Nama profil shift minimal 2 karakter.").max(120).optional(),
+    startTime: z.string().regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM.").optional(),
+    endTime: z.string().regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM.").optional(),
+    toleranceMinutes: z.number().int().min(0).max(180).optional(),
+    workDays: z
+      .array(z.number().int().min(0).max(6))
+      .min(1, "Minimal pilih 1 hari kerja.")
+      .max(7)
+      .optional(),
+    description: z.string().trim().max(300).optional().nullable(),
+    workLocation: courierWorkLocationSchema.optional().nullable(),
+  })
+  .strict()
+  .refine((d) => Object.values(d).some((v) => v !== undefined), {
+    message: "Minimal satu field profil shift harus diisi.",
+  })
+  .refine(
+    (d) => !d.startTime || !d.endTime || d.startTime < d.endTime,
+    {
+      message: "Jam selesai shift harus lebih besar dari jam mulai shift.",
+      path: ["endTime"],
     },
   );
 
@@ -448,7 +544,14 @@ export const updateProfileSchema = z
     avatarUrl: z
       .string()
       .trim()
-      .max(MAX_PHOTO_DATA_URL_LENGTH)
+      .max(
+        MAX_PHOTO_DATA_URL_LENGTH,
+        "Ukuran foto profil terlalu besar (maksimal ~450 KB setelah kompresi).",
+      )
+      .refine(
+        (val) => val === "/logo-icon.png" || AVATAR_DATA_URL_REGEX.test(val),
+        "Format foto profil tidak valid. Gunakan gambar JPG, PNG, atau WebP.",
+      )
       .optional(),
   })
   .strict()
@@ -489,10 +592,46 @@ export type LeaveRequestCreateInput = z.infer<typeof leaveRequestCreateSchema>;
 export type LeaveDecisionInput = z.infer<typeof leaveDecisionSchema>;
 export type CreateCourierInput = z.infer<typeof createCourierSchema>;
 export type UpdateCourierSettingsInput = z.infer<typeof updateCourierSettingsSchema>;
+export type UpdateManagedCourierProfileInput = z.infer<
+  typeof updateManagedCourierProfileSchema
+>;
+export type CreateShiftProfileInput = z.infer<typeof createShiftProfileSchema>;
+export type UpdateShiftProfileInput = z.infer<typeof updateShiftProfileSchema>;
 export type UpdateCourierStatusInput = z.infer<typeof updateCourierStatusSchema>;
 export type ResetCourierPasswordInput = z.infer<typeof resetCourierPasswordSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type RegisterCourierInput = z.infer<typeof registerCourierSchema>;
+export const checkpointScanSchema = z
+  .object({
+    photoDataUrl: z
+      .string()
+      .trim()
+      .min(20, "Foto checkpoint wajib diambil.")
+      .max(
+        MAX_PHOTO_DATA_URL_LENGTH,
+        "Ukuran foto checkpoint terlalu besar (maksimal ~450 KB).",
+      )
+      .regex(
+        PHOTO_DATA_URL_REGEX,
+        "Format foto checkpoint tidak valid (gunakan PNG/JPEG/WebP/SVG data URL).",
+      ),
+    lat: z
+      .number()
+      .finite("Koordinat latitude tidak valid.")
+      .min(-90, "Latitude minimal -90.")
+      .max(90, "Latitude maksimal 90."),
+    lng: z
+      .number()
+      .finite("Koordinat longitude tidak valid.")
+      .min(-180, "Longitude minimal -180.")
+      .max(180, "Longitude maksimal 180."),
+    accuracy: z.number().finite().min(0).max(100_000).optional().nullable(),
+    locationLabel: z.string().trim().max(120).optional().nullable(),
+    note: z.string().trim().max(300).optional().nullable(),
+  })
+  .strict();
+
+export type CheckpointScanInput = z.infer<typeof checkpointScanSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

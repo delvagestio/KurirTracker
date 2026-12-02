@@ -14,6 +14,7 @@ export const statement = {
   reports: ["read-any", "export-csv"],
   auditLog: ["read-any"],
   profile: ["read-own", "update-own"],
+  checkpoints: ["scan", "read-own", "read-any"],
 } as const;
 
 export type AppRole = UserRole;
@@ -38,6 +39,7 @@ export const ROLE_PERMISSIONS: Record<
     reports: [],
     auditLog: [],
     profile: ["read-own", "update-own"],
+    checkpoints: ["scan", "read-own"],
   },
   owner: {
     attendance: ["read-own", "read-any", "clock-in", "clock-out"],
@@ -49,6 +51,7 @@ export const ROLE_PERMISSIONS: Record<
     reports: ["read-any", "export-csv"],
     auditLog: ["read-any"],
     profile: ["read-own", "update-own"],
+    checkpoints: ["read-any"],
   },
 } as const;
 

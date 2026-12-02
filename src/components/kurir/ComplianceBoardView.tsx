@@ -11,12 +11,12 @@ import { ComplianceDatePicker } from "@/components/kurir/ComplianceDatePicker";
 import { ComplianceDetailDrawer } from "@/components/kurir/ComplianceDetailDrawer";
 import { LocationVerificationPanel } from "@/components/kurir/LocationVerificationPanel";
 import { UnscheduledAttendanceSpotlight } from "@/components/kurir/UnscheduledAttendanceSpotlight";
-import { getTodayYmdClient } from "@/lib/kurir-client-api";
-import {
-  computeComplianceSummary,
-  getMockComplianceBoard,
-} from "@/lib/mock-compliance";
-import type { ComplianceStatus } from "@/types/compliance";
+import { getTodayYmdClient, kurirApi } from "@/lib/kurir-client-api";
+import { computeComplianceSummary } from "@/lib/schedule-helpers";
+import type {
+  ComplianceBoardResponse,
+  ComplianceStatus,
+} from "@/types/compliance";
 import type { WeeklyLeaveOverlay } from "@/types/schedule";
 
 const ATTENTION_PRIORITY: Record<ComplianceStatus, number> = {
@@ -29,6 +29,26 @@ const ATTENTION_PRIORITY: Record<ComplianceStatus, number> = {
   scheduled: 6,
 };
 
+function createEmptyBoard(date: string): ComplianceBoardResponse {
+  return {
+    date,
+    updatedAt: new Date().toISOString(),
+    isMock: false,
+    summary: {
+      total: 0,
+      scheduled: 0,
+      present: 0,
+      late: 0,
+      not_clocked_in: 0,
+      absent: 0,
+      on_leave: 0,
+      unscheduled: 0,
+      outsideLocationCount: 0,
+    },
+    items: [],
+  };
+}
+
 interface ComplianceBoardViewProps {
   extraApprovedLeaves?: WeeklyLeaveOverlay[];
 }
@@ -38,6 +58,11 @@ export function ComplianceBoardView({
 }: ComplianceBoardViewProps) {
   const todayStr = useMemo(() => getTodayYmdClient(), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const [rawBoard, setRawBoard] = useState<ComplianceBoardResponse>(() =>
+    createEmptyBoard(todayStr),
+  );
+  const [loadedDate, setLoadedDate] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<ComplianceStatus | "all">(
     "all",
   );
@@ -46,14 +71,40 @@ export function ComplianceBoardView({
   const [sortBy, setSortBy] = useState<ComplianceSortKey>("priority");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
 
+  const loading = loadedDate !== selectedDate;
+
+  useEffect(() => {
+    let active = true;
+    kurirApi
+      .compliance({ date: selectedDate })
+      .then((res) => {
+        if (!active) return;
+        setRawBoard(res);
+        setLoadError(null);
+        setLoadedDate(selectedDate);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat data papan kesesuaian jadwal.",
+        );
+        setRawBoard(createEmptyBoard(selectedDate));
+        setLoadedDate(selectedDate);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedDate]);
+
   const board = useMemo(() => {
-    const base = getMockComplianceBoard(selectedDate, todayStr);
     const matchingLeaves = extraApprovedLeaves.filter(
       (lv) => lv.startDate <= selectedDate && selectedDate <= lv.endDate,
     );
-    if (matchingLeaves.length === 0) return base;
+    if (matchingLeaves.length === 0) return rawBoard;
 
-    const mergedItems = base.items.map((item) => {
+    const mergedItems = rawBoard.items.map((item) => {
       const matched = matchingLeaves.find(
         (lv) => lv.courierId === item.courierId,
       );
@@ -78,11 +129,11 @@ export function ComplianceBoardView({
     });
 
     return {
-      ...base,
+      ...rawBoard,
       items: mergedItems,
       summary: computeComplianceSummary(mergedItems),
     };
-  }, [selectedDate, todayStr, extraApprovedLeaves]);
+  }, [rawBoard, selectedDate, extraApprovedLeaves]);
 
   useEffect(() => {
     if (!selectedItemId) return;
@@ -169,12 +220,26 @@ export function ComplianceBoardView({
       <ComplianceDatePicker
         selectedDate={selectedDate}
         todayStr={todayStr}
-        isMock={board.isMock}
         onChangeDate={(nextDate) => {
           setSelectedDate(nextDate);
           setSelectedItemId(null);
         }}
       />
+
+      {loadError && (
+        <div
+          role="alert"
+          className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+        >
+          {loadError}
+        </div>
+      )}
+
+      {loading && (
+        <div className="px-4 py-2 rounded-xl bg-surface-container-low border border-surface-variant/60 text-xs text-secondary">
+          Memuat data kesesuaian jadwal dari Firebase RTDB...
+        </div>
+      )}
 
       {/* Daily Status Summary & Distribution */}
       <ComplianceDailySummary
@@ -262,7 +327,7 @@ export function ComplianceBoardView({
       />
 
       {/* Location Verification Review Panel */}
-      <LocationVerificationPanel />
+      <LocationVerificationPanel items={board.items} />
 
       {/* Quick Inspection Detail Modal / Slide-over */}
       {selectedItem && (

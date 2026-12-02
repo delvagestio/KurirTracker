@@ -1,13 +1,27 @@
+import type { ComplianceBoardResponse } from "@/types/compliance";
+import type {
+  CourierCheckpoint,
+  CourierWorkLocation,
+  ManagedCourierAccount,
+} from "@/types/courier-settings";
 import type {
   AttendanceResponse,
+  CheckpointLogRecord,
   ClockActionResponse,
   CouriersResponse,
   HealthResponse,
+  LeaveRequestType,
   LoginResponse,
   MeResponse,
   SlaConfigResponse,
 } from "@/types/kurir";
-import type { MyScheduleOverviewResponse } from "@/types/schedule";
+import type {
+  MyScheduleOverviewResponse,
+  ShiftProfileRecord,
+  WeeklyLeaveOverlay,
+  WeeklyShiftItem,
+} from "@/types/schedule";
+import type { LeaveItem } from "@/lib/schedule-helpers";
 
 export interface AttendanceQueryParams {
   courierId?: string;
@@ -118,7 +132,7 @@ async function parseErrorBody(res: Response): Promise<{
 async function apiRequest<T>(
   path: string,
   options: {
-    method?: "GET" | "POST" | "PATCH" | "DELETE";
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: unknown;
   } = {},
 ): Promise<T> {
@@ -164,6 +178,163 @@ export const kurirApi = {
 
   couriers: () => apiRequest<CouriersResponse>("/api/kurir/couriers"),
 
+  managedCouriers: (includeInactive = true) =>
+    apiRequest<{
+      couriers: ManagedCourierAccount[];
+      summary: {
+        total: number;
+        active: number;
+        inactive: number;
+        withWorkLocation: number;
+        withCheckpoints: number;
+      };
+    }>(`/api/kurir/couriers?includeInactive=${includeInactive ? "true" : "false"}`),
+
+  createCourier: (payload: {
+    name: string;
+    username?: string;
+    email: string;
+    phone: string;
+    area: string;
+    vehicle?: string;
+    temporaryPassword: string;
+    workDays?: number[];
+    defaultStartTime?: string;
+    defaultEndTime?: string;
+    lateToleranceMinutes?: number | null;
+    workLocation?: CourierWorkLocation | null;
+  }) =>
+    apiRequest<{ courier: ManagedCourierAccount }>("/api/kurir/couriers", {
+      method: "POST",
+      body: payload,
+    }),
+
+  updateCourierProfile: (
+    courierId: string,
+    payload: {
+      employeeId?: string;
+      name?: string;
+      username?: string;
+      email?: string;
+      phone?: string;
+      area?: string;
+      vehicle?: string;
+      position?: string;
+      dailyRate?: number;
+    },
+  ) =>
+    apiRequest<{ courier: ManagedCourierAccount }>(
+      `/api/kurir/couriers/${encodeURIComponent(courierId)}`,
+      {
+        method: "PUT",
+        body: payload,
+      },
+    ),
+
+  updateCourierSettings: (
+    courierId: string,
+    payload: {
+      shiftProfileId?: string | null;
+      shiftProfileName?: string | null;
+      workDays?: number[];
+      defaultStartTime?: string;
+      defaultEndTime?: string;
+      lateToleranceMinutes?: number | null;
+      workLocation?: CourierWorkLocation | null;
+      checkpoints?: CourierCheckpoint[];
+    },
+  ) =>
+    apiRequest<{ courier: ManagedCourierAccount }>(
+      `/api/kurir/couriers/${encodeURIComponent(courierId)}/settings`,
+      {
+        method: "PATCH",
+        body: payload,
+      },
+    ),
+
+  updateCourierStatus: (
+    courierId: string,
+    active: boolean,
+    reason?: string,
+  ) =>
+    apiRequest<{ courier: ManagedCourierAccount; revokedSessions: number }>(
+      `/api/kurir/couriers/${encodeURIComponent(courierId)}/status`,
+      {
+        method: "PATCH",
+        body: { active, reason },
+      },
+    ),
+
+  deleteCourier: (courierId: string, permanent = true) =>
+    apiRequest<{ ok: boolean; deletedCourierId?: string }>(
+      `/api/kurir/couriers/${encodeURIComponent(courierId)}${permanent ? "?permanent=true" : ""}`,
+      {
+        method: "DELETE",
+      },
+    ),
+
+  resetCourierPassword: (
+    courierId: string,
+    temporaryPassword: string,
+    mustChangePassword = true,
+  ) =>
+    apiRequest<{
+      courierId: string;
+      mustChangePassword: boolean;
+      revokedSessions: number;
+    }>(
+      `/api/kurir/couriers/${encodeURIComponent(courierId)}/reset-password`,
+      {
+        method: "POST",
+        body: { temporaryPassword, mustChangePassword },
+      },
+    ),
+
+  shiftProfiles: () =>
+    apiRequest<{ profiles: ShiftProfileRecord[] }>("/api/kurir/shift-profiles"),
+
+  createShiftProfile: (payload: {
+    name: string;
+    startTime: string;
+    endTime: string;
+    toleranceMinutes: number;
+    workDays: number[];
+    description?: string | null;
+    workLocation?: CourierWorkLocation | null;
+  }) =>
+    apiRequest<{ profile: ShiftProfileRecord }>("/api/kurir/shift-profiles", {
+      method: "POST",
+      body: payload,
+    }),
+
+  updateShiftProfile: (
+    profileId: string,
+    payload: {
+      name?: string;
+      startTime?: string;
+      endTime?: string;
+      toleranceMinutes?: number;
+      workDays?: number[];
+      description?: string | null;
+      workLocation?: CourierWorkLocation | null;
+    },
+  ) =>
+    apiRequest<{ profile: ShiftProfileRecord }>(
+      `/api/kurir/shift-profiles/${encodeURIComponent(profileId)}`,
+      {
+        method: "PATCH",
+        body: payload,
+      },
+    ),
+
+  deleteShiftProfile: (profileId: string) =>
+    apiRequest<{ ok: boolean; deletedProfileId: string }>(
+      `/api/kurir/shift-profiles/${encodeURIComponent(profileId)}`,
+      {
+        method: "DELETE",
+      },
+    ),
+
   attendance: (params: AttendanceQueryParams = {}) =>
     apiRequest<AttendanceResponse>(
       `/api/kurir/attendance${buildQueryString(params)}`,
@@ -181,6 +352,24 @@ export const kurirApi = {
       body: payload,
     }),
 
+  checkpointLogs: (params: { courierId?: string; date?: string } = {}) =>
+    apiRequest<{ records: CheckpointLogRecord[] }>(
+      `/api/kurir/checkpoints${buildQueryString(params)}`,
+    ),
+
+  createCheckpointScan: (payload: {
+    photoDataUrl: string;
+    lat: number;
+    lng: number;
+    accuracy?: number | null;
+    locationLabel?: string | null;
+    note?: string | null;
+  }) =>
+    apiRequest<{ record: CheckpointLogRecord }>("/api/kurir/checkpoints", {
+      method: "POST",
+      body: payload,
+    }),
+
   getSlaConfig: () => apiRequest<SlaConfigResponse>("/api/kurir/sla-config"),
 
   updateSlaConfig: (patch: UpdateSlaConfigPayload) =>
@@ -190,7 +379,7 @@ export const kurirApi = {
     }),
 
   compliance: (params: { date?: string; courierId?: string; status?: string } = {}) =>
-    apiRequest<Record<string, unknown>>(
+    apiRequest<ComplianceBoardResponse>(
       `/api/kurir/compliance${buildQueryString(params)}`,
     ),
 
@@ -208,8 +397,51 @@ export const kurirApi = {
       includeCancelled?: string;
     } = {},
   ) =>
-    apiRequest<Record<string, unknown>>(
-      `/api/kurir/schedules${buildQueryString(params)}`,
+    apiRequest<{
+      weekStart: string;
+      startDate: string;
+      endDate: string;
+      shifts: WeeklyShiftItem[];
+      leaves: WeeklyLeaveOverlay[];
+    }>(`/api/kurir/schedules${buildQueryString(params)}`),
+
+  createSchedule: (payload: {
+    courierId: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    toleranceMinutes?: number | null;
+    note?: string | null;
+  }) =>
+    apiRequest<{ shift: WeeklyShiftItem }>("/api/kurir/schedules", {
+      method: "POST",
+      body: payload,
+    }),
+
+  updateSchedule: (
+    shiftId: string,
+    payload: {
+      date?: string;
+      startTime?: string;
+      endTime?: string;
+      toleranceMinutes?: number | null;
+      note?: string | null;
+    },
+  ) =>
+    apiRequest<{ shift: WeeklyShiftItem }>(
+      `/api/kurir/schedules/${encodeURIComponent(shiftId)}`,
+      {
+        method: "PATCH",
+        body: payload,
+      },
+    ),
+
+  cancelSchedule: (shiftId: string) =>
+    apiRequest<{ shift: WeeklyShiftItem }>(
+      `/api/kurir/schedules/${encodeURIComponent(shiftId)}/cancel`,
+      {
+        method: "POST",
+      },
     ),
 
   mySchedule: (daysAhead = 7) =>
@@ -218,15 +450,28 @@ export const kurirApi = {
     ),
 
   leaves: (params: { status?: string; courierId?: string } = {}) =>
-    apiRequest<Record<string, unknown>>(
+    apiRequest<{ requests: LeaveItem[] }>(
       `/api/kurir/leaves${buildQueryString(params)}`,
     ),
 
+  createLeave: (payload: {
+    startDate: string;
+    endDate: string;
+    type: LeaveRequestType;
+    reason: string;
+  }) =>
+    apiRequest<{ request: LeaveItem }>("/api/kurir/leaves", {
+      method: "POST",
+      body: payload,
+    }),
+
   pendingLeaves: () =>
-    apiRequest<Record<string, unknown>>("/api/kurir/leaves/pending"),
+    apiRequest<{ requests: LeaveItem[]; pendingCount: number }>(
+      "/api/kurir/leaves/pending",
+    ),
 
   leaveDetail: (requestId: string) =>
-    apiRequest<Record<string, unknown>>(
+    apiRequest<{ request: LeaveItem }>(
       `/api/kurir/leaves/${encodeURIComponent(requestId)}`,
     ),
 
@@ -235,7 +480,7 @@ export const kurirApi = {
     decision: "approved" | "rejected",
     reviewNote?: string,
   ) =>
-    apiRequest<Record<string, unknown>>(
+    apiRequest<{ request: LeaveItem }>(
       `/api/kurir/leaves/${encodeURIComponent(requestId)}`,
       {
         method: "PATCH",
@@ -244,7 +489,7 @@ export const kurirApi = {
     ),
 
   cancelLeave: (requestId: string) =>
-    apiRequest<Record<string, unknown>>(
+    apiRequest<{ request: LeaveItem }>(
       `/api/kurir/leaves/${encodeURIComponent(requestId)}/cancel`,
       { method: "POST" },
     ),

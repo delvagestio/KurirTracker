@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
-  Sparkles,
 } from "lucide-react";
 import { formatDateId } from "@/lib/kurir-client-api";
 import { shiftDateYmd } from "@/lib/compliance-ui";
@@ -20,7 +19,6 @@ interface ComplianceDatePickerProps {
 export function ComplianceDatePicker({
   selectedDate,
   todayStr,
-  isMock = false,
   onChangeDate,
 }: ComplianceDatePickerProps) {
   const yesterdayStr = shiftDateYmd(todayStr, -1);
@@ -69,12 +67,6 @@ export function ComplianceDatePicker({
             <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
               Papan Kesesuaian Jadwal
             </p>
-            {isMock && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-fixed/50 text-on-primary-fixed-variant border border-primary/15">
-                <Sparkles className="w-3 h-3" />
-                Data Tiruan
-              </span>
-            )}
           </div>
           <div className="flex flex-wrap items-center gap-2 mt-0.5">
             <h2 className="font-headline font-bold text-lg text-on-surface leading-snug">

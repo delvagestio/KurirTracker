@@ -37,11 +37,13 @@ export function getProfileCompletenessSummary(user: SafeKurirUser): {
 interface ProfileCompletenessBannerProps {
   user: SafeKurirUser;
   onOpenProfile: () => void;
+  className?: string;
 }
 
 export function ProfileCompletenessBanner({
   user,
   onOpenProfile,
+  className = "mx-4 mt-3 max-w-2xl md:mx-auto",
 }: ProfileCompletenessBannerProps) {
   const [dismissed, setDismissed] = useState(false);
   const { pct, missing } = getProfileCompletenessSummary(user);
@@ -51,7 +53,7 @@ export function ProfileCompletenessBanner({
   return (
     <div
       data-testid="profile-completeness-banner"
-      className="mx-4 mt-3 max-w-2xl md:mx-auto rounded-2xl bg-amber-50/90 border border-amber-200 px-3.5 py-2.5 flex items-center gap-3 shadow-xs"
+      className={`${className} rounded-2xl bg-amber-50/90 border border-amber-200 px-3.5 py-2.5 flex items-center gap-3 shadow-xs`}
     >
       <div className="w-8 h-8 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
         <UserCheck className="w-4 h-4 text-amber-800" />

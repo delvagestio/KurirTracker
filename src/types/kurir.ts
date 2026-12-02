@@ -1,4 +1,5 @@
 import type { CourierWorkSettings } from "@/types/courier-settings";
+import type { ShiftProfileRecord } from "@/types/schedule";
 
 export type UserRole = "kurir" | "owner";
 
@@ -298,13 +299,39 @@ export type AuditAction =
   | "leave_reject"
   | "leave_cancel"
   | "courier_create"
+  | "courier_profile_update"
   | "courier_deactivate"
   | "courier_activate"
+  | "courier_deleted"
   | "courier_settings_update"
+  | "shift_profile_create"
+  | "shift_profile_update"
+  | "shift_profile_delete"
   | "password_reset_request"
   | "password_reset_complete"
   | "password_change"
-  | "profile_update";
+  | "profile_update"
+  | "checkpoint_scan";
+
+/**
+ * Catatan hasil scan checkpoint foto & geo-tagging bebas pada `checkpointLogs/{logId}`.
+ */
+export interface CheckpointLogRecord {
+  id: string;
+  userId: string;
+  courierName: string;
+  employeeId: string;
+  date: string; // YYYY-MM-DD
+  tanggal: string;
+  waktu: string; // ISO-8601
+  lat: number;
+  lng: number;
+  accuracy: number;
+  locationLabel: string;
+  note: string | null;
+  photoDataUrl: string;
+  createdAt: string;
+}
 
 /**
  * Jejak audit pada `auditLog/{logId}`.
@@ -352,6 +379,8 @@ export interface RtdbSchema {
   leaveRequests?: Record<string, Record<string, LeaveRequestRecord>>;
   leaveIndex?: Record<string, Record<string, LeaveIndexEntry>>;
   courierSettings?: Record<string, CourierWorkSettings>;
+  shiftProfiles?: Record<string, ShiftProfileRecord>;
+  checkpointLogs?: Record<string, CheckpointLogRecord>;
   passwordResets?: Record<string, PasswordResetTokenRecord>;
   auditLog: Record<string, AuditLogRecord>;
 }

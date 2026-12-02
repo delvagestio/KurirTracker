@@ -12,10 +12,6 @@ import {
   User,
   UserPlus,
 } from "lucide-react";
-import {
-  detectIdentityKind,
-  IDENTITY_KIND_LABEL,
-} from "@/lib/identity-helper";
 import { kurirApi } from "@/lib/kurir-client-api";
 import type { SafeKurirUser } from "@/types/kurir";
 import { ForgotPasswordFlow } from "./ForgotPasswordFlow";
@@ -36,7 +32,6 @@ export function LoginView({ onSuccess, sessionMessage }: LoginViewProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
-  const detectedKind = detectIdentityKind(identifier);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -66,12 +61,12 @@ export function LoginView({ onSuccess, sessionMessage }: LoginViewProps) {
   }
 
   return (
-    <div className="min-h-dvh w-full bg-surface flex flex-col items-center justify-center px-5 py-8">
+    <div className="min-h-dvh w-full bg-gradient-to-br from-teal-950/[0.06] via-surface to-primary-fixed/40 flex flex-col items-center justify-center px-5 py-8">
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25 }}
-        className="w-full max-w-[390px] bg-surface-container-lowest rounded-2xl shadow-sm border border-surface-variant/60 p-6 flex flex-col gap-6"
+        className="w-full max-w-[400px] bg-surface-container-lowest rounded-3xl shadow-lg shadow-teal-950/5 border border-surface-variant/60 p-6 sm:p-7 flex flex-col gap-6"
       >
         {authMode === "forgot" ? (
           <ForgotPasswordFlow
@@ -94,10 +89,10 @@ export function LoginView({ onSuccess, sessionMessage }: LoginViewProps) {
           />
           <div>
             <h1 className="font-headline font-bold text-xl text-on-surface tracking-tight">
-              Masuk ke Akun
+              Login ke Akun Anda
             </h1>
             <p className="text-xs text-secondary mt-1">
-              Absensi GPS &amp; Pemantauan SLA Kurir
+              Absensi GPS &amp; Pemantauan Kurir
             </p>
           </div>
         </div>
@@ -130,22 +125,12 @@ export function LoginView({ onSuccess, sessionMessage }: LoginViewProps) {
           noValidate={false}
         >
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="login-identifier"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Email, No. HP, Username, atau ID Karyawan
-              </label>
-              {detectedKind && (
-                <span
-                  data-testid="identity-kind-badge"
-                  className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-fixed text-on-primary-fixed-variant"
-                >
-                  {IDENTITY_KIND_LABEL[detectedKind]}
-                </span>
-              )}
-            </div>
+            <label
+              htmlFor="login-identifier"
+              className="text-xs font-semibold text-on-surface-variant"
+            >
+              Username atau Email
+            </label>
             <div className="relative">
               <User className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -156,29 +141,19 @@ export function LoginView({ onSuccess, sessionMessage }: LoginViewProps) {
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="Email, 0812..., username, atau KTR-2048"
+                placeholder="Masukkan username atau email"
                 className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container/30 focus:border-primary-container"
               />
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="login-password"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Kata Sandi
-              </label>
-              <button
-                type="button"
-                data-testid="forgot-password-btn"
-                onClick={handleForgotPassword}
-                className="text-xs font-semibold text-primary-container hover:text-primary transition-colors"
-              >
-                Lupa Password?
-              </button>
-            </div>
+            <label
+              htmlFor="login-password"
+              className="text-xs font-semibold text-on-surface-variant"
+            >
+              Kata Sandi
+            </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -209,6 +184,16 @@ export function LoginView({ onSuccess, sessionMessage }: LoginViewProps) {
                 )}
               </button>
             </div>
+            <div className="flex justify-end pt-0.5">
+              <button
+                type="button"
+                data-testid="forgot-password-btn"
+                onClick={handleForgotPassword}
+                className="text-xs font-semibold text-primary-container hover:text-primary transition-colors"
+              >
+                Lupa Password?
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -234,7 +219,7 @@ export function LoginView({ onSuccess, sessionMessage }: LoginViewProps) {
 
         <div className="pt-4 border-t border-surface-variant/70 flex flex-col items-center gap-3">
           <p className="text-xs text-secondary text-center">
-            Belum punya akun KurirTracker?
+            Ingin menjadi bagian KurirTracker?
           </p>
           <button
             type="button"

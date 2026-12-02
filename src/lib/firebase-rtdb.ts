@@ -1,7 +1,9 @@
 import "server-only";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
+import type { ServiceAccount } from "firebase-admin/app";
 import type { Database } from "firebase-admin/database";
 import type {
   ActiveShiftRecord,
@@ -35,6 +37,8 @@ export const RTDB_ROOT_NODES = [
   "leaveRequests",
   "leaveIndex",
   "courierSettings",
+  "shiftProfiles",
+  "checkpointLogs",
   "passwordResets",
   "auditLog",
 ] as const;
@@ -90,6 +94,9 @@ function getEmulatorNamespace(): string {
 export function getLocalRtdbPath(): string {
   if (process.env.KURIR_LOCAL_RTDB_PATH?.trim()) {
     return path.resolve(process.env.KURIR_LOCAL_RTDB_PATH.trim());
+  }
+  if (process.env.VERCEL) {
+    return path.join(os.tmpdir(), "kurirtracker-rtdb.json");
   }
   return path.join(process.cwd(), ".data", "rtdb-local.json");
 }
@@ -721,14 +728,17 @@ export function resolveActiveShiftsByUser(
 }
 
 export function buildUserIndexEntries(
-  user: Pick<KurirUser, "id" | "email" | "phone" | "employeeId">,
+  user: Pick<KurirUser, "id" | "email" | "phone" | "employeeId"> & {
+    username?: string | null;
+  },
   updatedAt: string = new Date().toISOString(),
 ): Record<string, UserIndexEntry> {
   const entries: Record<string, UserIndexEntry> = {};
-  const keys: Array<{ raw: string; keyType: UserIndexEntry["keyType"] }> = [
+  const keys: Array<{ raw: string; keyType?: UserIndexEntry["keyType"] }> = [
     { raw: user.email, keyType: "email" },
     { raw: user.phone, keyType: "phone" },
     { raw: user.employeeId, keyType: "employeeId" },
+    ...(user.username ? [{ raw: user.username }] : []),
   ];
   for (const item of keys) {
     if (!item.raw) continue;
@@ -736,7 +746,7 @@ export function buildUserIndexEntries(
     if (normalizedKey) {
       entries[normalizedKey] = {
         userId: user.id,
-        keyType: item.keyType,
+        ...(item.keyType ? { keyType: item.keyType } : {}),
         updatedAt,
       };
     }
@@ -749,24 +759,9 @@ function makeAvatarSvg(initials: string, bgHex: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-function makeSelfieBadgeSvg(
-  name: string,
-  label: string,
-  timeStr: string,
-  bgHex: string,
-): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240"><rect width="320" height="240" fill="#0F172A"/><circle cx="160" cy="86" r="36" fill="${bgHex}"/><path d="M96 196c0-35 29-60 64-60s64 25 64 60" fill="${bgHex}" opacity="0.85"/><rect x="12" y="12" width="110" height="26" rx="6" fill="${bgHex}"/><text x="22" y="29" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="700">${label}</text><rect x="12" y="200" width="296" height="28" rx="6" fill="#1E293B"/><text x="22" y="218" fill="#F8FAFC" font-family="monospace" font-size="11">${name} • ${timeStr}</text></svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 export function buildSeedRtdb(): RtdbSchema {
   const now = new Date();
   const nowIso = now.toISOString();
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-
-  const todayStr = formatDateYmd(now);
-  const yesterdayStr = formatDateYmd(yesterday);
 
   const slaConfig: SlaConfig = {
     ...DEFAULT_SLA_CONFIG,
@@ -774,134 +769,72 @@ export function buildSeedRtdb(): RtdbSchema {
     diperbaruiOleh: "system",
   };
 
-  const defaultDemoPassword = process.env.KURIR_DEMO_PASSWORD || "password123";
+  const ownerEmail = (
+    process.env.KURIR_OWNER_EMAIL || "owner@kurirtrack.id"
+  ).trim();
+  const ownerPassword =
+    process.env.KURIR_OWNER_PASSWORD ||
+    process.env.KURIR_DEMO_PASSWORD ||
+    "password123";
 
-  const userList: KurirUser[] = [
-    {
-      id: "usr-kurir-1",
-      employeeId: "KTR-2048",
-      name: "Budi Santoso",
-      email: "budi.santoso@kurirtrack.id",
-      phone: "081234567890",
-      role: "kurir",
-      position: "Kurir Express - Zona Jaksel",
-      area: "Jakarta Selatan (Hub Ampera)",
-      joinDate: "2025-01-12",
-      status: "Aktif",
-      vehicle: "Motor - B 4821 SXT",
-      avatarUrl: makeAvatarSvg("BS", "#0F766E"),
-      tarifPerJam: 18750,
-      dailyRate: 150000,
-      statusAktif: true,
-      createdAt: "2025-01-12T01:00:00.000Z",
-      updatedAt: nowIso,
-      nama: "Budi Santoso",
-      noHp: "081234567890",
-      idKaryawan: "KTR-2048",
-      peran: "kurir",
-    },
-    {
-      id: "usr-kurir-2",
-      employeeId: "KTR-2052",
-      name: "Rian Pratama",
-      email: "rian.pratama@kurirtrack.id",
-      phone: "081298765432",
-      role: "kurir",
-      position: "Kurir Sameday - Zona Tebet",
-      area: "Jakarta Selatan (Hub Tebet)",
-      joinDate: "2025-03-04",
-      status: "Aktif",
-      vehicle: "Motor - B 3910 KLM",
-      avatarUrl: makeAvatarSvg("RP", "#0369A1"),
-      tarifPerJam: 18750,
-      dailyRate: 150000,
-      statusAktif: true,
-      createdAt: "2025-03-04T01:00:00.000Z",
-      updatedAt: nowIso,
-      nama: "Rian Pratama",
-      noHp: "081298765432",
-      idKaryawan: "KTR-2052",
-      peran: "kurir",
-    },
-    {
-      id: "usr-kurir-3",
-      employeeId: "KTR-2039",
-      name: "Ahmad Fauzi",
-      email: "ahmad.fauzi@kurirtrack.id",
-      phone: "081355667788",
-      role: "kurir",
-      position: "Kurir Express - Zona Kebayoran",
-      area: "Jakarta Selatan (Hub Blok M)",
-      joinDate: "2024-11-18",
-      status: "Aktif",
-      vehicle: "Motor - B 6120 TYZ",
-      avatarUrl: makeAvatarSvg("AF", "#047857"),
-      tarifPerJam: 18750,
-      dailyRate: 150000,
-      statusAktif: true,
-      createdAt: "2024-11-18T01:00:00.000Z",
-      updatedAt: nowIso,
-      nama: "Ahmad Fauzi",
-      noHp: "081355667788",
-      idKaryawan: "KTR-2039",
-      peran: "kurir",
-    },
-    {
-      id: "usr-kurir-4",
-      employeeId: "KTR-2061",
-      name: "Dedi Kurniawan",
-      email: "dedi.kurniawan@kurirtrack.id",
-      phone: "081377889900",
-      role: "kurir",
-      position: "Kurir Express - Zona Cilandak",
-      area: "Jakarta Selatan (Hub Cilandak)",
-      joinDate: "2025-05-20",
-      status: "Aktif",
-      vehicle: "Motor - B 7219 PQR",
-      avatarUrl: makeAvatarSvg("DK", "#0F766E"),
-      tarifPerJam: 18750,
-      dailyRate: 150000,
-      statusAktif: true,
-      createdAt: "2025-05-20T01:00:00.000Z",
-      updatedAt: nowIso,
-      nama: "Dedi Kurniawan",
-      noHp: "081377889900",
-      idKaryawan: "KTR-2061",
-      peran: "kurir",
-    },
-    {
-      id: "usr-owner-1",
-      employeeId: "OWN-0001",
-      name: "Hendra Wijaya",
-      email: "owner@kurirtrack.id",
-      phone: "081122334455",
-      role: "owner",
-      position: "Owner & Fleet Operations",
-      area: "DKI Jakarta (Head Office)",
-      joinDate: "2024-01-05",
-      status: "Aktif",
-      vehicle: "-",
-      avatarUrl: makeAvatarSvg("HW", "#0F172A"),
-      tarifPerJam: 0,
-      dailyRate: 0,
-      statusAktif: true,
-      createdAt: "2024-01-05T01:00:00.000Z",
-      updatedAt: nowIso,
-      nama: "Hendra Wijaya",
-      noHp: "081122334455",
-      idKaryawan: "OWN-0001",
-      peran: "owner",
-    },
-  ];
+  const ownerUser: KurirUser = {
+    id: "usr-owner-1",
+    employeeId: "OWN-0001",
+    name: "Owner Operasional",
+    username: "owner",
+    email: ownerEmail,
+    phone: "081100000001",
+    role: "owner",
+    position: "Owner & Fleet Operations",
+    area: "Kantor Pusat",
+    joinDate: formatDateYmd(now),
+    status: "Aktif",
+    vehicle: "-",
+    avatarUrl: makeAvatarSvg("OW", "#0F172A"),
+    tarifPerJam: 0,
+    dailyRate: 0,
+    statusAktif: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    nama: "Owner Operasional",
+    noHp: "081100000001",
+    idKaryawan: "OWN-0001",
+    peran: "owner",
+  };
+
+  const delvaUser: KurirUser = {
+    id: "usr-delvagestio",
+    employeeId: "KTR-0001",
+    name: "Delva Gestio",
+    username: "delvagestio",
+    email: "delvagestio@kurirtrack.id",
+    phone: "081200000001",
+    role: "kurir",
+    position: "Kurir Operasional",
+    area: "Area Operasional",
+    joinDate: formatDateYmd(now),
+    status: "Aktif",
+    vehicle: "-",
+    avatarUrl: makeAvatarSvg("DG", "#0F766E"),
+    tarifPerJam: 18750,
+    dailyRate: 150000,
+    statusAktif: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    nama: "Delva Gestio",
+    noHp: "081200000001",
+    idKaryawan: "KTR-0001",
+    peran: "kurir",
+  };
 
   const users: Record<string, KurirUser> = {};
   const userIndex: Record<string, UserIndexEntry> = {};
   const credentials: Record<string, CredentialRecord> = {};
 
-  for (const u of userList) {
+  for (const u of [ownerUser, delvaUser]) {
     users[u.id] = u;
     Object.assign(userIndex, buildUserIndexEntries(u, nowIso));
-    const hashed = hashPasswordScrypt(defaultDemoPassword);
+    const hashed = hashPasswordScrypt(ownerPassword);
     credentials[u.id] = {
       userId: u.id,
       passwordHash: hashed.passwordHash,
@@ -911,381 +844,22 @@ export function buildSeedRtdb(): RtdbSchema {
     };
   }
 
-  const attTodayRaw: AttendanceRecord[] = [
-    {
-      id: "att-101",
-      userId: "usr-kurir-2",
-      date: todayStr,
-      tanggal: todayStr,
-      waktu: `${todayStr}T16:45:09+07:00`,
-      tipe: "clock_out",
-      shiftId: `shift-${todayStr}-usr-kurir-2`,
-      clockInAt: `${todayStr}T08:02:14+07:00`,
-      clockInLat: -6.224612,
-      clockInLng: 106.85112,
-      clockInAccuracy: 8,
-      clockInAddress: "Tebet Barat, Jakarta Selatan",
-      clockInPhoto: makeSelfieBadgeSvg(
-        "Rian Pratama",
-        "CLOCK-IN",
-        "08:02 WIB",
-        "#0F766E",
-      ),
-      clockOutAt: `${todayStr}T16:45:09+07:00`,
-      clockOutLat: -6.23814,
-      clockOutLng: 106.84231,
-      clockOutAccuracy: 10,
-      clockOutAddress: "Pancoran, Jakarta Selatan",
-      clockOutPhoto: makeSelfieBadgeSvg(
-        "Rian Pratama",
-        "CLOCK-OUT",
-        "16:45 WIB",
-        "#B45309",
-      ),
-      fotoVerifikasi: makeSelfieBadgeSvg(
-        "Rian Pratama",
-        "CLOCK-OUT",
-        "16:45 WIB",
-        "#B45309",
-      ),
-      koordinat: { lat: -6.23814, lng: 106.84231, akurasi: 10 },
-      slaStatus: "on_time",
-      statusSla: "on_time",
-      lateMinutes: 0,
-      courierName: "Rian Pratama",
-      employeeId: "KTR-2052",
-      hourlyRate: 18750,
-      dailyRate: 150000,
-    },
-    {
-      id: "att-102",
-      userId: "usr-kurir-3",
-      date: todayStr,
-      tanggal: todayStr,
-      waktu: `${todayStr}T07:40:05+07:00`,
-      tipe: "clock_in",
-      shiftId: `shift-${todayStr}-usr-kurir-3`,
-      clockInAt: `${todayStr}T07:40:05+07:00`,
-      clockInLat: -6.24418,
-      clockInLng: 106.79825,
-      clockInAccuracy: 6,
-      clockInAddress: "Kebayoran Baru, Jakarta Selatan",
-      clockInPhoto: makeSelfieBadgeSvg(
-        "Ahmad Fauzi",
-        "CLOCK-IN",
-        "07:40 WIB",
-        "#0F766E",
-      ),
-      clockOutAt: null,
-      clockOutLat: null,
-      clockOutLng: null,
-      clockOutAccuracy: null,
-      clockOutAddress: null,
-      clockOutPhoto: null,
-      fotoVerifikasi: makeSelfieBadgeSvg(
-        "Ahmad Fauzi",
-        "CLOCK-IN",
-        "07:40 WIB",
-        "#0F766E",
-      ),
-      koordinat: { lat: -6.24418, lng: 106.79825, akurasi: 6 },
-      slaStatus: "on_time",
-      statusSla: "on_time",
-      lateMinutes: 0,
-      courierName: "Ahmad Fauzi",
-      employeeId: "KTR-2039",
-      hourlyRate: 18750,
-      dailyRate: 150000,
-    },
-    {
-      id: "att-105",
-      userId: "usr-kurir-4",
-      date: todayStr,
-      tanggal: todayStr,
-      waktu: `${todayStr}T08:27:10+07:00`,
-      tipe: "clock_in",
-      shiftId: `shift-${todayStr}-usr-kurir-4`,
-      clockInAt: `${todayStr}T08:27:10+07:00`,
-      clockInLat: -6.271,
-      clockInLng: 106.822,
-      clockInAccuracy: 9,
-      clockInAddress: "Cilandak Barat, Jakarta Selatan",
-      clockInPhoto: makeSelfieBadgeSvg(
-        "Dedi Kurniawan",
-        "CLOCK-IN",
-        "08:27 WIB",
-        "#0F766E",
-      ),
-      clockOutAt: null,
-      clockOutLat: null,
-      clockOutLng: null,
-      clockOutAccuracy: null,
-      clockOutAddress: null,
-      clockOutPhoto: null,
-      fotoVerifikasi: makeSelfieBadgeSvg(
-        "Dedi Kurniawan",
-        "CLOCK-IN",
-        "08:27 WIB",
-        "#0F766E",
-      ),
-      koordinat: { lat: -6.271, lng: 106.822, akurasi: 9 },
-      slaStatus: "late",
-      statusSla: "late",
-      lateMinutes: 12,
-      courierName: "Dedi Kurniawan",
-      employeeId: "KTR-2061",
-      hourlyRate: 18750,
-      dailyRate: 150000,
-    },
-  ];
-
-  const attYesterdayRaw: AttendanceRecord[] = [
-    {
-      id: "att-103",
-      userId: "usr-kurir-1",
-      date: yesterdayStr,
-      tanggal: yesterdayStr,
-      waktu: `${yesterdayStr}T17:10:42+07:00`,
-      tipe: "clock_out",
-      shiftId: `shift-${yesterdayStr}-usr-kurir-1`,
-      clockInAt: `${yesterdayStr}T07:55:19+07:00`,
-      clockInLat: -6.26152,
-      clockInLng: 106.81064,
-      clockInAccuracy: 7,
-      clockInAddress: "Kemang Raya, Jakarta Selatan",
-      clockInPhoto: makeSelfieBadgeSvg(
-        "Budi Santoso",
-        "CLOCK-IN",
-        "07:55 WIB",
-        "#0F766E",
-      ),
-      clockOutAt: `${yesterdayStr}T17:10:42+07:00`,
-      clockOutLat: -6.26804,
-      clockOutLng: 106.81508,
-      clockOutAccuracy: 9,
-      clockOutAddress: "Ampera Raya, Jakarta Selatan",
-      clockOutPhoto: makeSelfieBadgeSvg(
-        "Budi Santoso",
-        "CLOCK-OUT",
-        "17:10 WIB",
-        "#B45309",
-      ),
-      fotoVerifikasi: makeSelfieBadgeSvg(
-        "Budi Santoso",
-        "CLOCK-OUT",
-        "17:10 WIB",
-        "#B45309",
-      ),
-      koordinat: { lat: -6.26804, lng: 106.81508, akurasi: 9 },
-      slaStatus: "on_time",
-      statusSla: "on_time",
-      lateMinutes: 0,
-      courierName: "Budi Santoso",
-      employeeId: "KTR-2048",
-      hourlyRate: 18750,
-      dailyRate: 150000,
-    },
-    {
-      id: "att-104",
-      userId: "usr-kurir-2",
-      date: yesterdayStr,
-      tanggal: yesterdayStr,
-      waktu: `${yesterdayStr}T16:58:11+07:00`,
-      tipe: "clock_out",
-      shiftId: `shift-${yesterdayStr}-usr-kurir-2`,
-      clockInAt: `${yesterdayStr}T08:12:33+07:00`,
-      clockInLat: -6.22972,
-      clockInLng: 106.82951,
-      clockInAccuracy: 11,
-      clockInAddress: "Kuningan Timur, Jakarta Selatan",
-      clockInPhoto: makeSelfieBadgeSvg(
-        "Rian Pratama",
-        "CLOCK-IN",
-        "08:12 WIB",
-        "#0F766E",
-      ),
-      clockOutAt: `${yesterdayStr}T16:58:11+07:00`,
-      clockOutLat: -6.21462,
-      clockOutLng: 106.84513,
-      clockOutAccuracy: 8,
-      clockOutAddress: "Manggarai, Jakarta Selatan",
-      clockOutPhoto: makeSelfieBadgeSvg(
-        "Rian Pratama",
-        "CLOCK-OUT",
-        "16:58 WIB",
-        "#B45309",
-      ),
-      fotoVerifikasi: makeSelfieBadgeSvg(
-        "Rian Pratama",
-        "CLOCK-OUT",
-        "16:58 WIB",
-        "#B45309",
-      ),
-      koordinat: { lat: -6.21462, lng: 106.84513, akurasi: 8 },
-      slaStatus: "on_time",
-      statusSla: "on_time",
-      lateMinutes: 0,
-      courierName: "Rian Pratama",
-      employeeId: "KTR-2052",
-      hourlyRate: 18750,
-      dailyRate: 150000,
-    },
-  ];
-
-  const allAttendance = [...attTodayRaw, ...attYesterdayRaw];
-  const attendance: Record<string, AttendanceRecord> = {};
-  for (const rec of allAttendance) {
-    attendance[rec.id] = rec;
-  }
-
-  const activeShifts: Record<string, Record<string, ActiveShiftRecord>> = {
-    [todayStr]: {
-      "usr-kurir-1": {
-        shiftId: `shift-${todayStr}-usr-kurir-1`,
-        userId: "usr-kurir-1",
-        status: "idle",
-        recordId: null,
-        date: todayStr,
-        clockInAt: null,
-        clockOutAt: null,
-        attendanceMasukId: null,
-        attendanceKeluarId: null,
-        totalMenit: 0,
-        statusSla: null,
-        slaStatus: null,
-        lastLat: -6.26152,
-        lastLng: 106.81064,
-        lastAddress: "Kemang Raya, Jakarta Selatan",
-        updatedAt: nowIso,
-      },
-      "usr-kurir-2": {
-        shiftId: attTodayRaw[0].shiftId,
-        userId: "usr-kurir-2",
-        status: "completed",
-        recordId: "att-101",
-        date: todayStr,
-        clockInAt: attTodayRaw[0].clockInAt,
-        clockOutAt: attTodayRaw[0].clockOutAt,
-        attendanceMasukId: "att-101",
-        attendanceKeluarId: "att-101",
-        totalMenit: computeShiftMinutes(
-          attTodayRaw[0].clockInAt,
-          attTodayRaw[0].clockOutAt,
-        ),
-        statusSla: "on_time",
-        slaStatus: "on_time",
-        lastLat: attTodayRaw[0].clockOutLat,
-        lastLng: attTodayRaw[0].clockOutLng,
-        lastAddress: attTodayRaw[0].clockOutAddress,
-        updatedAt: nowIso,
-      },
-      "usr-kurir-3": {
-        shiftId: attTodayRaw[1].shiftId,
-        userId: "usr-kurir-3",
-        status: "working",
-        recordId: "att-102",
-        date: todayStr,
-        clockInAt: attTodayRaw[1].clockInAt,
-        clockOutAt: null,
-        attendanceMasukId: "att-102",
-        attendanceKeluarId: null,
-        totalMenit: 0,
-        statusSla: "on_time",
-        slaStatus: "on_time",
-        lastLat: attTodayRaw[1].clockInLat,
-        lastLng: attTodayRaw[1].clockInLng,
-        lastAddress: attTodayRaw[1].clockInAddress,
-        updatedAt: nowIso,
-      },
-      "usr-kurir-4": {
-        shiftId: attTodayRaw[2].shiftId,
-        userId: "usr-kurir-4",
-        status: "working",
-        recordId: "att-105",
-        date: todayStr,
-        clockInAt: attTodayRaw[2].clockInAt,
-        clockOutAt: null,
-        attendanceMasukId: "att-105",
-        attendanceKeluarId: null,
-        totalMenit: 0,
-        statusSla: "late",
-        slaStatus: "late",
-        lastLat: attTodayRaw[2].clockInLat,
-        lastLng: attTodayRaw[2].clockInLng,
-        lastAddress: attTodayRaw[2].clockInAddress,
-        updatedAt: nowIso,
-      },
-    },
-  };
-
-  const dailySummary: Record<
-    string,
-    Record<string, DailyUserSummaryRecord>
-  > = {};
-  for (const [dateKey, list] of [
-    [todayStr, attTodayRaw],
-    [yesterdayStr, attYesterdayRaw],
-  ] as const) {
-    dailySummary[dateKey] = {};
-    const byUser = new Map<string, AttendanceRecord[]>();
-    for (const r of list) {
-      const arr = byUser.get(r.userId) || [];
-      arr.push(r);
-      byUser.set(r.userId, arr);
-    }
-    for (const [uid, recs] of byUser.entries()) {
-      dailySummary[dateKey][uid] = buildDailyUserSummary(
-        dateKey,
-        uid,
-        recs,
-        slaConfig,
-      );
-    }
-  }
-
-  const courierSettings: RtdbSchema["courierSettings"] = {
-    "usr-kurir-1": {
-      courierId: "usr-kurir-1",
-      workDays: [1, 2, 3, 4, 5, 6],
-      defaultStartTime: "08:00",
-      defaultEndTime: "17:00",
-      lateToleranceMinutes: 15,
-      workLocation: {
-        name: "Hub Ampera",
-        lat: -6.26152,
-        lng: 106.81064,
-        radiusMeters: 200,
-      },
-      checkpoints: [
-        {
-          id: "cp-hub-ampera",
-          name: "Hub Ampera",
-          lat: -6.26152,
-          lng: 106.81064,
-          radiusMeters: 200,
-          purpose: "both",
-          active: true,
-        },
-      ],
-      updatedBy: "system",
-      updatedAt: nowIso,
-    },
-  };
-
   return {
     users,
     userIndex,
     credentials,
     sessions: {},
-    attendance,
-    activeShifts,
+    attendance: {},
+    activeShifts: {},
     slaConfig,
-    dailySummary,
+    dailySummary: {},
     shiftSchedules: {},
     scheduleIndex: {},
     leaveRequests: {},
     leaveIndex: {},
-    courierSettings,
+    courierSettings: {},
+    shiftProfiles: {},
+    checkpointLogs: {},
     passwordResets: {},
     auditLog: {},
   };
@@ -1294,6 +868,54 @@ export function buildSeedRtdb(): RtdbSchema {
 // ============================================================================
 // Transport: Firebase Admin SDK, REST API (Cloud & Emulator), Local JSON
 // ============================================================================
+
+export function parseServiceAccountCredential(
+  env: Record<string, string | undefined> = process.env,
+): ServiceAccount | null {
+  const rawJson = env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (rawJson) {
+    const decoded = rawJson.startsWith("{")
+      ? rawJson
+      : Buffer.from(rawJson, "base64").toString("utf8").trim();
+    const parsed = JSON.parse(decoded) as Record<string, unknown>;
+    const projectId =
+      typeof parsed.project_id === "string"
+        ? parsed.project_id
+        : typeof parsed.projectId === "string"
+          ? parsed.projectId
+          : undefined;
+    const clientEmail =
+      typeof parsed.client_email === "string"
+        ? parsed.client_email
+        : typeof parsed.clientEmail === "string"
+          ? parsed.clientEmail
+          : undefined;
+    const rawKey =
+      typeof parsed.private_key === "string"
+        ? parsed.private_key
+        : typeof parsed.privateKey === "string"
+          ? parsed.privateKey
+          : undefined;
+    const privateKey = rawKey ? rawKey.replace(/\\n/g, "\n") : undefined;
+    if (projectId && clientEmail && privateKey) {
+      return { projectId, clientEmail, privateKey };
+    }
+    return parsed as ServiceAccount;
+  }
+
+  const projectId = env.FIREBASE_PROJECT_ID?.trim();
+  const clientEmail = env.FIREBASE_CLIENT_EMAIL?.trim();
+  const rawPrivateKey = env.FIREBASE_PRIVATE_KEY?.trim();
+  if (projectId && clientEmail && rawPrivateKey) {
+    return {
+      projectId,
+      clientEmail,
+      privateKey: rawPrivateKey.replace(/\\n/g, "\n"),
+    };
+  }
+
+  return null;
+}
 
 async function getFirebaseAdminDatabase(
   databaseURL: string,
@@ -1304,9 +926,9 @@ async function getFirebaseAdminDatabase(
     cachedAdminDb = {
       url: databaseURL,
       promise: (async () => {
-        const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+        const serviceAccount = parseServiceAccountCredential();
         const hasAdc = Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS);
-        if (!serviceAccountJson && !hasAdc) {
+        if (!serviceAccount && !hasAdc) {
           return null;
         }
 
@@ -1320,10 +942,10 @@ async function getFirebaseAdminDatabase(
           return adminDb.getDatabase(matched);
         }
 
-        const app = serviceAccountJson
+        const app = serviceAccount
           ? adminApp.initializeApp(
               {
-                credential: adminApp.cert(JSON.parse(serviceAccountJson)),
+                credential: adminApp.cert(serviceAccount),
                 databaseURL,
               },
               appName,
@@ -1579,6 +1201,7 @@ export async function ensureRtdbSeeded(): Promise<void> {
       leaveRequests: seed.leaveRequests ?? {},
       leaveIndex: seed.leaveIndex ?? {},
       courierSettings: seed.courierSettings ?? {},
+      shiftProfiles: seed.shiftProfiles ?? {},
       passwordResets: seed.passwordResets ?? {},
       auditLog: seed.auditLog,
     });
@@ -1586,17 +1209,18 @@ export async function ensureRtdbSeeded(): Promise<void> {
   }
 
   // Migrasi aman jika RTDB legacy sudah memiliki `users` tanpa `credentials` / `userIndex`
-  const [existingCreds, existingIndex, existingSla, existingCourierSettings] =
-    await Promise.all([
-      rtdbGet<Record<string, CredentialRecord>>("credentials"),
-      rtdbGet<Record<string, UserIndexEntry | string>>("userIndex"),
-      rtdbGet<Partial<SlaConfig>>("slaConfig"),
-      rtdbGet<RtdbSchema["courierSettings"]>("courierSettings"),
-    ]);
+  const [existingCreds, existingIndex, existingSla] = await Promise.all([
+    rtdbGet<Record<string, CredentialRecord>>("credentials"),
+    rtdbGet<Record<string, UserIndexEntry | string>>("userIndex"),
+    rtdbGet<Partial<SlaConfig>>("slaConfig"),
+  ]);
 
   const migrationUpdates: Record<string, unknown> = {};
   const nowIso = new Date().toISOString();
-  const fallbackPassword = process.env.KURIR_DEMO_PASSWORD || "password123";
+  const fallbackPassword =
+    process.env.KURIR_OWNER_PASSWORD ||
+    process.env.KURIR_DEMO_PASSWORD ||
+    "password123";
 
   for (const [uid, rawUser] of Object.entries(existingUsers)) {
     if (!rawUser || typeof rawUser !== "object") continue;
@@ -1639,39 +1263,6 @@ export async function ensureRtdbSeeded(): Promise<void> {
     existingSla.ambangKepatuhan === undefined
   ) {
     migrationUpdates["slaConfig"] = normalizeSlaConfig(existingSla);
-  }
-
-  if (
-    (!existingCourierSettings ||
-      Object.keys(existingCourierSettings).length === 0) &&
-    existingUsers["usr-kurir-1"]
-  ) {
-    migrationUpdates["courierSettings/usr-kurir-1"] = {
-      courierId: "usr-kurir-1",
-      workDays: [1, 2, 3, 4, 5, 6],
-      defaultStartTime: "08:00",
-      defaultEndTime: "17:00",
-      lateToleranceMinutes: 15,
-      workLocation: {
-        name: "Hub Ampera",
-        lat: -6.26152,
-        lng: 106.81064,
-        radiusMeters: 200,
-      },
-      checkpoints: [
-        {
-          id: "cp-hub-ampera",
-          name: "Hub Ampera",
-          lat: -6.26152,
-          lng: 106.81064,
-          radiusMeters: 200,
-          purpose: "both",
-          active: true,
-        },
-      ],
-      updatedBy: "system",
-      updatedAt: nowIso,
-    };
   }
 
   if (Object.keys(migrationUpdates).length > 0) {

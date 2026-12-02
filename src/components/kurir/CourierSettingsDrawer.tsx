@@ -9,23 +9,48 @@ import {
   Plus,
   Save,
   Trash2,
+  UserCog,
   X,
 } from "lucide-react";
 import { WorkLocationMapPicker } from "@/components/kurir/WorkLocationMapPicker";
-import { WORK_DAY_OPTIONS } from "@/lib/mock-courier-management";
+import { WORK_DAY_OPTIONS } from "@/lib/schedule-helpers";
 import type {
   CheckpointPurpose,
   CourierCheckpoint,
   CourierWorkSettings,
   ManagedCourierAccount,
 } from "@/types/courier-settings";
+import type { ShiftProfileRecord } from "@/types/schedule";
 
-type SettingsTab = "schedule" | "location" | "password";
+type SettingsTab = "account" | "schedule" | "location" | "password";
+
+export interface EditCourierAccountValues {
+  employeeId: string;
+  name: string;
+  username: string;
+  email: string;
+  phone: string;
+  area: string;
+  vehicle: string;
+  dailyRate: number;
+}
 
 interface CourierSettingsDrawerProps {
   courier: ManagedCourierAccount;
-  onSaveSettings: (courierId: string, nextSettings: CourierWorkSettings) => void;
-  onResetPassword?: (courierId: string, tempPassword: string) => void;
+  shiftProfiles?: ShiftProfileRecord[];
+  saving?: boolean;
+  onSaveProfile?: (
+    courierId: string,
+    values: EditCourierAccountValues,
+  ) => Promise<void> | void;
+  onSaveSettings: (
+    courierId: string,
+    nextSettings: CourierWorkSettings,
+  ) => Promise<void> | void;
+  onResetPassword?: (
+    courierId: string,
+    tempPassword: string,
+  ) => Promise<void> | void;
   onOpenSchedule?: (courierId: string) => void;
   onOpenCompliance?: (courierId: string) => void;
   onClose: () => void;
@@ -33,6 +58,9 @@ interface CourierSettingsDrawerProps {
 
 export function CourierSettingsDrawer({
   courier,
+  shiftProfiles = [],
+  saving = false,
+  onSaveProfile,
   onSaveSettings,
   onResetPassword,
   onOpenSchedule,
@@ -41,7 +69,23 @@ export function CourierSettingsDrawer({
 }: CourierSettingsDrawerProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("schedule");
 
-  // Schedule & workdays state
+  // Account edit state
+  const [accEmployeeId, setAccEmployeeId] = useState(courier.employeeId);
+  const [accName, setAccName] = useState(courier.name);
+  const [accUsername, setAccUsername] = useState(courier.username);
+  const [accEmail, setAccEmail] = useState(courier.email);
+  const [accPhone, setAccPhone] = useState(courier.phone);
+  const [accArea, setAccArea] = useState(courier.area);
+  const [accVehicle, setAccVehicle] = useState(courier.vehicle);
+  const [accDailyRate, setAccDailyRate] = useState(String(courier.dailyRate));
+
+  // Shift profile & schedule state
+  const [shiftProfileId, setShiftProfileId] = useState<string>(
+    courier.settings.shiftProfileId ?? "",
+  );
+  const [shiftProfileName, setShiftProfileName] = useState<string>(
+    courier.settings.shiftProfileName ?? "",
+  );
   const [workDays, setWorkDays] = useState<number[]>(courier.settings.workDays);
   const [defaultStartTime, setDefaultStartTime] = useState(
     courier.settings.defaultStartTime,
@@ -173,7 +217,7 @@ export function CourierSettingsDrawer({
     setError(null);
   }
 
-  function handleSaveAll() {
+  async function handleSaveAll() {
     setError(null);
 
     if (workDays.length === 0) {
@@ -229,8 +273,10 @@ export function CourierSettingsDrawer({
       workLocation = null;
     }
 
-    onSaveSettings(courier.id, {
+    await onSaveSettings(courier.id, {
       courierId: courier.id,
+      shiftProfileId: shiftProfileId || null,
+      shiftProfileName: shiftProfileName || null,
       workDays,
       defaultStartTime,
       defaultEndTime,
@@ -240,6 +286,82 @@ export function CourierSettingsDrawer({
       updatedBy: "owner",
       updatedAt: new Date().toISOString(),
     });
+  }
+
+  async function handleSaveAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const cleanEmployeeId = accEmployeeId.trim().toUpperCase();
+    const cleanName = accName.trim();
+    const cleanUser = accUsername.trim().toLowerCase();
+    const cleanEmail = accEmail.trim().toLowerCase();
+    const cleanPhone = accPhone.trim();
+    const cleanArea = accArea.trim();
+    const parsedRate = Number.parseInt(accDailyRate, 10);
+
+    if (!/^[A-Z0-9._-]{3,32}$/.test(cleanEmployeeId)) {
+      setError("ID Karyawan harus 3–32 karakter huruf, angka, titik, garis bawah, atau tanda hubung.");
+      return;
+    }
+    if (cleanName.length < 2) {
+      setError("Nama kurir minimal 2 karakter.");
+      return;
+    }
+    if (!/^[a-z0-9._-]{3,40}$/.test(cleanUser)) {
+      setError("Username harus 3–40 karakter huruf/angka/titik/garis.");
+      return;
+    }
+    if (!cleanEmail.includes("@")) {
+      setError("Format email tidak valid.");
+      return;
+    }
+    if (cleanPhone.length < 8) {
+      setError("Nomor HP minimal 8 digit.");
+      return;
+    }
+    if (cleanArea.length < 2) {
+      setError("Area operasional minimal 2 karakter.");
+      return;
+    }
+    if (!Number.isFinite(parsedRate) || parsedRate < 0) {
+      setError("Tarif harian tidak valid.");
+      return;
+    }
+
+    await onSaveProfile?.(courier.id, {
+      employeeId: cleanEmployeeId,
+      name: cleanName,
+      username: cleanUser,
+      email: cleanEmail,
+      phone: cleanPhone,
+      area: cleanArea,
+      vehicle: accVehicle.trim(),
+      dailyRate: parsedRate,
+    });
+  }
+
+  function handleSelectShiftProfile(profileId: string) {
+    setShiftProfileId(profileId);
+    if (!profileId) {
+      setShiftProfileName("");
+      return;
+    }
+    const found = shiftProfiles.find((sp) => sp.id === profileId);
+    if (!found) return;
+    setShiftProfileName(found.name);
+    setDefaultStartTime(found.startTime);
+    setDefaultEndTime(found.endTime);
+    setUseGlobalTolerance(false);
+    setLateToleranceMinutes(String(found.toleranceMinutes));
+    if (found.workDays.length > 0) {
+      setWorkDays(found.workDays);
+    }
+    if (found.workLocation) {
+      setLocName(found.workLocation.name);
+      setLocLat(String(found.workLocation.lat));
+      setLocLng(String(found.workLocation.lng));
+      setLocRadius(String(found.workLocation.radiusMeters));
+    }
   }
 
   function handleApplyTempPassword(e: React.FormEvent) {
@@ -317,13 +439,14 @@ export function CourierSettingsDrawer({
 
           <div
             role="tablist"
-            className="grid grid-cols-3 gap-1 bg-surface-container-low p-1 rounded-xl text-[11px]"
+            className="grid grid-cols-4 gap-1 bg-surface-container-low p-1 rounded-xl text-[11px]"
           >
             {(
               [
-                { id: "schedule", label: "Hari & Jam", Icon: Clock },
-                { id: "location", label: "Lokasi & CP", Icon: MapPin },
-                { id: "password", label: "Reset Sandi", Icon: KeyRound },
+                { id: "account", label: "Akun", Icon: UserCog },
+                { id: "schedule", label: "Shift & Jam", Icon: Clock },
+                { id: "location", label: "Lokasi", Icon: MapPin },
+                { id: "password", label: "Sandi", Icon: KeyRound },
               ] as const
             ).map(({ id, label, Icon }) => (
               <button
@@ -360,8 +483,161 @@ export function CourierSettingsDrawer({
             </div>
           )}
 
+          {activeTab === "account" && (
+            <form onSubmit={handleSaveAccount} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label htmlFor="acc-employee-id" className="font-semibold">
+                    ID Karyawan
+                  </label>
+                  <input
+                    id="acc-employee-id"
+                    data-testid="acc-employee-id-input"
+                    type="text"
+                    required
+                    value={accEmployeeId}
+                    onChange={(e) => setAccEmployeeId(e.target.value.toUpperCase())}
+                    placeholder="KTR-0001"
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-mono uppercase"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="acc-name" className="font-semibold">
+                    Nama Lengkap
+                  </label>
+                  <input
+                    id="acc-name"
+                    type="text"
+                    required
+                    value={accName}
+                    onChange={(e) => setAccName(e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label htmlFor="acc-username" className="font-semibold">
+                    Username
+                  </label>
+                  <input
+                    id="acc-username"
+                    type="text"
+                    required
+                    value={accUsername}
+                    onChange={(e) => setAccUsername(e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="acc-phone" className="font-semibold">
+                    Nomor HP
+                  </label>
+                  <input
+                    id="acc-phone"
+                    type="tel"
+                    required
+                    value={accPhone}
+                    onChange={(e) => setAccPhone(e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-mono"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="acc-email" className="font-semibold">
+                  Email
+                </label>
+                <input
+                  id="acc-email"
+                  type="email"
+                  required
+                  value={accEmail}
+                  onChange={(e) => setAccEmail(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label htmlFor="acc-area" className="font-semibold">
+                    Area Operasional
+                  </label>
+                  <input
+                    id="acc-area"
+                    type="text"
+                    required
+                    value={accArea}
+                    onChange={(e) => setAccArea(e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="acc-vehicle" className="font-semibold">
+                    Kendaraan
+                  </label>
+                  <input
+                    id="acc-vehicle"
+                    type="text"
+                    value={accVehicle}
+                    onChange={(e) => setAccVehicle(e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="acc-rate" className="font-semibold">
+                  Tarif Harian (Rp)
+                </label>
+                <input
+                  id="acc-rate"
+                  type="number"
+                  min={0}
+                  value={accDailyRate}
+                  onChange={(e) => setAccDailyRate(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-mono"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={saving}
+                data-testid="save-courier-account-btn"
+                className="w-full h-10 rounded-xl bg-primary-container text-white font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{saving ? "Menyimpan..." : "Simpan Data Akun Kurir"}</span>
+              </button>
+            </form>
+          )}
+
           {activeTab === "schedule" && (
             <div className="space-y-4">
+              {/* Profil Shift Selector */}
+              <div className="p-3.5 rounded-xl bg-surface-container-low border border-surface-variant/60 space-y-2">
+                <label
+                  htmlFor="cfg-shift-profile"
+                  className="font-semibold text-on-surface block"
+                >
+                  Profil Shift (Opsional)
+                </label>
+                <select
+                  id="cfg-shift-profile"
+                  value={shiftProfileId}
+                  onChange={(e) => handleSelectShiftProfile(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant font-semibold text-on-surface"
+                >
+                  <option value="">-- Pengaturan Manual --</option>
+                  {shiftProfiles.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.name} ({sp.startTime}–{sp.endTime})
+                    </option>
+                  ))}
+                </select>
+                {shiftProfileName && (
+                  <p className="text-[11px] text-primary font-medium">
+                    Menggunakan profil: {shiftProfileName}
+                  </p>
+                )}
+              </div>
+
               {/* Work days */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -752,14 +1028,18 @@ export function CourierSettingsDrawer({
           >
             Tutup
           </button>
-          {activeTab !== "password" && (
+          {(activeTab === "schedule" || activeTab === "location") && (
             <button
               type="button"
-              onClick={handleSaveAll}
-              className="flex-1 h-10 rounded-xl bg-primary-container text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95"
+              disabled={saving}
+              onClick={() => void handleSaveAll()}
+              data-testid="save-courier-settings-btn"
+              className="flex-1 h-10 rounded-xl bg-primary-container text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60"
             >
               <Save className="w-3.5 h-3.5" />
-              Simpan Pengaturan Kerja
+              <span>
+                {saving ? "Menyimpan..." : "Simpan Pengaturan Kerja & Lokasi"}
+              </span>
             </button>
           )}
         </div>

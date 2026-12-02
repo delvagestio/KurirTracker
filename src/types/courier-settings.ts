@@ -19,6 +19,8 @@ export interface CourierWorkLocation {
 
 export interface CourierWorkSettings {
   courierId: string;
+  shiftProfileId?: string | null;
+  shiftProfileName?: string | null;
   workDays: number[]; // 0 = Minggu .. 6 = Sabtu
   defaultStartTime: string; // HH:mm
   defaultEndTime: string; // HH:mm

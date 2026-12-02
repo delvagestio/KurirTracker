@@ -17,11 +17,11 @@ import {
 import { formatDateId, formatTimeWib } from "@/lib/kurir-client-api";
 import {
   countDaysInclusive,
-  type MockLeaveItem,
-} from "@/lib/mock-leave-requests";
+  type LeaveItem,
+} from "@/lib/schedule-helpers";
 
 interface LeaveDetailSheetProps {
-  request: MockLeaveItem;
+  request: LeaveItem;
   onCancelRequest?: (requestId: string) => void;
   onClose: () => void;
 }

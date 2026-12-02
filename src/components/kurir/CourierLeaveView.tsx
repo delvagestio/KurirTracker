@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeft,
   Ban,
   Calendar,
   ChevronRight,
   FileText,
   Plus,
-  Sparkles,
 } from "lucide-react";
 import { LeaveDetailSheet } from "@/components/kurir/LeaveDetailSheet";
 import {
@@ -18,13 +18,16 @@ import {
   LeaveStatusBadge,
   LeaveTypeBadge,
 } from "@/components/kurir/LeaveStatusBadge";
-import { formatDateId, getTodayYmdClient } from "@/lib/kurir-client-api";
 import {
-  buildMockCourierLeaves,
+  formatDateId,
+  getTodayYmdClient,
+  kurirApi,
+} from "@/lib/kurir-client-api";
+import {
+  addDaysYmd,
   countDaysInclusive,
-  type MockLeaveItem,
-} from "@/lib/mock-leave-requests";
-import { addDaysYmd } from "@/lib/mock-schedules";
+  type LeaveItem,
+} from "@/lib/schedule-helpers";
 import type {
   LeaveRequestStatus,
   LeaveRequestType,
@@ -39,22 +42,13 @@ const LEAVE_TYPE_LABEL: Record<LeaveRequestType, string> = {
 
 interface CourierLeaveViewProps {
   user: SafeKurirUser;
+  onBack?: () => void;
 }
 
-export function CourierLeaveView({ user }: CourierLeaveViewProps) {
+export function CourierLeaveView({ user, onBack }: CourierLeaveViewProps) {
   const todayStr = useMemo(() => getTodayYmdClient(), []);
-  const initialLeaves = useMemo(
-    () =>
-      buildMockCourierLeaves(todayStr, {
-        id: user.id,
-        name: user.name,
-        employeeId: user.employeeId,
-        area: user.area || "-",
-      }),
-    [todayStr, user.id, user.name, user.employeeId, user.area],
-  );
-
-  const [requests, setRequests] = useState<MockLeaveItem[]>(initialLeaves);
+  const [requests, setRequests] = useState<LeaveItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"all" | LeaveRequestStatus>(
     "all",
   );
@@ -63,8 +57,32 @@ export function CourierLeaveView({ user }: CourierLeaveViewProps) {
     null,
   );
   const [confirmCancelTarget, setConfirmCancelTarget] =
-    useState<MockLeaveItem | null>(null);
+    useState<LeaveItem | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    kurirApi
+      .leaves()
+      .then((res) => {
+        if (!active) return;
+        setRequests(res.requests ?? []);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setFeedback(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat riwayat pengajuan izin.",
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user.id]);
 
   const selectedRequest = useMemo(
     () => requests.find((r) => r.id === selectedRequestId) ?? null,
@@ -81,50 +99,80 @@ export function CourierLeaveView({ user }: CourierLeaveViewProps) {
     [requests, statusFilter],
   );
 
-  function handleCreateRequest(values: LeaveFormSubmission) {
-    const nowIso = new Date().toISOString();
-    const created: MockLeaveItem = {
-      id: `mock-lv-${Date.now()}`,
-      courierId: user.id,
-      courierName: user.name,
-      employeeId: user.employeeId,
-      area: user.area || "-",
-      startDate: values.startDate,
-      endDate: values.endDate,
-      type: values.type,
-      reason: values.reason,
-      status: "pending",
-      reviewedBy: null,
-      reviewedAt: null,
-      reviewNote: null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    setRequests((prev) => [created, ...prev]);
-    setShowForm(false);
-    setFeedback(
-      `Pengajuan ${LEAVE_TYPE_LABEL[values.type]} berhasil dikirim dan menunggu persetujuan Owner.`,
-    );
+  async function handleCreateRequest(values: LeaveFormSubmission) {
+    try {
+      const res = await kurirApi.createLeave(values);
+      setRequests((prev) => [res.request, ...prev]);
+      setShowForm(false);
+      setFeedback(
+        `Pengajuan ${LEAVE_TYPE_LABEL[values.type]} berhasil dikirim dan menunggu persetujuan Owner.`,
+      );
+    } catch (err) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengirim pengajuan izin.",
+      );
+    }
   }
 
-  function handleCancelRequest(requestId: string) {
-    const nowIso = new Date().toISOString();
-    setRequests((prev) =>
-      prev.map((req) =>
-        req.id === requestId && req.status === "pending"
-          ? { ...req, status: "cancelled", updatedAt: nowIso }
-          : req,
-      ),
-    );
-    setSelectedRequestId(null);
-    setConfirmCancelTarget(null);
-    setFeedback("Pengajuan izin berhasil dibatalkan.");
+  async function handleCancelRequest(requestId: string) {
+    try {
+      const res = await kurirApi.cancelLeave(requestId);
+      setRequests((prev) =>
+        prev.map((req) => (req.id === requestId ? res.request : req)),
+      );
+      setSelectedRequestId(null);
+      setConfirmCancelTarget(null);
+      setFeedback("Pengajuan izin berhasil dibatalkan.");
+    } catch (err) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : "Gagal membatalkan pengajuan izin.",
+      );
+    }
   }
 
   return (
-    <div className="px-4 py-4 space-y-4">
+    <div className="flex flex-col w-full pb-6">
+      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white pt-5 pb-10 rounded-b-[28px] shadow-md">
+        <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Kembali ke Beranda"
+                data-testid="page-back-btn"
+                className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shadow-xs active:scale-95 transition-all shrink-0"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
+                Izin &amp; Cuti Kurir
+              </p>
+              <h2 className="font-headline font-bold text-lg text-white truncate">
+                Riwayat &amp; Pengajuan
+              </h2>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="inline-flex items-center gap-1 h-9 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold transition-colors shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Ajukan</span>
+          </button>
+        </div>
+      </section>
+
+      <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 -mt-5 relative z-20 space-y-4">
       {/* Header Summary Card */}
-      <section className="bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-4 shadow-sm space-y-3">
+      <section className="bg-surface-container-lowest rounded-3xl border border-surface-variant/60 p-4 shadow-sm space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center shrink-0">
@@ -133,27 +181,16 @@ export function CourierLeaveView({ user }: CourierLeaveViewProps) {
             <div>
               <div className="flex items-center gap-1.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
-                  Izin &amp; Cuti Kurir
+                  Ringkasan Pengajuan
                 </p>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-primary-fixed/50 text-on-primary-fixed-variant">
-                  <Sparkles className="w-2.5 h-2.5" />
-                  Tiruan
-                </span>
               </div>
-              <h2 className="font-headline font-bold text-base text-on-surface mt-0.5">
-                Riwayat &amp; Pengajuan
-              </h2>
+              <h3 className="font-headline font-bold text-sm text-on-surface mt-0.5">
+                {loading
+                  ? "Memuat status izin..."
+                  : "Status Izin & Cuti Anda"}
+              </h3>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setShowForm(true)}
-            className="inline-flex items-center gap-1 h-9 px-3 rounded-xl bg-primary-container text-white text-xs font-semibold hover:opacity-95 transition-opacity shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Ajukan</span>
-          </button>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
@@ -385,6 +422,7 @@ export function CourierLeaveView({ user }: CourierLeaveViewProps) {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

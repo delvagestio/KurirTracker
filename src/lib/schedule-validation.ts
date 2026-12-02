@@ -1,4 +1,4 @@
-import { findScheduleConflict } from "@/lib/mock-schedules";
+import { findScheduleConflict } from "@/lib/schedule-helpers";
 import type { ShiftFormValues, WeeklyShiftItem } from "@/types/schedule";
 
 const DATE_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/;

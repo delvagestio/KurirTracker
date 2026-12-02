@@ -10,10 +10,8 @@ import {
   ClipboardCheck,
   FileCheck2,
   FileSpreadsheet,
-  Home,
   LayoutDashboard,
-  MapPin,
-  Smartphone,
+  MapPinCheck,
   UserCheck,
   UserCog,
   Users,
@@ -52,7 +50,7 @@ export function KurirLoadingScreen() {
 export function KurirAppShell({ allowedRoles, children }: KurirAppShellProps) {
   const pathname = normalizeKurirPathname(usePathname() || "/");
   const router = useRouter();
-  const { booting, user, openShift, loadData } = useKurirSession();
+  const { booting, user, loadData } = useKurirSession();
 
   const roleMismatch = Boolean(
     user &&
@@ -78,40 +76,40 @@ export function KurirAppShell({ allowedRoles, children }: KurirAppShellProps) {
   const isOwner = user.role === "owner";
   const currentTitle = getPageTitleForRoute(pathname, user.role);
   const containerMaxClass = isOwner
-    ? "max-w-7xl mx-auto"
-    : "max-w-[430px] mx-auto shadow-xl bg-surface min-h-dvh";
+    ? "max-w-7xl mx-auto w-full"
+    : "max-w-[430px] mx-auto w-full shadow-xl bg-surface min-h-dvh";
 
-  const clockHref = openShift ? KURIR_ROUTES.clockOut : KURIR_ROUTES.clockIn;
-  const clockLabel = openShift ? "Clock-Out" : "Clock-In";
-  const isClockActive =
-    pathname === KURIR_ROUTES.clockIn || pathname === KURIR_ROUTES.clockOut;
+  const showCourierCheckpointDock =
+    !isOwner && pathname === KURIR_ROUTES.beranda;
 
   return (
     <div
-      className={isOwner ? "min-h-dvh bg-surface" : "min-h-dvh bg-slate-200/70"}
+      className={
+        isOwner ? "min-h-dvh w-full bg-surface" : "min-h-dvh w-full bg-slate-200/70"
+      }
     >
       <div className={`${containerMaxClass} flex flex-col min-h-dvh`}>
-        {/* Sticky Header */}
-        <header className="sticky top-0 z-40 w-full bg-surface/85 backdrop-blur-xl border-b border-surface-variant/60 shadow-[0_1px_8px_rgba(0,0,0,0.04)] no-print">
-          <div className="h-16 px-4 lg:px-6 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/logo-icon.png"
-                alt="KurirTracker Logo"
-                className="w-10 h-10 rounded-lg object-contain shrink-0"
-              />
-              <div className="flex flex-col min-w-0">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
-                  {isOwner ? "KurirTracker Ops" : "KurirTracker Mobile"}
-                </span>
-                <h1 className="text-base font-headline font-bold text-on-surface leading-tight tracking-tight truncate">
-                  {currentTitle}
-                </h1>
+        {/* Sticky Header (Owner only) */}
+        {isOwner && (
+          <header className="sticky top-0 z-40 w-full bg-surface/85 backdrop-blur-xl border-b border-surface-variant/60 shadow-[0_1px_8px_rgba(0,0,0,0.04)] no-print">
+            <div className="h-16 px-4 lg:px-6 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo-icon.png"
+                  alt="KurirTracker Logo"
+                  className="w-10 h-10 rounded-lg object-contain shrink-0"
+                />
+                <div className="flex flex-col min-w-0">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                    KurirTracker Ops
+                  </span>
+                  <h1 className="text-base font-headline font-bold text-on-surface leading-tight tracking-tight truncate">
+                    {currentTitle}
+                  </h1>
+                </div>
               </div>
-            </div>
 
-            {isOwner && (
               <nav
                 aria-label="Navigasi Owner"
                 className="hidden lg:flex items-center gap-1 bg-surface-container-low p-1 rounded-xl"
@@ -194,40 +192,43 @@ export function KurirAppShell({ allowedRoles, children }: KurirAppShellProps) {
                   <span>Profil</span>
                 </Link>
               </nav>
-            )}
 
-            <div className="flex items-center gap-2 shrink-0">
-              {!isOwner && (
-                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold text-primary bg-primary-fixed/60 px-2 py-1 rounded-full">
-                  <Smartphone className="w-3 h-3" /> Mobile
-                </span>
-              )}
-              <button
-                type="button"
-                aria-label="Sinkronkan Data"
-                onClick={() => void loadData(user)}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-secondary hover:bg-surface-container-high transition-colors"
-              >
-                <Bell className="w-4 h-4" />
-              </button>
-              <Link
-                href={KURIR_ROUTES.profil}
-                className="w-8 h-8 rounded-full overflow-hidden border border-surface-variant shrink-0"
-                aria-label="Buka Profil"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  className="w-full h-full object-cover"
-                />
-              </Link>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Sinkronkan Data"
+                  onClick={() => void loadData(user)}
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-secondary hover:bg-surface-container-high transition-colors"
+                >
+                  <Bell className="w-4 h-4" />
+                </button>
+                <Link
+                  href={KURIR_ROUTES.profil}
+                  className="w-8 h-8 rounded-full overflow-hidden border border-surface-variant shrink-0"
+                  aria-label="Buka Profil"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="w-full h-full object-cover"
+                  />
+                </Link>
+              </div>
             </div>
-          </div>
-        </header>
+          </header>
+        )}
 
         {/* Main Content */}
-        <main className="flex-1 pb-24 lg:pb-8">
+        <main
+          className={
+            isOwner
+              ? "flex-1 pb-24 lg:pb-8"
+              : showCourierCheckpointDock
+                ? "flex-1 pb-24 bg-surface-container-lowest"
+                : "flex-1 pb-8"
+          }
+        >
           <motion.div
             key={pathname}
             initial={{ opacity: 0, y: 6 }}
@@ -238,14 +239,52 @@ export function KurirAppShell({ allowedRoles, children }: KurirAppShellProps) {
           </motion.div>
         </main>
 
-        {/* Mobile Bottom Navigation */}
-        <nav
-          aria-label="Navigasi Bawah"
-          className={`fixed bottom-0 z-40 w-full ${
-            isOwner ? "lg:hidden left-0 right-0" : "max-w-[430px]"
-          } bg-surface/90 backdrop-blur-xl border-t border-surface-variant/60 shadow-[0_-2px_12px_rgba(0,0,0,0.04)] no-print`}
-        >
-          {isOwner ? (
+        {/* Courier Elevated Floating Checkpoint Dock (QRIS-style center action) */}
+        {showCourierCheckpointDock && (
+          <nav
+            aria-label="Aksi Checkpoint"
+            className="fixed bottom-0 left-1/2 -translate-x-1/2 z-40 w-full max-w-[430px] pointer-events-none no-print"
+          >
+            <div className="relative bg-surface-container-lowest/95 backdrop-blur-xl border-t border-surface-variant/70 rounded-t-[22px] shadow-[0_-6px_22px_rgba(15,118,110,0.08)] h-[56px] flex flex-col items-center justify-end pb-1.5 pointer-events-auto">
+              <Link
+                href={KURIR_ROUTES.checkpoint}
+                data-testid="floating-checkpoint-btn"
+                aria-label="Scan Checkpoint"
+                className="group -mt-6 flex flex-col items-center gap-0.5 focus:outline-none"
+              >
+                <span className="relative flex items-center justify-center">
+                  {/* Soft ambient pulse halo */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0.5 rounded-2xl bg-teal-400/25 motion-safe:animate-ping"
+                  />
+                  <span className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-900 via-primary-container to-teal-500 text-white shadow-[0_6px_18px_rgba(15,118,110,0.34)] group-hover:shadow-[0_10px_24px_rgba(15,118,110,0.46)] ring-[4px] ring-white flex items-center justify-center overflow-hidden transition-all duration-200 group-hover:-translate-y-0.5 group-active:scale-95">
+                    {/* Subtle top glass sheen */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent"
+                    />
+                    <MapPinCheck className="relative w-5 h-5 stroke-[2.2] transition-transform duration-200 group-hover:scale-110" />
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-teal-200 shadow-[0_0_6px_#99f6e4]"
+                    />
+                  </span>
+                </span>
+                <span className="text-[10px] font-headline font-bold tracking-wide text-primary group-hover:text-teal-900 transition-colors">
+                  Checkpoint
+                </span>
+              </Link>
+            </div>
+          </nav>
+        )}
+
+        {/* Mobile Bottom Navigation (Owner only) */}
+        {isOwner && (
+          <nav
+            aria-label="Navigasi Bawah"
+            className="fixed bottom-0 left-0 right-0 z-40 w-full lg:hidden bg-surface/92 backdrop-blur-xl border-t border-surface-variant/60 shadow-[0_-4px_18px_rgba(15,118,110,0.06)] no-print"
+          >
             <div className="flex items-center justify-around h-16 px-4">
               <Link
                 href={KURIR_ROUTES.dashboard}
@@ -325,47 +364,8 @@ export function KurirAppShell({ allowedRoles, children }: KurirAppShellProps) {
                 <span className="text-[11px]">Profil</span>
               </Link>
             </div>
-          ) : (
-            <div className="flex items-center justify-around h-16 px-4">
-              <Link
-                href={KURIR_ROUTES.beranda}
-                data-testid="mobile-nav-beranda"
-                className={`flex flex-col items-center justify-center min-w-[80px] gap-0.5 ${
-                  pathname === KURIR_ROUTES.beranda
-                    ? "text-primary-container font-semibold"
-                    : "text-secondary"
-                }`}
-              >
-                <Home className="w-5 h-5" />
-                <span className="text-[11px]">Beranda</span>
-              </Link>
-              <Link
-                href={clockHref}
-                data-testid="mobile-nav-clock"
-                className={`flex flex-col items-center justify-center min-w-[80px] gap-0.5 ${
-                  isClockActive
-                    ? "text-primary-container font-semibold"
-                    : "text-secondary"
-                }`}
-              >
-                <MapPin className="w-5 h-5" />
-                <span className="text-[11px]">{clockLabel}</span>
-              </Link>
-              <Link
-                href={KURIR_ROUTES.profil}
-                data-testid="mobile-nav-profil"
-                className={`flex flex-col items-center justify-center min-w-[80px] gap-0.5 ${
-                  pathname === KURIR_ROUTES.profil
-                    ? "text-primary-container font-semibold"
-                    : "text-secondary"
-                }`}
-              >
-                <UserCheck className="w-5 h-5" />
-                <span className="text-[11px]">Profil</span>
-              </Link>
-            </div>
-          )}
-        </nav>
+          </nav>
+        )}
       </div>
     </div>
   );

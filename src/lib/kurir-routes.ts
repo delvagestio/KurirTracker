@@ -5,6 +5,8 @@ export const KURIR_ROUTES = {
   beranda: "/beranda",
   clockIn: "/clock-in",
   clockOut: "/clock-out",
+  checkpoint: "/checkpoint",
+  riwayat: "/riwayat",
   profil: "/profil",
   jadwal: "/jadwal",
   izin: "/izin",
@@ -27,6 +29,8 @@ const COURIER_ONLY_ROUTES = new Set<string>([
   KURIR_ROUTES.beranda,
   KURIR_ROUTES.clockIn,
   KURIR_ROUTES.clockOut,
+  KURIR_ROUTES.checkpoint,
+  KURIR_ROUTES.riwayat,
 ]);
 
 const SHARED_AUTH_ROUTES = new Set<string>([
@@ -63,6 +67,10 @@ export function getPageTitleForRoute(pathname: string, role: UserRole): string {
       return "Clock-In Kurir";
     case KURIR_ROUTES.clockOut:
       return "Clock-Out Kurir";
+    case KURIR_ROUTES.checkpoint:
+      return "Scan Checkpoint";
+    case KURIR_ROUTES.riwayat:
+      return "Riwayat Absensi";
     case KURIR_ROUTES.profil:
       return "Profil Akun";
     case KURIR_ROUTES.jadwal:

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
@@ -9,20 +9,21 @@ import {
   Filter,
   Pencil,
   Plus,
-  Sparkles,
   X,
 } from "lucide-react";
 import { ScheduleShiftModal } from "@/components/kurir/ScheduleShiftModal";
 import { ScheduleWeekNavigator } from "@/components/kurir/ScheduleWeekNavigator";
-import { formatTimeWib, getTodayYmdClient } from "@/lib/kurir-client-api";
 import {
-  buildMockWeeklySchedules,
+  formatTimeWib,
+  getTodayYmdClient,
+  kurirApi,
+} from "@/lib/kurir-client-api";
+import {
   formatDayHeaderId,
   formatWeekRangeId,
   getMondayOfWeekYmd,
   getWeekDatesYmd,
-  MOCK_SCHEDULE_COURIERS,
-} from "@/lib/mock-schedules";
+} from "@/lib/schedule-helpers";
 import type { CourierWithShift } from "@/types/kurir";
 import type {
   ScheduleCourierOption,
@@ -46,9 +47,10 @@ export function OwnerScheduleView({
     [todayStr],
   );
   const [weekStart, setWeekStart] = useState<string>(currentWeekMonday);
-  const [customShiftsByWeek, setCustomShiftsByWeek] = useState<
-    Record<string, WeeklyShiftItem[]>
-  >({});
+  const [shifts, setShifts] = useState<WeeklyShiftItem[]>([]);
+  const [apiLeaves, setApiLeaves] = useState<WeeklyLeaveOverlay[]>([]);
+  const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
+  const loading = loadedWeek !== weekStart;
   const [modalState, setModalState] = useState<
     | { mode: "create"; defaultDate: string }
     | { mode: "edit"; shift: WeeklyShiftItem }
@@ -58,9 +60,9 @@ export function OwnerScheduleView({
   const [showCancelled, setShowCancelled] = useState(false);
   const [selectedCourierId, setSelectedCourierId] = useState<string>("all");
 
-  const courierOptions: ScheduleCourierOption[] = useMemo(() => {
-    if (couriers.length > 0) {
-      return couriers.map((c) => ({
+  const courierOptions: ScheduleCourierOption[] = useMemo(
+    () =>
+      couriers.map((c) => ({
         id: c.id,
         name: c.name,
         employeeId: c.employeeId,
@@ -69,25 +71,45 @@ export function OwnerScheduleView({
         defaultStartTime: "08:00",
         defaultEndTime: "17:00",
         lateToleranceMinutes: 15,
-      }));
-    }
-    return MOCK_SCHEDULE_COURIERS;
-  }, [couriers]);
+      })),
+    [couriers],
+  );
 
   const weekDates = useMemo(() => getWeekDatesYmd(weekStart), [weekStart]);
 
-  const seededWeek = useMemo(
-    () => buildMockWeeklySchedules(weekStart, courierOptions),
-    [weekStart, courierOptions],
-  );
+  useEffect(() => {
+    let active = true;
+    kurirApi
+      .schedules({
+        weekStart,
+        includeCancelled: "true",
+      })
+      .then((res) => {
+        if (!active) return;
+        setShifts(res.shifts ?? []);
+        setApiLeaves(res.leaves ?? []);
+        setLoadedWeek(weekStart);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setFeedback(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat jadwal shift mingguan.",
+        );
+        setLoadedWeek(weekStart);
+      });
+    return () => {
+      active = false;
+    };
+  }, [weekStart]);
 
-  const shifts = customShiftsByWeek[weekStart] ?? seededWeek.shifts;
   const leaves = useMemo(() => {
     const byId = new Map<string, WeeklyLeaveOverlay>();
-    for (const lv of seededWeek.leaves) byId.set(lv.id, lv);
+    for (const lv of apiLeaves) byId.set(lv.id, lv);
     for (const lv of extraApprovedLeaves) byId.set(lv.id, lv);
     return Array.from(byId.values());
-  }, [seededWeek.leaves, extraApprovedLeaves]);
+  }, [apiLeaves, extraApprovedLeaves]);
 
   const activeShifts = useMemo(
     () => shifts.filter((s) => s.status !== "cancelled"),
@@ -117,78 +139,62 @@ export function OwnerScheduleView({
     return counts;
   }, [activeShifts]);
 
-  function updateWeekShifts(updater: (prev: WeeklyShiftItem[]) => WeeklyShiftItem[]) {
-    setCustomShiftsByWeek((prev) => ({
-      ...prev,
-      [weekStart]: updater(prev[weekStart] ?? seededWeek.shifts),
-    }));
-  }
-
-  function handleSaveShift(values: ShiftFormValues) {
+  async function handleSaveShift(values: ShiftFormValues) {
     const courier = courierOptions.find((c) => c.id === values.courierId);
     if (!courier) return;
 
-    if (modalState?.mode === "edit") {
-      const targetId = modalState.shift.shiftId;
-      updateWeekShifts((prev) =>
-        prev.map((s) =>
-          s.shiftId === targetId
-            ? {
-                ...s,
-                date: values.date,
-                startTime: values.startTime,
-                endTime: values.endTime,
-                toleranceMinutes: values.toleranceMinutes,
-                note: values.note || null,
-                isModified: true,
-                updatedAt: new Date().toISOString(),
-              }
-            : s,
-        ),
-      );
-      setFeedback(`Jadwal ${courier.name} berhasil diperbarui.`);
-    } else {
-      const created: WeeklyShiftItem = {
-        shiftId: `mock-sch-${Date.now()}`,
-        courierId: courier.id,
-        courierName: courier.name,
-        employeeId: courier.employeeId,
-        area: courier.area,
-        date: values.date,
-        startTime: values.startTime,
-        endTime: values.endTime,
-        toleranceMinutes: values.toleranceMinutes,
-        status: "active",
-        note: values.note || null,
-      };
-      updateWeekShifts((prev) => [...prev, created]);
+    try {
+      if (modalState?.mode === "edit") {
+        const res = await kurirApi.updateSchedule(modalState.shift.shiftId, {
+          date: values.date,
+          startTime: values.startTime,
+          endTime: values.endTime,
+          toleranceMinutes: values.toleranceMinutes,
+          note: values.note || null,
+        });
+        setShifts((prev) =>
+          prev.map((s) => (s.shiftId === res.shift.shiftId ? res.shift : s)),
+        );
+        setFeedback(`Jadwal ${courier.name} berhasil diperbarui.`);
+      } else {
+        const res = await kurirApi.createSchedule({
+          courierId: values.courierId,
+          date: values.date,
+          startTime: values.startTime,
+          endTime: values.endTime,
+          toleranceMinutes: values.toleranceMinutes,
+          note: values.note || null,
+        });
+        setShifts((prev) => [...prev, res.shift]);
+        setFeedback(
+          `Jadwal baru untuk ${courier.name} (${values.startTime} – ${values.endTime}) ditambahkan.`,
+        );
+      }
+      setModalState(null);
+    } catch (err) {
       setFeedback(
-        `Jadwal baru untuk ${courier.name} (${values.startTime} – ${values.endTime}) ditambahkan.`,
+        err instanceof Error ? err.message : "Gagal menyimpan jadwal shift.",
       );
     }
-    setModalState(null);
   }
 
-  function handleCancelShift() {
+  async function handleCancelShift() {
     if (modalState?.mode !== "edit") return;
     const target = modalState.shift;
-    const nowIso = new Date().toISOString();
-    updateWeekShifts((prev) =>
-      prev.map((s) =>
-        s.shiftId === target.shiftId
-          ? {
-              ...s,
-              status: "cancelled",
-              cancelledAt: nowIso,
-              updatedAt: nowIso,
-            }
-          : s,
-      ),
-    );
-    setFeedback(
-      `Jadwal ${target.courierName} (${target.date}) dibatalkan pada ${formatTimeWib(nowIso)}.`,
-    );
-    setModalState(null);
+    try {
+      const res = await kurirApi.cancelSchedule(target.shiftId);
+      setShifts((prev) =>
+        prev.map((s) => (s.shiftId === res.shift.shiftId ? res.shift : s)),
+      );
+      setFeedback(
+        `Jadwal ${target.courierName} (${target.date}) dibatalkan pada ${formatTimeWib(res.shift.cancelledAt || new Date().toISOString())}.`,
+      );
+      setModalState(null);
+    } catch (err) {
+      setFeedback(
+        err instanceof Error ? err.message : "Gagal membatalkan jadwal shift.",
+      );
+    }
   }
 
   return (
@@ -204,17 +210,14 @@ export function OwnerScheduleView({
               <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
                 Kalender Jadwal Shift Mingguan
               </p>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-fixed/50 text-on-primary-fixed-variant border border-primary/15">
-                <Sparkles className="w-3 h-3" />
-                Data Tiruan
-              </span>
             </div>
             <h2 className="font-headline font-bold text-lg text-on-surface leading-snug mt-0.5">
               {formatWeekRangeId(weekStart)}
             </h2>
             <p className="text-xs text-secondary mt-0.5">
-              {activeShifts.length} shift aktif · {leaves.length} izin
-              disetujui
+              {loading
+                ? "Memuat jadwal mingguan..."
+                : `${activeShifts.length} shift aktif · ${leaves.length} izin disetujui`}
               {cancelledShifts.length > 0 && (
                 <>
                   {" "}

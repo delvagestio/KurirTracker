@@ -1,31 +1,39 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
+  CalendarClock,
   CheckCircle2,
   Clock,
+  Loader2,
   MapPin,
+  Pencil,
+  Plus,
+  RefreshCw,
   Search,
   Settings2,
-  Sparkles,
+  Trash2,
   UserCheck,
   UserCog,
   UserPlus,
   UserX,
 } from "lucide-react";
-import { CourierSettingsDrawer } from "@/components/kurir/CourierSettingsDrawer";
+import {
+  CourierSettingsDrawer,
+  type EditCourierAccountValues,
+} from "@/components/kurir/CourierSettingsDrawer";
 import {
   OwnerCreateCourierModal,
   type CreateCourierFormValues,
 } from "@/components/kurir/OwnerCreateCourierModal";
-import {
-  buildMockManagedCouriers,
-  WORK_DAY_OPTIONS,
-} from "@/lib/mock-courier-management";
+import { kurirApi } from "@/lib/kurir-client-api";
+import { WORK_DAY_OPTIONS } from "@/lib/schedule-helpers";
 import type {
   CourierWorkSettings,
   ManagedCourierAccount,
 } from "@/types/courier-settings";
+import type { ShiftProfileRecord } from "@/types/schedule";
 
 function formatWorkDaysShort(days: number[]): string {
   if (days.length === 0) return "Belum diatur";
@@ -43,9 +51,16 @@ export function OwnerCourierManagementView({
   onOpenCourierSchedule,
   onOpenCourierCompliance,
 }: OwnerCourierManagementViewProps) {
-  const [couriers, setCouriers] = useState<ManagedCourierAccount[]>(() =>
-    buildMockManagedCouriers(),
+  const [sectionTab, setSectionTab] = useState<"couriers" | "shift-profiles">(
+    "couriers",
   );
+  const [couriers, setCouriers] = useState<ManagedCourierAccount[]>([]);
+  const [shiftProfiles, setShiftProfiles] = useState<ShiftProfileRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
   const [statusFilter, setStatusFilter] = useState<
     "all" | "active" | "inactive"
   >("all");
@@ -53,109 +68,369 @@ export function OwnerCourierManagementView({
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [toggleTarget, setToggleTarget] =
     useState<ManagedCourierAccount | null>(null);
+  const [deleteTarget, setDeleteTarget] =
+    useState<ManagedCourierAccount | null>(null);
   const [editingCourierId, setEditingCourierId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Shift Profile form state
+  const [showShiftForm, setShowShiftForm] = useState(false);
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
+  const [spName, setSpName] = useState("");
+  const [spStart, setSpStart] = useState("08:00");
+  const [spEnd, setSpEnd] = useState("17:00");
+  const [spTolerance, setSpTolerance] = useState("15");
+  const [spWorkDays, setSpWorkDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
+  const [spDesc, setSpDesc] = useState("");
+  const [spLocName, setSpLocName] = useState("");
+  const [spLocLat, setSpLocLat] = useState("-6.26152");
+  const [spLocLng, setSpLocLng] = useState("106.81064");
+  const [spLocRadius, setSpLocRadius] = useState("200");
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const [courierRes, profileRes] = await Promise.all([
+        kurirApi.managedCouriers(true),
+        kurirApi.shiftProfiles(),
+      ]);
+      setCouriers(courierRes.couriers);
+      setShiftProfiles(profileRes.profiles);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal memuat data manajemen kurir.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      try {
+        const [courierRes, profileRes] = await Promise.all([
+          kurirApi.managedCouriers(true),
+          kurirApi.shiftProfiles(),
+        ]);
+        if (!active) return;
+        setCouriers(courierRes.couriers);
+        setShiftProfiles(profileRes.profiles);
+      } catch (err) {
+        if (!active) return;
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat data manajemen kurir.",
+        );
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void init();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const editingCourier = useMemo(
     () => couriers.find((c) => c.id === editingCourierId) ?? null,
     [couriers, editingCourierId],
   );
 
-  function handleSaveSettings(
+  async function handleCreateCourier(values: CreateCourierFormValues) {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const res = await kurirApi.createCourier({
+        name: values.name,
+        username: values.username,
+        email: values.email,
+        phone: values.phone,
+        area: values.area,
+        vehicle: values.vehicle,
+        temporaryPassword: values.temporaryPassword,
+      });
+      setShowCreateModal(false);
+      setFeedback(
+        `Akun kurir ${res.courier.name} (${res.courier.employeeId}) berhasil dibuat dan disimpan ke RTDB.`,
+      );
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal membuat akun kurir.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveProfile(
+    courierId: string,
+    values: EditCourierAccountValues,
+  ) {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const res = await kurirApi.updateCourierProfile(courierId, values);
+      setCouriers((prev) =>
+        prev.map((c) => (c.id === courierId ? res.courier : c)),
+      );
+      setFeedback(`Data akun ${res.courier.name} berhasil diperbarui.`);
+      setEditingCourierId(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal memperbarui data akun kurir.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveSettings(
     courierId: string,
     nextSettings: CourierWorkSettings,
   ) {
-    setCouriers((prev) =>
-      prev.map((c) =>
-        c.id === courierId ? { ...c, settings: nextSettings } : c,
-      ),
-    );
-    const target = couriers.find((c) => c.id === courierId);
-    setEditingCourierId(null);
-    setFeedback(
-      `Pengaturan kerja ${target?.name ?? "kurir"} berhasil disimpan.`,
-    );
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const res = await kurirApi.updateCourierSettings(courierId, {
+        shiftProfileId: nextSettings.shiftProfileId ?? null,
+        shiftProfileName: nextSettings.shiftProfileName ?? null,
+        workDays: nextSettings.workDays,
+        defaultStartTime: nextSettings.defaultStartTime,
+        defaultEndTime: nextSettings.defaultEndTime,
+        lateToleranceMinutes: nextSettings.lateToleranceMinutes,
+        workLocation: nextSettings.workLocation,
+        checkpoints: nextSettings.checkpoints,
+      });
+      setCouriers((prev) =>
+        prev.map((c) => (c.id === courierId ? res.courier : c)),
+      );
+      setEditingCourierId(null);
+      setFeedback(
+        `Pengaturan kerja & geo-tagging ${res.courier.name} berhasil disimpan ke RTDB.`,
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan pengaturan kerja kurir.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function handleResetPassword(courierId: string) {
-    const target = couriers.find((c) => c.id === courierId);
-    setCouriers((prev) =>
-      prev.map((c) =>
-        c.id === courierId ? { ...c, mustChangePassword: true } : c,
-      ),
-    );
-    setEditingCourierId(null);
-    setFeedback(
-      `Kata sandi sementara untuk ${target?.name ?? "kurir"} ditetapkan. Kurir akan diminta menggantinya saat masuk.`,
-    );
+  async function handleResetPassword(courierId: string, tempPassword: string) {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await kurirApi.resetCourierPassword(courierId, tempPassword, true);
+      const target = couriers.find((c) => c.id === courierId);
+      setEditingCourierId(null);
+      setFeedback(
+        `Kata sandi sementara untuk ${target?.name ?? "kurir"} ditetapkan. Kurir akan diminta menggantinya saat masuk.`,
+      );
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal mereset kata sandi kurir.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function handleCreateCourier(values: CreateCourierFormValues) {
-    const nowIso = new Date().toISOString();
-    const id = `mock-kurir-${Date.now()}`;
-    const empNum = 101 + couriers.length;
-    const initials = values.name
-      .split(" ")
-      .slice(0, 2)
-      .map((s) => s[0]?.toUpperCase() ?? "")
-      .join("");
-    const avatarSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="48" fill="#0f766e"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Inter,Arial,sans-serif" font-size="34" font-weight="700">${initials || "KR"}</text></svg>`;
-
-    const created: ManagedCourierAccount = {
-      id,
-      name: values.name,
-      username: values.username,
-      email: values.email,
-      phone: values.phone,
-      employeeId: `KR-${empNum}`,
-      area: values.area,
-      vehicle: values.vehicle,
-      avatarUrl: `data:image/svg+xml;utf8,${encodeURIComponent(avatarSvg)}`,
-      active: true,
-      deactivatedAt: null,
-      profileCompletenessPct: 50,
-      dailyRate: 150000,
-      mustChangePassword: true,
-      settings: {
-        courierId: id,
-        workDays: [1, 2, 3, 4, 5],
-        defaultStartTime: "08:00",
-        defaultEndTime: "17:00",
-        lateToleranceMinutes: 15,
-        workLocation: null,
-        checkpoints: [],
-        updatedBy: "owner",
-        updatedAt: nowIso,
-      },
-    };
-    setCouriers((prev) => [created, ...prev]);
-    setShowCreateModal(false);
-    setFeedback(
-      `Akun kurir ${created.name} (${created.employeeId}) berhasil dibuat.`,
-    );
-  }
-
-  function handleConfirmToggleActive() {
+  async function handleConfirmToggleActive() {
     if (!toggleTarget) return;
+    setSaving(true);
+    setErrorMsg(null);
     const nextActive = !toggleTarget.active;
-    const nowIso = new Date().toISOString();
-    setCouriers((prev) =>
-      prev.map((c) =>
-        c.id === toggleTarget.id
-          ? {
-              ...c,
-              active: nextActive,
-              deactivatedAt: nextActive ? null : nowIso,
-            }
-          : c,
-      ),
-    );
-    setFeedback(
-      nextActive
-        ? `Akun ${toggleTarget.name} berhasil diaktifkan kembali.`
-        : `Akun ${toggleTarget.name} dinonaktifkan. Seluruh riwayat absensi tetap tersimpan.`,
-    );
-    setToggleTarget(null);
+    try {
+      const res = await kurirApi.updateCourierStatus(
+        toggleTarget.id,
+        nextActive,
+        nextActive ? "Diaktifkan kembali oleh Owner" : "Dinonaktifkan oleh Owner",
+      );
+      setCouriers((prev) =>
+        prev.map((c) => (c.id === toggleTarget.id ? res.courier : c)),
+      );
+      setFeedback(
+        nextActive
+          ? `Akun ${toggleTarget.name} berhasil diaktifkan kembali.`
+          : `Akun ${toggleTarget.name} dinonaktifkan. Seluruh riwayat absensi tetap tersimpan.`,
+      );
+      setToggleTarget(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal mengubah status kurir.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleConfirmDeleteCourier() {
+    if (!deleteTarget) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await kurirApi.deleteCourier(deleteTarget.id, true);
+      setCouriers((prev) => prev.filter((c) => c.id !== deleteTarget.id));
+      setFeedback(
+        `Akun ${deleteTarget.name} (${deleteTarget.employeeId}) telah dihapus permanen.`,
+      );
+      setDeleteTarget(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal menghapus akun kurir.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function resetShiftProfileForm() {
+    setEditingProfileId(null);
+    setSpName("");
+    setSpStart("08:00");
+    setSpEnd("17:00");
+    setSpTolerance("15");
+    setSpWorkDays([1, 2, 3, 4, 5, 6]);
+    setSpDesc("");
+    setSpLocName("");
+    setSpLocLat("-6.26152");
+    setSpLocLng("106.81064");
+    setSpLocRadius("200");
+  }
+
+  function openCreateShiftProfile() {
+    resetShiftProfileForm();
+    setShowShiftForm(true);
+  }
+
+  function openEditShiftProfile(sp: ShiftProfileRecord) {
+    setEditingProfileId(sp.id);
+    setSpName(sp.name);
+    setSpStart(sp.startTime);
+    setSpEnd(sp.endTime);
+    setSpTolerance(String(sp.toleranceMinutes));
+    setSpWorkDays(sp.workDays);
+    setSpDesc(sp.description || "");
+    if (sp.workLocation) {
+      setSpLocName(sp.workLocation.name);
+      setSpLocLat(String(sp.workLocation.lat));
+      setSpLocLng(String(sp.workLocation.lng));
+      setSpLocRadius(String(sp.workLocation.radiusMeters));
+    } else {
+      setSpLocName("");
+      setSpLocLat("-6.26152");
+      setSpLocLng("106.81064");
+      setSpLocRadius("200");
+    }
+    setShowShiftForm(true);
+  }
+
+  async function handleSaveShiftProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (spName.trim().length < 2) {
+      setErrorMsg("Nama profil shift minimal 2 karakter.");
+      return;
+    }
+    if (spStart >= spEnd) {
+      setErrorMsg("Jam selesai shift harus lebih besar dari jam mulai.");
+      return;
+    }
+    if (spWorkDays.length === 0) {
+      setErrorMsg("Pilih minimal 1 hari kerja.");
+      return;
+    }
+
+    const tol = Number.parseInt(spTolerance, 10);
+    if (!Number.isFinite(tol) || tol < 0 || tol > 180) {
+      setErrorMsg("Toleransi harus antara 0 hingga 180 menit.");
+      return;
+    }
+
+    let workLocation: ShiftProfileRecord["workLocation"] = null;
+    if (spLocName.trim()) {
+      const lat = Number.parseFloat(spLocLat);
+      const lng = Number.parseFloat(spLocLng);
+      const radiusMeters = Number.parseInt(spLocRadius, 10);
+      if (
+        !Number.isFinite(lat) ||
+        lat < -90 ||
+        lat > 90 ||
+        !Number.isFinite(lng) ||
+        lng < -180 ||
+        lng > 180 ||
+        !Number.isFinite(radiusMeters) ||
+        radiusMeters < 20 ||
+        radiusMeters > 5000
+      ) {
+        setErrorMsg("Koordinat atau radius lokasi profil shift tidak valid.");
+        return;
+      }
+      workLocation = {
+        name: spLocName.trim(),
+        lat: Number(lat.toFixed(6)),
+        lng: Number(lng.toFixed(6)),
+        radiusMeters,
+      };
+    }
+
+    const payload = {
+      name: spName.trim(),
+      startTime: spStart,
+      endTime: spEnd,
+      toleranceMinutes: tol,
+      workDays: spWorkDays,
+      description: spDesc.trim() || null,
+      workLocation,
+    };
+
+    setSaving(true);
+    try {
+      if (editingProfileId) {
+        const res = await kurirApi.updateShiftProfile(editingProfileId, payload);
+        setShiftProfiles((prev) =>
+          prev.map((item) =>
+            item.id === editingProfileId ? res.profile : item,
+          ),
+        );
+        setFeedback(`Profil shift "${res.profile.name}" berhasil diperbarui.`);
+      } else {
+        const res = await kurirApi.createShiftProfile(payload);
+        setShiftProfiles((prev) => [...prev, res.profile]);
+        setFeedback(`Profil shift "${res.profile.name}" berhasil dibuat.`);
+      }
+      setShowShiftForm(false);
+      resetShiftProfileForm();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal menyimpan profil shift.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteShiftProfile(sp: ShiftProfileRecord) {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await kurirApi.deleteShiftProfile(sp.id);
+      setShiftProfiles((prev) => prev.filter((item) => item.id !== sp.id));
+      setFeedback(`Profil shift "${sp.name}" berhasil dihapus.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal menghapus profil shift.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   const counts = useMemo(
@@ -190,34 +465,85 @@ export function OwnerCourierManagementView({
             <UserCog className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
-                Kelola Kurir &amp; Pengaturan Kerja
-              </p>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-fixed/50 text-on-primary-fixed-variant border border-primary/15">
-                <Sparkles className="w-3 h-3" />
-                Data Tiruan
-              </span>
-            </div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
+              Kelola Kurir, Geo-Tagging &amp; Profil Shift
+            </p>
             <h2 className="font-headline font-bold text-lg text-on-surface mt-0.5">
-              {counts.active} Kurir Aktif · {counts.inactive} Nonaktif
+              {counts.active} Kurir Aktif · {counts.inactive} Nonaktif ·{" "}
+              {shiftProfiles.length} Profil Shift
             </h2>
             <p className="text-xs text-secondary mt-0.5">
-              Kelola akun kurir, hari &amp; jam kerja bawaan, lokasi kerja,
-              serta checkpoint absensi.
+              Tambah/ubah/nonaktifkan/hapus kurir, atur area geo-tagging
+              Clock-In/Clock-Out, serta buat template profil shift.
             </p>
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto shrink-0">
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold border border-surface-variant transition-colors"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
+            />
+            <span>Muat Ulang</span>
+          </button>
+          {sectionTab === "couriers" ? (
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              data-testid="create-courier-btn"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-primary-container text-white text-xs font-semibold hover:opacity-95 transition-opacity"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Tambah Kurir</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={openCreateShiftProfile}
+              data-testid="create-shift-profile-btn"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-primary-container text-white text-xs font-semibold hover:opacity-95 transition-opacity"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Buat Profil Shift</span>
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Section Switcher: Akun & Lokasi Kurir vs Profil Shift */}
+      <div className="inline-flex rounded-xl bg-surface-container-lowest border border-surface-variant/60 p-1 gap-1 shadow-xs">
         <button
           type="button"
-          onClick={() => setShowCreateModal(true)}
-          className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-primary-container text-white text-xs font-semibold hover:opacity-95 transition-opacity self-start lg:self-auto shrink-0"
+          data-testid="owner-tab-couriers"
+          onClick={() => setSectionTab("couriers")}
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+            sectionTab === "couriers"
+              ? "bg-primary-container text-white shadow-xs"
+              : "text-secondary hover:text-on-surface"
+          }`}
         >
-          <UserPlus className="w-4 h-4" />
-          <span>Tambah Kurir</span>
+          <UserCog className="w-4 h-4" />
+          <span>Akun &amp; Lokasi Kurir</span>
         </button>
-      </section>
+        <button
+          type="button"
+          data-testid="owner-tab-shift-profiles"
+          onClick={() => setSectionTab("shift-profiles")}
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+            sectionTab === "shift-profiles"
+              ? "bg-primary-container text-white shadow-xs"
+              : "text-secondary hover:text-on-surface"
+          }`}
+        >
+          <CalendarClock className="w-4 h-4" />
+          <span>Profil Shift ({shiftProfiles.length})</span>
+        </button>
+      </div>
 
       {feedback && (
         <div
@@ -235,191 +561,503 @@ export function OwnerCourierManagementView({
         </div>
       )}
 
-      {/* Filter & Search Toolbar */}
-      <section className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-surface-container-lowest p-3.5 rounded-2xl border border-surface-variant/60">
-        <div className="inline-flex rounded-xl bg-surface-container-low p-1 gap-1 self-start">
-          {(
-            [
-              { id: "all", label: `Semua (${counts.all})` },
-              { id: "active", label: `Aktif (${counts.active})` },
-              { id: "inactive", label: `Nonaktif (${counts.inactive})` },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              aria-pressed={statusFilter === tab.id}
-              onClick={() => setStatusFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                statusFilter === tab.id
-                  ? "bg-primary-container text-white shadow-xs"
-                  : "text-secondary hover:text-on-surface"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+      {errorMsg && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-medium"
+        >
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+            {errorMsg}
+          </span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="text-rose-700 font-semibold hover:underline"
+          >
+            Tutup
+          </button>
         </div>
+      )}
 
-        <div className="relative flex-1 max-w-sm">
-          <Search className="w-4 h-4 text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama, username, ID, atau area..."
-            aria-label="Cari kurir"
-            className="w-full h-9 pl-9 pr-3 rounded-xl bg-surface-container-low border border-surface-variant text-xs font-medium text-on-surface placeholder:text-secondary/70 focus:outline-none focus:ring-2 focus:ring-primary-container/30"
-          />
+      {loading ? (
+        <div className="bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-10 flex items-center justify-center gap-2 text-xs text-secondary">
+          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+          <span>Memuat data dari Firebase RTDB...</span>
         </div>
-      </section>
+      ) : sectionTab === "couriers" ? (
+        <>
+          {/* Filter & Search Toolbar */}
+          <section className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-surface-container-lowest p-3.5 rounded-2xl border border-surface-variant/60">
+            <div className="inline-flex rounded-xl bg-surface-container-low p-1 gap-1 self-start">
+              {(
+                [
+                  { id: "all", label: `Semua (${counts.all})` },
+                  { id: "active", label: `Aktif (${counts.active})` },
+                  { id: "inactive", label: `Nonaktif (${counts.inactive})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={statusFilter === tab.id}
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    statusFilter === tab.id
+                      ? "bg-primary-container text-white shadow-xs"
+                      : "text-secondary hover:text-on-surface"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
 
-      {/* Courier List Cards */}
-      {filteredCouriers.length === 0 ? (
-        <section className="bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-10 text-center text-xs text-secondary">
-          Tidak ada akun kurir yang cocok dengan pencarian.
-        </section>
+            <div className="relative flex-1 max-w-sm">
+              <Search className="w-4 h-4 text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama, username, ID, atau area..."
+                aria-label="Cari kurir"
+                className="w-full h-9 pl-9 pr-3 rounded-xl bg-surface-container-low border border-surface-variant text-xs font-medium text-on-surface placeholder:text-secondary/70 focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+              />
+            </div>
+          </section>
+
+          {/* Courier List Cards */}
+          {filteredCouriers.length === 0 ? (
+            <section className="bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-10 text-center text-xs text-secondary">
+              Tidak ada akun kurir yang cocok dengan pencarian.
+            </section>
+          ) : (
+            <section className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+              {filteredCouriers.map((courier) => {
+                const activeCheckpoints = courier.settings.checkpoints.filter(
+                  (cp) => cp.active,
+                ).length;
+                return (
+                  <article
+                    key={courier.id}
+                    data-testid={`courier-card-${courier.id}`}
+                    className={`bg-surface-container-lowest rounded-2xl border p-4 shadow-xs space-y-3 ${
+                      courier.active
+                        ? "border-surface-variant/60"
+                        : "border-surface-variant/50 opacity-75"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={courier.avatarUrl}
+                          alt={courier.name}
+                          className="w-10 h-10 rounded-full object-cover border border-surface-variant shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-sm text-on-surface truncate">
+                            {courier.name}
+                          </h3>
+                          <p className="text-[11px] text-secondary truncate">
+                            {courier.employeeId} · @{courier.username} ·{" "}
+                            {courier.area}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
+                          courier.active
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-slate-100 text-slate-600 border-slate-200"
+                        }`}
+                      >
+                        {courier.active ? (
+                          <CheckCircle2 className="w-3 h-3" />
+                        ) : (
+                          <UserX className="w-3 h-3" />
+                        )}
+                        {courier.active ? "Aktif" : "Nonaktif"}
+                      </span>
+                    </div>
+
+                    {/* Profile completeness bar */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-secondary">
+                          Kelengkapan Profil
+                        </span>
+                        <span className="font-semibold text-on-surface">
+                          {courier.profileCompletenessPct}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-surface-container-low overflow-hidden">
+                        <div
+                          style={{
+                            width: `${courier.profileCompletenessPct}%`,
+                          }}
+                          className={`h-full rounded-full ${
+                            courier.profileCompletenessPct >= 80
+                              ? "bg-emerald-500"
+                              : "bg-amber-500"
+                          }`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Work settings summary */}
+                    <div className="grid grid-cols-2 gap-2 text-[11px] bg-surface-container-low/70 rounded-xl p-2.5">
+                      <div className="space-y-0.5">
+                        <p className="text-secondary flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-primary" />
+                          {courier.settings.shiftProfileName ||
+                            "Jam & Hari Kerja"}
+                        </p>
+                        <p className="font-semibold text-on-surface">
+                          {courier.settings.defaultStartTime} –{" "}
+                          {courier.settings.defaultEndTime} WIB
+                        </p>
+                        <p className="text-[10px] text-secondary truncate">
+                          {formatWorkDaysShort(courier.settings.workDays)}
+                        </p>
+                      </div>
+                      <div className="space-y-0.5">
+                        <p className="text-secondary flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-primary" />
+                          Lokasi &amp; Checkpoint
+                        </p>
+                        <p className="font-semibold text-on-surface truncate">
+                          {courier.settings.workLocation?.name ||
+                            "Belum diatur"}
+                        </p>
+                        <p className="text-[10px] text-secondary">
+                          {activeCheckpoints} checkpoint aktif
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setToggleTarget(courier)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                            courier.active
+                              ? "bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800"
+                              : "bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700"
+                          }`}
+                        >
+                          {courier.active ? (
+                            <>
+                              <UserX className="w-3.5 h-3.5" />
+                              Nonaktifkan
+                            </>
+                          ) : (
+                            <>
+                              <UserCheck className="w-3.5 h-3.5" />
+                              Aktifkan
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(courier)}
+                          aria-label={`Hapus kurir ${courier.name}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Hapus
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setEditingCourierId(courier.id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container-low hover:bg-primary-container hover:text-white text-primary text-xs font-semibold transition-colors"
+                      >
+                        <Settings2 className="w-3.5 h-3.5" />
+                        Edit &amp; Lokasi
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+          )}
+        </>
       ) : (
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-          {filteredCouriers.map((courier) => {
-            const activeCheckpoints = courier.settings.checkpoints.filter(
-              (cp) => cp.active,
-            ).length;
-            return (
-              <article
-                key={courier.id}
-                className={`bg-surface-container-lowest rounded-2xl border p-4 shadow-xs space-y-3 ${
-                  courier.active
-                    ? "border-surface-variant/60"
-                    : "border-surface-variant/50 opacity-75"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={courier.avatarUrl}
-                      alt={courier.name}
-                      className="w-10 h-10 rounded-full object-cover border border-surface-variant shrink-0"
-                    />
+        /* Shift Profiles Tab */
+        <section className="space-y-4">
+          {showShiftForm && (
+            <form
+              onSubmit={handleSaveShiftProfile}
+              data-testid="shift-profile-form"
+              className="bg-surface-container-lowest rounded-2xl border border-primary/30 p-5 shadow-sm space-y-4 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-headline font-bold text-base text-on-surface">
+                  {editingProfileId
+                    ? "Ubah Profil Shift"
+                    : "Buat Profil Shift Baru"}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowShiftForm(false);
+                    resetShiftProfileForm();
+                  }}
+                  className="text-secondary font-semibold hover:underline"
+                >
+                  Batal
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="space-y-1 md:col-span-2">
+                  <label htmlFor="sp-name" className="font-semibold">
+                    Nama Profil Shift
+                  </label>
+                  <input
+                    id="sp-name"
+                    type="text"
+                    required
+                    value={spName}
+                    onChange={(e) => setSpName(e.target.value)}
+                    placeholder="Contoh: Shift Tendean"
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="sp-start" className="font-semibold">
+                    Jam Masuk
+                  </label>
+                  <input
+                    id="sp-start"
+                    type="time"
+                    required
+                    value={spStart}
+                    onChange={(e) => setSpStart(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-semibold"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="sp-end" className="font-semibold">
+                    Jam Pulang
+                  </label>
+                  <input
+                    id="sp-end"
+                    type="time"
+                    required
+                    value={spEnd}
+                    onChange={(e) => setSpEnd(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="sp-tol" className="font-semibold">
+                    Toleransi Terlambat (menit)
+                  </label>
+                  <input
+                    id="sp-tol"
+                    type="number"
+                    min={0}
+                    max={180}
+                    value={spTolerance}
+                    onChange={(e) => setSpTolerance(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-semibold"
+                  />
+                </div>
+                <div className="space-y-1 md:col-span-2">
+                  <label htmlFor="sp-desc" className="font-semibold">
+                    Keterangan (opsional)
+                  </label>
+                  <input
+                    id="sp-desc"
+                    type="text"
+                    value={spDesc}
+                    onChange={(e) => setSpDesc(e.target.value)}
+                    placeholder="Contoh: Area Jakarta Selatan dan sekitarnya"
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="font-semibold block">Hari Kerja Shift</span>
+                <div className="grid grid-cols-7 gap-1.5 max-w-md">
+                  {WORK_DAY_OPTIONS.map((opt) => {
+                    const active = spWorkDays.includes(opt.value);
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() =>
+                          setSpWorkDays((prev) =>
+                            prev.includes(opt.value)
+                              ? prev.filter((d) => d !== opt.value)
+                              : [...prev, opt.value].sort((a, b) => a - b),
+                          )
+                        }
+                        className={`h-9 rounded-xl font-semibold border transition-colors ${
+                          active
+                            ? "bg-primary-container text-white border-primary-container"
+                            : "bg-surface-container-low text-secondary border-surface-variant"
+                        }`}
+                      >
+                        {opt.short}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-surface-container-low border border-surface-variant/60 space-y-2.5">
+                <p className="font-semibold text-on-surface flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-primary" />
+                  Area Penempatan Geo-Tagging Bawaan (Opsional)
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                  <input
+                    id="sp-loc-name"
+                    type="text"
+                    value={spLocName}
+                    onChange={(e) => setSpLocName(e.target.value)}
+                    placeholder="Nama Hub (mis. Hub Tendean)"
+                    className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant"
+                  />
+                  <input
+                    id="sp-loc-lat"
+                    type="text"
+                    value={spLocLat}
+                    onChange={(e) => setSpLocLat(e.target.value)}
+                    placeholder="Latitude"
+                    className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant font-mono"
+                  />
+                  <input
+                    id="sp-loc-lng"
+                    type="text"
+                    value={spLocLng}
+                    onChange={(e) => setSpLocLng(e.target.value)}
+                    placeholder="Longitude"
+                    className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant font-mono"
+                  />
+                  <input
+                    id="sp-loc-rad"
+                    type="number"
+                    min={20}
+                    max={5000}
+                    value={spLocRadius}
+                    onChange={(e) => setSpLocRadius(e.target.value)}
+                    placeholder="Radius (m)"
+                    className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowShiftForm(false);
+                    resetShiftProfileForm();
+                  }}
+                  className="h-10 px-4 rounded-xl bg-surface-container-low text-secondary font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  data-testid="save-shift-profile-btn"
+                  className="h-10 px-5 rounded-xl bg-primary-container text-white font-semibold hover:opacity-95 disabled:opacity-60"
+                >
+                  {saving ? "Menyimpan..." : "Simpan Profil Shift"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {shiftProfiles.length === 0 ? (
+            <div className="bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-10 text-center text-xs text-secondary">
+              Belum ada profil shift. Tekan &ldquo;Buat Profil Shift&rdquo;
+              untuk menambahkan template jadwal kerja.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {shiftProfiles.map((sp) => (
+                <article
+                  key={sp.id}
+                  data-testid={`shift-profile-card-${sp.id}`}
+                  className="bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-4 shadow-xs space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="font-semibold text-sm text-on-surface truncate">
-                        {courier.name}
+                      <h3 className="font-headline font-bold text-sm text-on-surface truncate">
+                        {sp.name}
                       </h3>
-                      <p className="text-[11px] text-secondary truncate">
-                        {courier.employeeId} · @{courier.username} ·{" "}
-                        {courier.area}
+                      <p className="text-xs font-mono font-semibold text-primary mt-0.5">
+                        {sp.startTime} – {sp.endTime} WIB
                       </p>
                     </div>
-                  </div>
-
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
-                      courier.active
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                        : "bg-slate-100 text-slate-600 border-slate-200"
-                    }`}
-                  >
-                    {courier.active ? (
-                      <CheckCircle2 className="w-3 h-3" />
-                    ) : (
-                      <UserX className="w-3 h-3" />
-                    )}
-                    {courier.active ? "Aktif" : "Nonaktif"}
-                  </span>
-                </div>
-
-                {/* Profile completeness bar */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-secondary">Kelengkapan Profil</span>
-                    <span className="font-semibold text-on-surface">
-                      {courier.profileCompletenessPct}%
+                    <span className="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant text-[10px] font-bold shrink-0">
+                      Toleransi {sp.toleranceMinutes}m
                     </span>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-surface-container-low overflow-hidden">
-                    <div
-                      style={{ width: `${courier.profileCompletenessPct}%` }}
-                      className={`h-full rounded-full ${
-                        courier.profileCompletenessPct >= 80
-                          ? "bg-emerald-500"
-                          : "bg-amber-500"
-                      }`}
-                    />
-                  </div>
-                </div>
 
-                {/* Work settings summary */}
-                <div className="grid grid-cols-2 gap-2 text-[11px] bg-surface-container-low/70 rounded-xl p-2.5">
-                  <div className="space-y-0.5">
-                    <p className="text-secondary flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-primary" />
-                      Jam &amp; Hari Kerja
+                  {sp.description && (
+                    <p className="text-xs text-secondary">{sp.description}</p>
+                  )}
+
+                  <div className="text-[11px] bg-surface-container-low/70 rounded-xl p-2.5 space-y-1">
+                    <p className="text-secondary">
+                      Hari Kerja:{" "}
+                      <span className="font-semibold text-on-surface">
+                        {formatWorkDaysShort(sp.workDays)}
+                      </span>
                     </p>
-                    <p className="font-semibold text-on-surface">
-                      {courier.settings.defaultStartTime} –{" "}
-                      {courier.settings.defaultEndTime} WIB
-                    </p>
-                    <p className="text-[10px] text-secondary truncate">
-                      {formatWorkDaysShort(courier.settings.workDays)}
+                    <p className="text-secondary truncate">
+                      Geo-Tagging:{" "}
+                      <span className="font-semibold text-on-surface">
+                        {sp.workLocation
+                          ? `${sp.workLocation.name} (${sp.workLocation.radiusMeters}m)`
+                          : "Mengikuti lokasi masing-masing kurir"}
+                      </span>
                     </p>
                   </div>
-                  <div className="space-y-0.5">
-                    <p className="text-secondary flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-primary" />
-                      Lokasi &amp; Checkpoint
-                    </p>
-                    <p className="font-semibold text-on-surface truncate">
-                      {courier.settings.workLocation?.name || "Belum diatur"}
-                    </p>
-                    <p className="text-[10px] text-secondary">
-                      {activeCheckpoints} checkpoint aktif
-                    </p>
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditShiftProfile(sp)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold border border-surface-variant"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      Ubah
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteShiftProfile(sp)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold border border-rose-200"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Hapus
+                    </button>
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setToggleTarget(courier)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                      courier.active
-                        ? "bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700"
-                        : "bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700"
-                    }`}
-                  >
-                    {courier.active ? (
-                      <>
-                        <UserX className="w-3.5 h-3.5" />
-                        Nonaktifkan
-                      </>
-                    ) : (
-                      <>
-                        <UserCheck className="w-3.5 h-3.5" />
-                        Aktifkan
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setEditingCourierId(courier.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container-low hover:bg-primary-container hover:text-white text-primary text-xs font-semibold transition-colors"
-                  >
-                    <Settings2 className="w-3.5 h-3.5" />
-                    Pengaturan Kerja
-                  </button>
-                </div>
-              </article>
-            );
-          })}
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
       {showCreateModal && (
         <OwnerCreateCourierModal
           existingCouriers={couriers}
-          onCreate={handleCreateCourier}
+          onCreate={(values) => void handleCreateCourier(values)}
           onClose={() => setShowCreateModal(false)}
         />
       )}
@@ -428,6 +1066,9 @@ export function OwnerCourierManagementView({
         <CourierSettingsDrawer
           key={editingCourier.id}
           courier={editingCourier}
+          shiftProfiles={shiftProfiles}
+          saving={saving}
+          onSaveProfile={handleSaveProfile}
           onSaveSettings={handleSaveSettings}
           onResetPassword={handleResetPassword}
           onOpenSchedule={onOpenCourierSchedule}
@@ -474,14 +1115,58 @@ export function OwnerCourierManagementView({
               </button>
               <button
                 type="button"
-                onClick={handleConfirmToggleActive}
+                disabled={saving}
+                onClick={() => void handleConfirmToggleActive()}
                 className={`flex-1 h-9 rounded-xl text-white text-xs font-semibold ${
                   toggleTarget.active
-                    ? "bg-rose-600 hover:bg-rose-700"
+                    ? "bg-amber-600 hover:bg-amber-700"
                     : "bg-primary-container hover:opacity-95"
                 }`}
               >
                 {toggleTarget.active ? "Ya, Nonaktifkan" : "Ya, Aktifkan"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Konfirmasi Hapus Akun Kurir"
+          onClick={() => setDeleteTarget(null)}
+        >
+          <div
+            className="w-full max-w-sm bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <h3 className="font-headline font-bold text-base text-on-surface">
+                Hapus Permanen {deleteTarget.name}?
+              </h3>
+              <p className="text-xs text-secondary leading-relaxed">
+                Akun ({deleteTarget.employeeId}), kredensial login, dan sesi
+                kurir akan dihapus permanen dan kurir tidak dapat masuk lagi.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 h-9 rounded-xl bg-surface-container-low text-secondary text-xs font-semibold"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                data-testid="delete-courier-confirm-btn"
+                onClick={() => void handleConfirmDeleteCourier()}
+                className="flex-1 h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+              >
+                {saving ? "Menghapus..." : "Ya, Hapus Akun"}
               </button>
             </div>
           </div>

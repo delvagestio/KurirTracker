@@ -2,7 +2,7 @@
 
 import { AlertTriangle, MapPinOff, ShieldCheck } from "lucide-react";
 import { COMPLIANCE_STATUS_META } from "@/lib/compliance-ui";
-import { COMPLIANCE_STATUS_ORDER } from "@/lib/mock-compliance";
+import { COMPLIANCE_STATUS_ORDER } from "@/lib/schedule-helpers";
 import type {
   ComplianceStatus,
   ComplianceSummaryCounts,

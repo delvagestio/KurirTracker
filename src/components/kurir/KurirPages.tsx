@@ -2,8 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { CheckpointScanView } from "@/components/kurir/CheckpointScanView";
 import { ClockActionView } from "@/components/kurir/ClockActionView";
 import { ComplianceBoardView } from "@/components/kurir/ComplianceBoardView";
+import { CourierAttendanceHistoryView } from "@/components/kurir/CourierAttendanceHistoryView";
 import { CourierHomeView } from "@/components/kurir/CourierHomeView";
 import { CourierLeaveView } from "@/components/kurir/CourierLeaveView";
 import { CourierScheduleView } from "@/components/kurir/CourierScheduleView";
@@ -18,7 +20,6 @@ import { OwnerCourierManagementView } from "@/components/kurir/OwnerCourierManag
 import { OwnerDashboardView } from "@/components/kurir/OwnerDashboardView";
 import { OwnerLeaveApprovalView } from "@/components/kurir/OwnerLeaveApprovalView";
 import { OwnerScheduleView } from "@/components/kurir/OwnerScheduleView";
-import { ProfileCompletenessBanner } from "@/components/kurir/ProfileCompletenessBanner";
 import { ProfileView } from "@/components/kurir/ProfileView";
 import { getDefaultHomeRoute, KURIR_ROUTES } from "@/lib/kurir-routes";
 
@@ -72,24 +73,21 @@ function BerandaContent() {
   if (!user) return null;
 
   return (
-    <>
-      <ProfileCompletenessBanner
-        user={user}
-        onOpenProfile={() => router.push(KURIR_ROUTES.profil)}
-      />
-      <CourierHomeView
-        user={user}
-        records={records}
-        mySchedule={mySchedule}
-        slaConfig={slaConfig}
-        lastSyncedAt={lastSyncedAt}
-        syncing={syncing}
-        onRefresh={() => void loadData(user)}
-        onStartClockIn={() => router.push(KURIR_ROUTES.clockIn)}
-        onStartClockOut={() => router.push(KURIR_ROUTES.clockOut)}
-        onOpenSchedule={() => router.push(KURIR_ROUTES.jadwal)}
-      />
-    </>
+    <CourierHomeView
+      user={user}
+      records={records}
+      mySchedule={mySchedule}
+      slaConfig={slaConfig}
+      lastSyncedAt={lastSyncedAt}
+      syncing={syncing}
+      onRefresh={() => void loadData(user)}
+      onStartClockIn={() => router.push(KURIR_ROUTES.clockIn)}
+      onStartClockOut={() => router.push(KURIR_ROUTES.clockOut)}
+      onOpenSchedule={() => router.push(KURIR_ROUTES.jadwal)}
+      onOpenLeave={() => router.push(KURIR_ROUTES.izin)}
+      onOpenProfile={() => router.push(KURIR_ROUTES.profil)}
+      onOpenHistory={() => router.push(KURIR_ROUTES.riwayat)}
+    />
   );
 }
 
@@ -97,6 +95,52 @@ export function BerandaPageView() {
   return (
     <KurirAppShell allowedRoles={["kurir"]}>
       <BerandaContent />
+    </KurirAppShell>
+  );
+}
+
+function RiwayatContent() {
+  const router = useRouter();
+  const { user, records } = useKurirSession();
+
+  if (!user) return null;
+
+  return (
+    <CourierAttendanceHistoryView
+      user={user}
+      initialRecords={records}
+      onBack={() => router.push(KURIR_ROUTES.beranda)}
+    />
+  );
+}
+
+export function RiwayatPageView() {
+  return (
+    <KurirAppShell allowedRoles={["kurir"]}>
+      <RiwayatContent />
+    </KurirAppShell>
+  );
+}
+
+function CheckpointContent() {
+  const router = useRouter();
+  const { user, handleSessionExpired } = useKurirSession();
+
+  if (!user) return null;
+
+  return (
+    <CheckpointScanView
+      user={user}
+      onBack={() => router.push(KURIR_ROUTES.beranda)}
+      onSessionExpired={handleSessionExpired}
+    />
+  );
+}
+
+export function CheckpointPageView() {
+  return (
+    <KurirAppShell allowedRoles={["kurir"]}>
+      <CheckpointContent />
     </KurirAppShell>
   );
 }
@@ -186,6 +230,7 @@ export function ClockOutPageView() {
 }
 
 function ProfilContent() {
+  const router = useRouter();
   const { user, setUser, handleLogout } = useKurirSession();
 
   if (!user) return null;
@@ -193,6 +238,11 @@ function ProfilContent() {
   return (
     <ProfileView
       user={user}
+      onBack={
+        user.role === "kurir"
+          ? () => router.push(KURIR_ROUTES.beranda)
+          : undefined
+      }
       onLogout={handleLogout}
       onUserUpdated={(updated) => setUser(updated)}
     />
@@ -227,6 +277,7 @@ function JadwalContent() {
     <CourierScheduleView
       user={user}
       hasOpenShift={Boolean(openShift)}
+      onBack={() => router.push(KURIR_ROUTES.beranda)}
       onStartClockIn={() => router.push(KURIR_ROUTES.clockIn)}
       onStartClockOut={() => router.push(KURIR_ROUTES.clockOut)}
     />
@@ -242,6 +293,7 @@ export function JadwalPageView() {
 }
 
 function IzinContent() {
+  const router = useRouter();
   const { user, setApprovedLeavesOverlay } = useKurirSession();
 
   if (!user) return null;
@@ -264,7 +316,12 @@ function IzinContent() {
     );
   }
 
-  return <CourierLeaveView user={user} />;
+  return (
+    <CourierLeaveView
+      user={user}
+      onBack={() => router.push(KURIR_ROUTES.beranda)}
+    />
+  );
 }
 
 export function IzinPageView() {

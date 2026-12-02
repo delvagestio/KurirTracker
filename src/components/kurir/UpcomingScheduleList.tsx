@@ -9,11 +9,11 @@ import {
   FileCheck2,
 } from "lucide-react";
 import { formatDateId } from "@/lib/kurir-client-api";
-import { formatDayHeaderId } from "@/lib/mock-schedules";
-import type {
-  CourierDayStatus,
-  CourierScheduleDayItem,
-} from "@/lib/mock-courier-schedule";
+import {
+  formatDayHeaderId,
+  type CourierDayStatus,
+  type CourierScheduleDayItem,
+} from "@/lib/schedule-helpers";
 
 const DAY_STATUS_BADGE: Record<
   CourierDayStatus,

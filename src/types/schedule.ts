@@ -90,3 +90,17 @@ export interface MyScheduleOverviewResponse {
   checkpoints?: CourierCheckpoint[];
   isMock: boolean;
 }
+
+export interface ShiftProfileRecord {
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  toleranceMinutes: number;
+  workDays: number[];
+  description?: string | null;
+  workLocation?: CourierWorkLocation | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}

@@ -7,13 +7,12 @@ import {
   Clock,
   FileCheck2,
   MapPin,
-  Sparkles,
 } from "lucide-react";
 import { formatDateId } from "@/lib/kurir-client-api";
 import type {
   CourierDayStatus,
   CourierScheduleDayItem,
-} from "@/lib/mock-courier-schedule";
+} from "@/lib/schedule-helpers";
 
 const DAY_STATUS_BADGE: Record<
   CourierDayStatus,
@@ -49,7 +48,6 @@ interface TodayScheduleCardProps {
 
 export function TodayScheduleCard({
   day,
-  isMock = false,
   compact = false,
   hasOpenShift = false,
   onStartClockIn,
@@ -71,12 +69,6 @@ export function TodayScheduleCard({
             <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
               Jadwal Hari Ini
             </p>
-            {isMock && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-primary-fixed/50 text-on-primary-fixed-variant">
-                <Sparkles className="w-2.5 h-2.5" />
-                Tiruan
-              </span>
-            )}
           </div>
           <h2 className="font-headline font-bold text-base text-on-surface mt-0.5 truncate">
             {formatDateId(day.date)}

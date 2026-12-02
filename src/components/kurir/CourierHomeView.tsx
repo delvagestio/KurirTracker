@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import {
-  BadgeCheck,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
   Clock,
+  FileText,
   LogIn,
   LogOut,
   MapPin,
   RefreshCw,
+  ScanLine,
+  UserCheck,
 } from "lucide-react";
 import { LocationStatusBadge } from "@/components/kurir/ComplianceStatusBadge";
 import {
@@ -36,6 +37,9 @@ interface CourierHomeViewProps {
   onStartClockIn: () => void;
   onStartClockOut: () => void;
   onOpenSchedule?: () => void;
+  onOpenLeave?: () => void;
+  onOpenProfile?: () => void;
+  onOpenHistory?: () => void;
 }
 
 export function CourierHomeView({
@@ -43,35 +47,21 @@ export function CourierHomeView({
   records,
   mySchedule,
   slaConfig,
-  lastSyncedAt,
   syncing = false,
   onRefresh,
   onStartClockIn,
   onStartClockOut,
   onOpenSchedule,
+  onOpenLeave,
+  onOpenProfile,
+  onOpenHistory,
 }: CourierHomeViewProps) {
-  const [clockText, setClockText] = useState("");
-
-  useEffect(() => {
-    const update = () => {
-      setClockText(
-        new Date().toLocaleTimeString("id-ID", {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: false,
-        }),
-      );
-    };
-    update();
-    const id = setInterval(update, 1000);
-    return () => clearInterval(id);
-  }, []);
-
   const todayStr = getTodayYmdClient();
   const todayRecord = records.find((r) => r.date === todayStr);
   const openShift = records.find((r) => !r.clockOutAt);
 
+  const placementName =
+    mySchedule?.workLocation?.name || user.area || "Area Operasional";
   const defaultArea =
     mySchedule?.defaultShift?.area || user.area || "Area Operasional";
   const defaultLabel = mySchedule?.defaultShift?.label || `Shift ${defaultArea}`;
@@ -91,29 +81,92 @@ export function CourierHomeView({
     shiftSummaryText = `Shift: Sedang Izin (${mySchedule.today.leave.type})`;
   }
 
-  const totalHadir = records.length;
-  const totalOnTime = records.filter((r) => r.slaStatus === "on_time").length;
-  const totalHours = records.reduce(
-    (acc, r) => acc + (r.durationHours || 0),
-    0,
-  );
-
   return (
-    <div className="flex flex-col w-full px-4 py-4 space-y-4">
-      {/* Header Kurir Ringkas */}
-      <section className="rounded-2xl bg-primary-container text-white p-4 shadow-sm flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-100">
-              {clockText || "--:--:--"} WIB
-            </p>
+    <div className="flex flex-col w-full min-h-[calc(100dvh-66px)] bg-surface">
+      {/* Clean Deep-Teal Header Band */}
+      <section className="relative bg-gradient-to-b from-[#094C46] to-[#0F766E] text-white pt-5 pb-14 rounded-b-[28px]">
+        <div className="px-4 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            className="flex items-center gap-3 min-w-0 text-left group"
+          >
+            <div className="relative shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={user.avatarUrl}
+                alt={user.name}
+                className="w-11 h-11 rounded-full object-cover ring-2 ring-white/40 shadow-sm bg-teal-900"
+              />
+              <span
+                aria-hidden="true"
+                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#0B5D56] ${
+                  openShift ? "bg-emerald-400" : "bg-teal-200"
+                }`}
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1">
+                <h2 className="text-[16px] font-headline font-bold tracking-[-0.015em] text-white truncate">
+                  Halo, {user.name}
+                </h2>
+                <ChevronRight className="w-4 h-4 text-teal-200/80 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+              <p className="text-[11px] font-medium text-teal-100/85 truncate">
+                {user.position || "Kurir Operasional"} · {user.employeeId}
+              </p>
+            </div>
+          </button>
+
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={syncing}
+              aria-label="Sinkronkan Data"
+              className="w-9 h-9 rounded-full bg-white/12 hover:bg-white/22 border border-white/15 flex items-center justify-center text-white transition-colors disabled:opacity-60 shrink-0"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`}
+              />
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Unified Today's Attendance Card with Integrated Mint Placement Cap */}
+      <div className="-mt-9 w-full px-4 relative z-20">
+        <section
+          data-testid="beranda-attendance-card"
+          className="rounded-[24px] overflow-hidden bg-surface-container-lowest shadow-[0_10px_28px_rgba(9,76,70,0.10)] border border-teal-950/10"
+        >
+          {/* Integrated Soft-Mint Placement & Status Cap */}
+          <div className="bg-[#E6F6F3] border-b border-teal-900/10 px-4 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-6 h-6 rounded-lg bg-[#0F766E]/12 text-[#0B5D56] flex items-center justify-center shrink-0">
+                <MapPin className="w-3.5 h-3.5" />
+              </span>
+              <span className="text-xs font-headline font-bold text-[#083B37] truncate">
+                {placementName}
+              </span>
+            </div>
             <span
               data-testid="courier-shift-status"
-              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold text-white"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                openShift
+                  ? "bg-emerald-600 text-white border-emerald-700/20"
+                  : todayRecord?.clockOutAt
+                    ? "bg-[#0F766E]/12 text-[#0B5D56] border-[#0F766E]/20"
+                    : "bg-white text-[#0B5D56] border-teal-900/12 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+              }`}
             >
               <span
-                className={`w-2 h-2 rounded-full ${
-                  openShift ? "bg-emerald-300 animate-pulse" : "bg-teal-200"
+                className={`w-1.5 h-1.5 rounded-full ${
+                  openShift
+                    ? "bg-emerald-200 animate-pulse"
+                    : todayRecord?.clockOutAt
+                      ? "bg-teal-600"
+                      : "bg-teal-500"
                 }`}
               />
               {openShift
@@ -123,224 +176,250 @@ export function CourierHomeView({
                   : "Belum Clock-In"}
             </span>
           </div>
-          <h2 className="text-lg font-headline font-bold mt-1 truncate">
-            {user.name}
-          </h2>
-          <p className="text-xs text-teal-100/90 truncate">
-            {user.employeeId} • {user.area}
-          </p>
-        </div>
-        <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-          <BadgeCheck className="w-6 h-6 text-teal-100" />
-        </div>
-      </section>
 
-      {/* Kartu Absensi & Shift Hari Ini (Referensi Layout dengan Tema KurirTracker) */}
-      <section
-        data-testid="beranda-attendance-card"
-        className="bg-surface-container-lowest rounded-2xl p-5 shadow-sm border border-surface-variant/60 space-y-4"
-      >
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <CalendarDays className="w-4 h-4 text-primary shrink-0" />
-              <h3 className="font-headline font-bold text-base text-on-surface truncate">
-                Hari Ini, {formatDateId(todayStr)}
-              </h3>
+          {/* Attendance Body */}
+          <div className="p-4 sm:p-5 space-y-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CalendarDays className="w-4 h-4 text-primary shrink-0" />
+                  <h3 className="font-headline font-bold text-sm text-on-surface truncate">
+                    Hari Ini, {formatDateId(todayStr)}
+                  </h3>
+                </div>
+                {onOpenSchedule && (
+                  <button
+                    type="button"
+                    onClick={onOpenSchedule}
+                    className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline shrink-0"
+                  >
+                    <span>Jadwal</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <p
+                data-testid="courier-today-schedule-status"
+                className="text-xs text-secondary flex items-center gap-2"
+              >
+                <Clock className="w-3.5 h-3.5 text-secondary shrink-0" />
+                <span className="truncate">{shiftSummaryText}</span>
+              </p>
             </div>
-            {onOpenSchedule && (
+
+            {/* Clean Hairline-Divided Time Row (No Nested Cards) */}
+            <div className="grid grid-cols-2 divide-x divide-surface-variant/70 border-y border-surface-variant/60 py-3">
+              <div data-testid="beranda-start-time" className="pr-3">
+                <p className="text-[11px] text-secondary font-medium">
+                  Jam Masuk
+                </p>
+                <p className="text-[15px] font-headline font-bold text-on-surface tabular-nums mt-0.5">
+                  {todayRecord?.clockInAt
+                    ? formatTimeWib(todayRecord.clockInAt)
+                    : "-"}
+                </p>
+              </div>
+              <div data-testid="beranda-end-time" className="pl-4">
+                <p className="text-[11px] text-secondary font-medium">
+                  Jam Pulang
+                </p>
+                <p className="text-[15px] font-headline font-bold text-on-surface tabular-nums mt-0.5">
+                  {todayRecord?.clockOutAt
+                    ? formatTimeWib(todayRecord.clockOutAt)
+                    : "-"}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={onOpenSchedule}
-                className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline shrink-0"
+                onClick={onStartClockIn}
+                disabled={Boolean(openShift)}
+                data-testid="start-clock-in-btn"
+                className="h-11 rounded-xl bg-primary-container hover:bg-primary text-white font-headline font-bold text-sm flex items-center justify-center gap-2 shadow-[0_3px_10px_rgba(15,118,110,0.22)] transition-all active:scale-[0.98] disabled:opacity-40 disabled:shadow-none disabled:pointer-events-none"
               >
-                <span>Jadwal</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+                <LogIn className="w-4 h-4" />
+                <span>Clock-In</span>
               </button>
-            )}
+
+              <button
+                type="button"
+                onClick={onStartClockOut}
+                disabled={!openShift}
+                data-testid="start-clock-out-btn"
+                className="h-11 rounded-xl bg-primary-container hover:bg-primary text-white font-headline font-bold text-sm flex items-center justify-center gap-2 shadow-[0_3px_10px_rgba(15,118,110,0.22)] transition-all active:scale-[0.98] disabled:opacity-40 disabled:shadow-none disabled:pointer-events-none"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Clock-Out</span>
+              </button>
+            </div>
           </div>
+        </section>
+      </div>
 
-          <p
-            data-testid="courier-today-schedule-status"
-            className="text-xs text-secondary flex items-center gap-2"
-          >
-            <Clock className="w-4 h-4 text-secondary shrink-0" />
-            <span className="truncate">{shiftSummaryText}</span>
-          </p>
-        </div>
+      {/* Quick Menu Shortcuts (Edge-to-Edge Full Width) */}
+      <section
+        data-testid="beranda-quick-menu"
+        className="w-full mt-4 bg-surface-container-lowest border-y border-surface-variant/60 px-4 py-4 grid grid-cols-4 gap-2"
+      >
+        <button
+          type="button"
+          onClick={onOpenSchedule}
+          data-testid="quick-menu-jadwal"
+          className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
+        >
+          <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
+            <CalendarDays className="w-5 h-5" />
+          </span>
+          <span className="text-[11px] font-semibold text-on-surface">
+            Jadwal
+          </span>
+        </button>
 
-        <div className="border-t border-surface-variant/60" />
+        <button
+          type="button"
+          onClick={onOpenLeave}
+          data-testid="quick-menu-izin"
+          className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
+        >
+          <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
+            <FileText className="w-5 h-5" />
+          </span>
+          <span className="text-[11px] font-semibold text-on-surface">
+            Izin
+          </span>
+        </button>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div data-testid="beranda-start-time">
-            <p className="text-xs text-secondary font-medium">Jam Masuk</p>
-            <p className="text-base font-headline font-bold text-on-surface font-mono mt-1">
-              {todayRecord?.clockInAt
-                ? formatTimeWib(todayRecord.clockInAt)
-                : "-"}
-            </p>
-          </div>
-          <div data-testid="beranda-end-time">
-            <p className="text-xs text-secondary font-medium">Jam Keluar</p>
-            <p className="text-base font-headline font-bold text-on-surface font-mono mt-1">
-              {todayRecord?.clockOutAt
-                ? formatTimeWib(todayRecord.clockOutAt)
-                : "-"}
-            </p>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={openShift ? onStartClockOut : onStartClockIn}
+          data-testid="quick-menu-absensi"
+          className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
+        >
+          <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
+            <ScanLine className="w-5 h-5" />
+          </span>
+          <span className="text-[11px] font-semibold text-on-surface">
+            {openShift ? "Clock-Out" : "Absensi"}
+          </span>
+        </button>
 
-        <div className="grid grid-cols-2 gap-3 pt-1">
-          <button
-            type="button"
-            onClick={onStartClockIn}
-            disabled={Boolean(openShift)}
-            data-testid="start-clock-in-btn"
-            className="h-11 rounded-xl bg-primary-container hover:bg-primary text-white font-headline font-bold text-sm flex items-center justify-center gap-2 shadow-xs transition-all active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none"
-          >
-            <LogIn className="w-4 h-4" />
-            <span>Clock-In</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onStartClockOut}
-            disabled={!openShift}
-            data-testid="start-clock-out-btn"
-            className="h-11 rounded-xl bg-primary-container hover:bg-primary text-white font-headline font-bold text-sm flex items-center justify-center gap-2 shadow-xs transition-all active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Clock-Out</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onOpenProfile}
+          data-testid="quick-menu-profil"
+          className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
+        >
+          <span className="w-12 h-12 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
+            <UserCheck className="w-5 h-5" />
+          </span>
+          <span className="text-[11px] font-semibold text-on-surface">
+            Profil
+          </span>
+        </button>
       </section>
 
-      {/* Ringkasan Performa Saya */}
-      <section className="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-surface-variant/50 space-y-3">
+      {/* Recent Attendance History (Edge-to-Edge Full Width) */}
+      <section className="w-full flex-1 mt-2.5 bg-surface-container-lowest border-t border-surface-variant/60 px-4 pt-5 pb-6 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-headline font-bold text-on-surface">
-            Ringkasan Performa Saya
+            Riwayat Absensi Terakhir
           </h3>
-          {onRefresh ? (
+          {onOpenHistory && (
             <button
               type="button"
-              onClick={onRefresh}
-              disabled={syncing}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline disabled:opacity-60"
+              onClick={onOpenHistory}
+              data-testid="see-all-attendance-btn"
+              className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline shrink-0"
             >
-              <RefreshCw
-                className={`w-3 h-3 ${syncing ? "animate-spin" : ""}`}
-              />
-              <span>
-                {lastSyncedAt
-                  ? `Sinkron ${formatTimeWib(lastSyncedAt)}`
-                  : "Sinkron"}
-              </span>
+              <span>Lihat Semua</span>
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
-          ) : (
-            <span className="text-[11px] font-semibold text-primary">
-              Tercatat
-            </span>
           )}
         </div>
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="bg-surface-container-low rounded-xl p-3 text-center">
-            <p className="text-[11px] text-secondary font-medium">Hadir</p>
-            <p className="text-2xl font-headline font-bold text-primary mt-0.5">
-              {totalHadir}
-            </p>
-          </div>
-          <div className="bg-surface-container-low rounded-xl p-3 text-center">
-            <p className="text-[11px] text-secondary font-medium">Tepat SLA</p>
-            <p className="text-2xl font-headline font-bold text-primary-container mt-0.5">
-              {totalOnTime}
-            </p>
-          </div>
-          <div className="bg-surface-container-low rounded-xl p-3 text-center">
-            <p className="text-[11px] text-secondary font-medium">Total Jam</p>
-            <p className="text-2xl font-headline font-bold text-on-surface mt-0.5">
-              {totalHours.toFixed(1)}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Riwayat Absensi Terakhir */}
-      <section className="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-surface-variant/50 space-y-3">
-        <h3 className="text-sm font-headline font-bold text-on-surface">
-          Riwayat Absensi Terakhir
-        </h3>
         {records.length === 0 ? (
-          <p className="text-xs text-secondary py-4 text-center">
-            Belum ada riwayat absensi. Silakan lakukan Clock-In.
-          </p>
+          <div className="py-12 flex flex-col items-center justify-center text-center gap-2">
+            <div className="w-12 h-12 rounded-2xl bg-surface-container-low text-outline flex items-center justify-center">
+              <Clock className="w-6 h-6" />
+            </div>
+            <p className="text-xs font-semibold text-on-surface">
+              Belum ada riwayat absensi
+            </p>
+            <p className="text-[11px] text-secondary max-w-[240px]">
+              Silakan lakukan Clock-In saat tiba di area penempatan kerja Anda.
+            </p>
+          </div>
         ) : (
-          <div className="divide-y divide-surface-variant/60">
-            {records.slice(0, 5).map((rec) => (
-              <div
-                key={rec.id}
-                className="py-2.5 flex items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                      rec.clockOutAt
+            <div className="divide-y divide-surface-variant/60">
+              {records.slice(0, 5).map((rec) => (
+                <div
+                  key={rec.id}
+                  className="py-2.5 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        rec.clockOutAt
+                          ? "bg-primary-fixed text-on-primary-fixed-variant"
+                          : "bg-tertiary-fixed text-on-tertiary-fixed-variant"
+                      }`}
+                    >
+                      {rec.clockOutAt ? (
+                        <CheckCircle2 className="w-4 h-4" />
+                      ) : (
+                        <Clock className="w-4 h-4" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-on-surface truncate">
+                        {formatDateId(rec.date)}
+                      </p>
+                      {rec.checkpointName && (
+                        <p className="text-[10px] text-secondary truncate">
+                          {rec.checkpointName}
+                          {typeof rec.clockInDistanceMeters === "number"
+                            ? ` · ${rec.clockInDistanceMeters}m`
+                            : ""}
+                        </p>
+                      )}
+                      {rec.locationStatus &&
+                        rec.locationStatus !== "unconfigured" && (
+                          <div className="mt-0.5">
+                            <LocationStatusBadge
+                              status={rec.locationStatus}
+                              size="xs"
+                            />
+                          </div>
+                        )}
+                      <p className="text-xs text-secondary font-mono truncate">
+                        {formatTimeWib(rec.clockInAt)} –{" "}
+                        {rec.clockOutAt
+                          ? formatTimeWib(rec.clockOutAt)
+                          : "Aktif"}
+                      </p>
+                      <p className="text-[10px] text-outline flex items-center gap-1 truncate mt-0.5">
+                        <MapPin className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{rec.clockInAddress}</span>
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-semibold shrink-0 ${
+                      rec.slaStatus === "on_time"
                         ? "bg-primary-fixed text-on-primary-fixed-variant"
                         : "bg-tertiary-fixed text-on-tertiary-fixed-variant"
                     }`}
                   >
-                    {rec.clockOutAt ? (
-                      <CheckCircle2 className="w-4 h-4" />
-                    ) : (
-                      <Clock className="w-4 h-4" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-on-surface truncate">
-                      {formatDateId(rec.date)}
-                    </p>
-                    {rec.checkpointName && (
-                      <p className="text-[10px] text-secondary truncate">
-                        {rec.checkpointName}
-                        {typeof rec.clockInDistanceMeters === "number"
-                          ? ` · ${rec.clockInDistanceMeters}m`
-                          : ""}
-                      </p>
-                    )}
-                    {rec.locationStatus &&
-                      rec.locationStatus !== "unconfigured" && (
-                        <div className="mt-0.5">
-                          <LocationStatusBadge
-                            status={rec.locationStatus}
-                            size="xs"
-                          />
-                        </div>
-                      )}
-                    <p className="text-xs text-secondary font-mono truncate">
-                      {formatTimeWib(rec.clockInAt)} –{" "}
-                      {rec.clockOutAt ? formatTimeWib(rec.clockOutAt) : "Aktif"}
-                    </p>
-                    <p className="text-[10px] text-outline flex items-center gap-1 truncate mt-0.5">
-                      <MapPin className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{rec.clockInAddress}</span>
-                    </p>
-                  </div>
+                    {rec.slaStatus === "on_time"
+                      ? "On-Time"
+                      : `Telat ${rec.lateMinutes}m`}
+                  </span>
                 </div>
-                <span
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-semibold shrink-0 ${
-                    rec.slaStatus === "on_time"
-                      ? "bg-primary-fixed text-on-primary-fixed-variant"
-                      : "bg-tertiary-fixed text-on-tertiary-fixed-variant"
-                  }`}
-                >
-                  {rec.slaStatus === "on_time"
-                    ? "On-Time"
-                    : `Telat ${rec.lateMinutes}m`}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
       </section>
     </div>
   );
