@@ -11,18 +11,18 @@ export const KURIR_ROUTES = {
   jadwal: "/jadwal",
   timeoff: "/timeoff",
   dashboard: "/dashboard",
-  kesesuaian: "/kesesuaian",
   kurir: "/kurir",
   ekspor: "/ekspor",
+  rute: "/rute",
 } as const;
 
 export type KurirRoutePath = (typeof KURIR_ROUTES)[keyof typeof KURIR_ROUTES];
 
 const OWNER_ONLY_ROUTES = new Set<string>([
   KURIR_ROUTES.dashboard,
-  KURIR_ROUTES.kesesuaian,
   KURIR_ROUTES.kurir,
   KURIR_ROUTES.ekspor,
+  KURIR_ROUTES.rute,
 ]);
 
 const COURIER_ONLY_ROUTES = new Set<string>([
@@ -79,12 +79,12 @@ export function getPageTitleForRoute(pathname: string, role: UserRole): string {
       return role === "administrator" ? "Persetujuan Time Off" : "Time Off";
     case KURIR_ROUTES.dashboard:
       return "Dashboard Administrator";
-    case KURIR_ROUTES.kesesuaian:
-      return "Papan Kesesuaian Jadwal";
     case KURIR_ROUTES.kurir:
       return "Kelola Akun & Pengaturan Kerja";
     case KURIR_ROUTES.ekspor:
       return "Export Data & Invoicing";
+    case KURIR_ROUTES.rute:
+      return "Peta Live & Rute Kurir";
     default:
       return role === "administrator" ? "Dashboard Administrator" : "Beranda";
   }

@@ -10,9 +10,11 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import { isShiftOnWibDate } from "@/lib/geo-distance";
 import {
   clearKurirApiCache,
   getDaysAgoYmdClient,
+  getTodayYmdClient,
   isUnauthorizedError,
   kurirApi,
 } from "@/lib/kurir-client-api";
@@ -22,26 +24,13 @@ import type {
   DailySummaryRecord,
   EnrichedAttendanceRecord,
   SafeKurirUser,
-  SlaConfig,
 } from "@/types/kurir";
 import type {
   MyScheduleOverviewResponse,
   WeeklyLeaveOverlay,
 } from "@/types/schedule";
 
-const REALTIME_POLL_MS = 10_000;
-
-const DEFAULT_SLA: SlaConfig = {
-  clockInDeadline: "08:00",
-  targetMasuk: "08:00",
-  targetKeluar: "17:00",
-  lateToleranceMinutes: 15,
-  toleransiMenit: 15,
-  targetShiftHours: 8,
-  ambangKepatuhan: 90,
-  dailyRate: 150000,
-  onTimeIncentive: 25000,
-};
+const REALTIME_POLL_MS = 12_000;
 
 interface KurirSessionContextValue {
   booting: boolean;
@@ -49,8 +38,6 @@ interface KurirSessionContextValue {
   setUser: React.Dispatch<React.SetStateAction<SafeKurirUser | null>>;
   sessionMessage: string | null;
   records: EnrichedAttendanceRecord[];
-  slaConfig: SlaConfig;
-  setSlaConfig: React.Dispatch<React.SetStateAction<SlaConfig>>;
   dailySummary: Record<string, DailySummaryRecord>;
   couriers: CourierWithShift[];
   approvedLeavesOverlay: WeeklyLeaveOverlay[];
@@ -59,8 +46,12 @@ interface KurirSessionContextValue {
   >;
   lastSyncedAt: string | null;
   syncing: boolean;
+  syncError: string | null;
+  serverDate: string;
   mySchedule: MyScheduleOverviewResponse | null;
+  currentShift: EnrichedAttendanceRecord | null;
   openShift: EnrichedAttendanceRecord | null;
+  upsertAttendanceRecord: (record: EnrichedAttendanceRecord) => void;
   loadData: (
     activeUser: SafeKurirUser,
     options?: { silent?: boolean },
@@ -85,7 +76,11 @@ export function KurirSessionProvider({
   const [sessionMessage, setSessionMessage] = useState<string | null>(null);
 
   const [records, setRecords] = useState<EnrichedAttendanceRecord[]>([]);
-  const [slaConfig, setSlaConfig] = useState<SlaConfig>(DEFAULT_SLA);
+  const [currentShiftState, setCurrentShiftState] =
+    useState<EnrichedAttendanceRecord | null>(null);
+  const [serverDate, setServerDate] = useState<string>(() =>
+    getTodayYmdClient(),
+  );
   const [dailySummary, setDailySummary] = useState<
     Record<string, DailySummaryRecord>
   >({});
@@ -95,19 +90,26 @@ export function KurirSessionProvider({
   >([]);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [mySchedule, setMySchedule] =
     useState<MyScheduleOverviewResponse | null>(null);
 
   const inFlightRef = useRef(false);
+  const reqSeqRef = useRef(0);
 
   const clearClientSession = useCallback((message?: string | null) => {
+    reqSeqRef.current += 1;
+    inFlightRef.current = false;
+    setSyncing(false);
     clearKurirApiCache();
     setUser(null);
     setRecords([]);
+    setCurrentShiftState(null);
     setCouriers([]);
     setDailySummary({});
     setMySchedule(null);
     setLastSyncedAt(null);
+    setSyncError(null);
     setSessionMessage(message ?? null);
   }, []);
 
@@ -122,15 +124,46 @@ export function KurirSessionProvider({
     [clearClientSession, router],
   );
 
+  /**
+   * Menerapkan respons mutasi (Clock-In / Clock-Out) secara langsung ke state klien
+   * sekaligus membatalkan polling lama yang masih in-flight (anti race-condition).
+   */
+  const upsertAttendanceRecord = useCallback(
+    (record: EnrichedAttendanceRecord) => {
+      reqSeqRef.current += 1;
+      inFlightRef.current = false;
+      setSyncing(false);
+      clearKurirApiCache();
+      setRecords((prev) => {
+        const next = [record, ...prev.filter((r) => r.id !== record.id)];
+        next.sort((a, b) =>
+          (b.clockInAt || "").localeCompare(a.clockInAt || ""),
+        );
+        return next;
+      });
+      setCurrentShiftState(record);
+      if (record.date) {
+        setServerDate((prev) => (record.date > prev ? record.date : prev));
+      }
+      setLastSyncedAt(new Date().toISOString());
+      setSyncError(null);
+    },
+    [],
+  );
+
   const loadData = useCallback(
     async (activeUser: SafeKurirUser, options: { silent?: boolean } = {}) => {
       if (inFlightRef.current && options.silent) return;
+      const mySeq = ++reqSeqRef.current;
       inFlightRef.current = true;
       if (!options.silent) setSyncing(true);
       try {
         const rollingStartDate = getDaysAgoYmdClient(6);
         const [attRes, courierRes, scheduleRes] = await Promise.all([
-          kurirApi.attendance({ startDate: rollingStartDate }),
+          kurirApi.attendance({
+            startDate: rollingStartDate,
+            includePhotos: "false",
+          }),
           activeUser.role === "administrator"
             ? kurirApi.couriers()
             : Promise.resolve({ couriers: [] as CourierWithShift[] }),
@@ -138,23 +171,40 @@ export function KurirSessionProvider({
             ? kurirApi.mySchedule(7).catch(() => null)
             : Promise.resolve(null),
         ]);
-        setRecords(attRes.records);
-        setSlaConfig(attRes.slaConfig);
+
+        // Abaikan respons bila ada mutasi/request lebih baru (cegah overwrite state oleh polling lama)
+        if (reqSeqRef.current !== mySeq) return;
+
+        setRecords(attRes.records || []);
         setDailySummary(attRes.dailySummary || {});
-        setCouriers(courierRes.couriers);
+        setServerDate(attRes.serverDate || getTodayYmdClient());
+        setCurrentShiftState(attRes.currentShift ?? null);
+        setCouriers(courierRes.couriers || []);
         if (activeUser.role === "kurir") {
           setMySchedule(scheduleRes);
         } else {
           setMySchedule(null);
         }
         setLastSyncedAt(new Date().toISOString());
+        setSyncError(null);
       } catch (err) {
+        if (reqSeqRef.current !== mySeq) return;
         if (isUnauthorizedError(err)) {
           handleSessionExpired(err instanceof Error ? err.message : undefined);
+          return;
+        }
+        if (!options.silent) {
+          setSyncError(
+            err instanceof Error
+              ? err.message
+              : "Gagal menyinkronkan data terbaru.",
+          );
         }
       } finally {
-        inFlightRef.current = false;
-        if (!options.silent) setSyncing(false);
+        if (reqSeqRef.current === mySeq) {
+          inFlightRef.current = false;
+          if (!options.silent) setSyncing(false);
+        }
       }
     },
     [handleSessionExpired],
@@ -239,10 +289,24 @@ export function KurirSessionProvider({
     }
   }, [clearClientSession, router]);
 
-  const openShift = useMemo(
-    () => records.find((r) => !r.clockOutAt) || null,
-    [records],
-  );
+  const openShift = useMemo(() => {
+    const fromRecords = records.find((r) => !r.clockOutAt);
+    if (fromRecords) return fromRecords;
+    if (currentShiftState && !currentShiftState.clockOutAt) {
+      return currentShiftState;
+    }
+    return null;
+  }, [records, currentShiftState]);
+
+  const currentShift = useMemo(() => {
+    if (openShift) return openShift;
+    const todayRec = records.find((r) => isShiftOnWibDate(r, serverDate));
+    if (todayRec) return todayRec;
+    if (currentShiftState && isShiftOnWibDate(currentShiftState, serverDate)) {
+      return currentShiftState;
+    }
+    return null;
+  }, [openShift, records, serverDate, currentShiftState]);
 
   const value = useMemo<KurirSessionContextValue>(
     () => ({
@@ -251,16 +315,18 @@ export function KurirSessionProvider({
       setUser,
       sessionMessage,
       records,
-      slaConfig,
-      setSlaConfig,
       dailySummary,
       couriers,
       approvedLeavesOverlay,
       setApprovedLeavesOverlay,
       lastSyncedAt,
       syncing,
+      syncError,
+      serverDate,
       mySchedule,
+      currentShift,
       openShift,
+      upsertAttendanceRecord,
       loadData,
       handleLoginSuccess,
       handleLogout,
@@ -271,14 +337,17 @@ export function KurirSessionProvider({
       user,
       sessionMessage,
       records,
-      slaConfig,
       dailySummary,
       couriers,
       approvedLeavesOverlay,
       lastSyncedAt,
       syncing,
+      syncError,
+      serverDate,
       mySchedule,
+      currentShift,
       openShift,
+      upsertAttendanceRecord,
       loadData,
       handleLoginSuccess,
       handleLogout,

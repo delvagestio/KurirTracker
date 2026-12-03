@@ -2,10 +2,10 @@ import "server-only";
 import crypto from "node:crypto";
 import {
   buildUserIndexEntries,
+  DEFAULT_SHIFT_RULES,
   ensureRtdbSeeded,
   hashPasswordScrypt,
   normalizeLoginKey,
-  normalizeSlaConfig,
   normalizeUser,
   rtdbGet,
   rtdbMultiUpdate,
@@ -30,7 +30,6 @@ import type {
   PasswordResetTokenRecord,
   SafeKurirUser,
   SessionRecord,
-  SlaConfig,
   UserIndexEntry,
 } from "@/types/kurir";
 import type {
@@ -51,10 +50,9 @@ export async function registerCourierAccount(
 ): Promise<LoginResult | { error: string; status: number }> {
   await ensureRtdbSeeded();
 
-  const [rawUsers, rawUserIndex, rawSla] = await Promise.all([
+  const [rawUsers, rawUserIndex] = await Promise.all([
     rtdbGet<Record<string, Record<string, unknown>>>("users"),
     rtdbGet<Record<string, UserIndexEntry | string>>("userIndex"),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
   ]);
 
   const normalizedEmail = input.email.trim().toLowerCase();
@@ -85,7 +83,6 @@ export async function registerCourierAccount(
     };
   }
 
-  const slaConfig = normalizeSlaConfig(rawSla);
   const existingCouriers = Object.values(rawUsers || {}).filter(
     (u) => u && typeof u === "object" && u.role === "kurir",
   ).length;
@@ -113,7 +110,7 @@ export async function registerCourierAccount(
   const vehicle = (input.vehicle || "").trim();
   const vehiclePlate = vehicle ? input.vehiclePlate?.trim().toUpperCase() || null : null;
 
-  const dailyRate = slaConfig.dailyRate ?? 150000;
+  const dailyRate = DEFAULT_SHIFT_RULES.dailyRate;
   const newUser: KurirUser = {
     id,
     employeeId,
@@ -160,9 +157,9 @@ export async function registerCourierAccount(
   const defaultSettings: CourierWorkSettings = {
     courierId: id,
     workDays: [1, 2, 3, 4, 5, 6],
-    defaultStartTime: slaConfig.targetMasuk || "08:00",
-    defaultEndTime: slaConfig.targetKeluar || "17:00",
-    lateToleranceMinutes: slaConfig.lateToleranceMinutes ?? 15,
+    defaultStartTime: DEFAULT_SHIFT_RULES.startTime,
+    defaultEndTime: DEFAULT_SHIFT_RULES.endTime,
+    lateToleranceMinutes: DEFAULT_SHIFT_RULES.lateToleranceMinutes,
     workLocation: null,
     checkpoints: [],
     updatedBy: "self-register",

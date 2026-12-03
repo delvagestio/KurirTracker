@@ -1,4 +1,4 @@
-import type { LocationVerificationStatus } from "@/types/compliance";
+import type { LocationVerificationStatus } from "@/types/kurir";
 import type {
   CheckpointPurpose,
   CourierCheckpoint,

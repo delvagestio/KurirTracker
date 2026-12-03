@@ -1,8 +1,3 @@
-import type {
-  ComplianceBoardItem,
-  ComplianceStatus,
-  ComplianceSummaryCounts,
-} from "@/types/compliance";
 import type { LeaveRequestStatus, LeaveRequestType } from "@/types/kurir";
 import type { WeeklyShiftItem } from "@/types/schedule";
 
@@ -15,16 +10,6 @@ export const WORK_DAY_OPTIONS = [
   { value: 6, short: "Sab", label: "Sabtu" },
   { value: 0, short: "Min", label: "Minggu" },
 ] as const;
-
-export const COMPLIANCE_STATUS_ORDER: ComplianceStatus[] = [
-  "present",
-  "late",
-  "not_clocked_in",
-  "absent",
-  "on_leave",
-  "scheduled",
-  "unscheduled",
-];
 
 export type CourierDayStatus = "scheduled" | "on_leave" | "off";
 
@@ -197,33 +182,4 @@ export function findOverlappingLeave<
     }
   }
   return null;
-}
-
-export function computeComplianceSummary(
-  items: ComplianceBoardItem[],
-): ComplianceSummaryCounts {
-  const counts: ComplianceSummaryCounts = {
-    total: items.length,
-    scheduled: 0,
-    present: 0,
-    late: 0,
-    not_clocked_in: 0,
-    absent: 0,
-    on_leave: 0,
-    unscheduled: 0,
-    outsideLocationCount: 0,
-  };
-
-  for (const item of items) {
-    counts[item.status] += 1;
-    if (
-      item.attendance &&
-      (item.attendance.locationStatus === "outside_radius" ||
-        item.attendance.locationStatus === "location_unavailable")
-    ) {
-      counts.outsideLocationCount += 1;
-    }
-  }
-
-  return counts;
 }

@@ -1,18 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
   Lock,
-  X,
   XCircle,
 } from "lucide-react";
 import {
   LeaveStatusBadge,
   LeaveTypeBadge,
 } from "@/components/kurir/LeaveStatusBadge";
+import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import { formatDateId, formatTimeWib } from "@/lib/kurir-client-api";
 import {
   addDaysYmd,
@@ -53,51 +53,83 @@ export function OwnerLeaveReviewDrawer({
   const needsAck =
     request.status === "pending" && Boolean(request.hasAttendanceConflict);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Tinjau pengajuan izin ${request.courierName}`}
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md bg-surface-container-lowest h-full overflow-y-auto shadow-2xl border-l border-surface-variant/60 flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="sticky top-0 z-10 bg-surface-container-lowest/95 backdrop-blur-md px-5 py-4 border-b border-surface-variant/60 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
-              Detail Pengajuan Izin
-            </p>
-            <h3 className="font-headline font-bold text-base text-on-surface truncate">
-              {request.courierName}
-            </h3>
-            <p className="text-xs text-secondary truncate">
-              {request.employeeId} · {request.area}
-            </p>
-          </div>
+    <MobileBottomSheet
+      title={request.courierName}
+      subtitle={`${request.employeeId} · ${request.area}`}
+      eyebrow="Detail Pengajuan Izin"
+      onClose={onClose}
+      footer={
+        <div className="space-y-2">
+          {request.status === "pending" &&
+            (confirmDecision ? (
+              <div
+                className={`p-3 rounded-xl border space-y-2 ${
+                  confirmDecision === "approved"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+                    : "bg-rose-50 border-rose-200 text-rose-950"
+                }`}
+              >
+                <p className="text-xs font-semibold">
+                  {confirmDecision === "approved"
+                    ? `Konfirmasi setujui izin ${request.courierName}?`
+                    : `Konfirmasi tolak izin ${request.courierName}?`}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDecision(null)}
+                    className="min-h-10 rounded-lg bg-white border border-surface-variant text-secondary text-xs font-semibold"
+                  >
+                    Urungkan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDecision(confirmDecision, reviewNote)}
+                    className={`min-h-10 rounded-lg text-white text-xs font-semibold ${
+                      confirmDecision === "approved"
+                        ? "bg-primary-container hover:opacity-95"
+                        : "bg-rose-600 hover:bg-rose-700"
+                    }`}
+                  >
+                    {confirmDecision === "approved"
+                      ? "Ya, Setujui"
+                      : "Ya, Tolak"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDecision("rejected")}
+                  className="min-h-11 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <XCircle className="w-4 h-4" />
+                  Tolak
+                </button>
+                <button
+                  type="button"
+                  disabled={needsAck && !ackAttendanceConflict}
+                  onClick={() => setConfirmDecision("approved")}
+                  className="min-h-11 rounded-xl bg-primary-container hover:opacity-95 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  Setujui Izin
+                </button>
+              </div>
+            ))}
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup Panel Tinjauan"
-            className="w-8 h-8 rounded-lg bg-surface-container-low hover:bg-surface-container flex items-center justify-center text-secondary shrink-0"
+            className="w-full min-h-10 rounded-xl bg-surface-container-low text-secondary text-xs font-semibold"
           >
-            <X className="w-4 h-4" />
+            Tutup
           </button>
         </div>
-
-        {/* Body */}
-        <div className="p-5 space-y-4 flex-1 text-xs">
+      }
+    >
+      <div className="space-y-4 text-xs">
           <div className="flex items-center justify-between">
             <LeaveTypeBadge type={request.type} />
             <LeaveStatusBadge status={request.status} />
@@ -129,7 +161,7 @@ export function OwnerLeaveReviewDrawer({
           <div className="p-3.5 rounded-xl bg-violet-50/60 border border-violet-200/80 space-y-2">
             <p className="text-[11px] font-bold text-violet-900 flex items-center gap-1.5">
               <CalendarClock className="w-3.5 h-3.5 text-violet-700" />
-              Dampak pada Jadwal &amp; Papan Kesesuaian
+              Dampak pada Jadwal Shift
             </p>
             <div className="space-y-1">
               {affectedDates.map((d) => (
@@ -261,77 +293,7 @@ export function OwnerLeaveReviewDrawer({
               )}
             </div>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="p-4 border-t border-surface-variant/60 bg-surface-container-lowest space-y-2">
-          {request.status === "pending" &&
-            (confirmDecision ? (
-              <div
-                className={`p-3 rounded-xl border space-y-2 ${
-                  confirmDecision === "approved"
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-950"
-                    : "bg-rose-50 border-rose-200 text-rose-950"
-                }`}
-              >
-                <p className="text-xs font-semibold">
-                  {confirmDecision === "approved"
-                    ? `Konfirmasi setujui izin ${request.courierName}?`
-                    : `Konfirmasi tolak izin ${request.courierName}?`}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDecision(null)}
-                    className="h-9 rounded-lg bg-white border border-surface-variant text-secondary text-xs font-semibold"
-                  >
-                    Urungkan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDecision(confirmDecision, reviewNote)}
-                    className={`h-9 rounded-lg text-white text-xs font-semibold ${
-                      confirmDecision === "approved"
-                        ? "bg-primary-container hover:opacity-95"
-                        : "bg-rose-600 hover:bg-rose-700"
-                    }`}
-                  >
-                    {confirmDecision === "approved"
-                      ? "Ya, Setujui"
-                      : "Ya, Tolak"}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmDecision("rejected")}
-                  className="h-10 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <XCircle className="w-4 h-4" />
-                  Tolak
-                </button>
-                <button
-                  type="button"
-                  disabled={needsAck && !ackAttendanceConflict}
-                  onClick={() => setConfirmDecision("approved")}
-                  className="h-10 rounded-xl bg-primary-container hover:opacity-95 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  Setujui Izin
-                </button>
-              </div>
-            ))}
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full h-9 rounded-xl bg-surface-container-low text-secondary text-xs font-semibold"
-          >
-            Tutup
-          </button>
-        </div>
       </div>
-    </div>
+    </MobileBottomSheet>
   );
 }

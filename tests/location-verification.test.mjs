@@ -120,6 +120,8 @@ test("verifyAttendanceLocation computes valid, outside_radius, location_unavaila
 });
 
 test("performClockIn & performClockOut enforce geo-tagging radius and record location verification status", async () => {
+  const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
+  await seedTestRtdb(rtdb);
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
   const owner = users.find((u) => u.role === "administrator");

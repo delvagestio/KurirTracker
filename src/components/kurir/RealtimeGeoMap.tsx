@@ -98,14 +98,14 @@ export default function RealtimeGeoMap({
     const el = containerRef.current;
     if (!el || mapRef.current) return;
 
-    const initialLat =
-      lat ?? nearestTarget?.lat ?? workLocation?.lat ?? -6.2088;
-    const initialLng =
-      lng ?? nearestTarget?.lng ?? workLocation?.lng ?? 106.8456;
+    const resolvedLat = lat ?? nearestTarget?.lat ?? workLocation?.lat;
+    const resolvedLng = lng ?? nearestTarget?.lng ?? workLocation?.lng;
+    const hasInitialCoord =
+      typeof resolvedLat === "number" && typeof resolvedLng === "number";
 
     const map = L.map(el, {
-      center: [initialLat, initialLng],
-      zoom: 16,
+      center: hasInitialCoord ? [resolvedLat, resolvedLng] : [-2.5, 118.0],
+      zoom: hasInitialCoord ? 16 : 5,
       zoomControl: false,
       attributionControl: true,
     });

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CalendarPlus, Send, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, Send } from "lucide-react";
+import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import { formatDateId } from "@/lib/kurir-client-api";
 import {
   addDaysYmd,
@@ -37,14 +38,6 @@ export function LeaveRequestFormModal({
   const [type, setType] = useState<LeaveRequestType>("izin");
   const [reason, setReason] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const effectiveEndDate = isRange ? endDate : startDate;
   const isInvalidOrder = Boolean(
@@ -115,42 +108,13 @@ export function LeaveRequestFormModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px] p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Form Pengajuan Izin atau Cuti"
-      onClick={onClose}
+    <MobileBottomSheet
+      open
+      title="Ajukan Izin / Cuti"
+      subtitle="Pengajuan akan dikirim ke Owner untuk ditinjau."
+      onClose={onClose}
     >
-      <div
-        className="w-full max-w-[430px] bg-surface-container-lowest rounded-t-3xl sm:rounded-2xl border border-surface-variant/60 shadow-2xl overflow-hidden max-h-[90dvh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-surface-variant/60 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center">
-              <CalendarPlus className="w-4.5 h-4.5" />
-            </div>
-            <div>
-              <h3 className="font-headline font-bold text-base text-on-surface">
-                Ajukan Izin / Cuti
-              </h3>
-              <p className="text-[11px] text-secondary">
-                Pengajuan akan dikirim ke Owner untuk ditinjau.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup Form Pengajuan"
-            className="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-secondary"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4">
           {/* Leave Type Selector */}
           <div className="space-y-1.5">
             <span className="text-xs font-semibold text-on-surface">
@@ -393,8 +357,7 @@ export function LeaveRequestFormModal({
               Kirim Pengajuan
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </MobileBottomSheet>
   );
 }

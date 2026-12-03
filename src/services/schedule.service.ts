@@ -1,10 +1,9 @@
 import "server-only";
 import crypto from "node:crypto";
-import { resolveCourierDayStatus } from "@/lib/compliance-engine";
 import {
+  DEFAULT_SHIFT_RULES,
   ensureRtdbSeeded,
   formatDateYmd,
-  normalizeSlaConfig,
   normalizeUser,
   rtdbGet,
   rtdbMultiUpdate,
@@ -24,7 +23,6 @@ import type {
   LeaveRequestRecord,
   SafeKurirUser,
   ShiftScheduleRecord,
-  SlaConfig,
 } from "@/types/kurir";
 import type { WeeklyLeaveOverlay, WeeklyShiftItem } from "@/types/schedule";
 import type {
@@ -139,22 +137,18 @@ export async function listSchedules(
   const includeCancelled = query.includeCancelled === "true" && canReadAny;
   const scopedCourierId = canReadAny ? query.courierId : actor.id;
 
-  const [rawUsers, rawSla, rawAllSchedules, rawLeaveRequests] =
-    await Promise.all([
-      rtdbGet<Record<string, Record<string, unknown>>>("users"),
-      rtdbGet<Partial<SlaConfig>>("slaConfig"),
-      rtdbGet<Record<string, Record<string, ShiftScheduleRecord>>>(
-        "shiftSchedules",
-      ),
-      rtdbGet<Record<string, Record<string, LeaveRequestRecord>>>(
-        "leaveRequests",
-      ),
-    ]);
+  const [rawUsers, rawAllSchedules, rawLeaveRequests] = await Promise.all([
+    rtdbGet<Record<string, Record<string, unknown>>>("users"),
+    rtdbGet<Record<string, Record<string, ShiftScheduleRecord>>>(
+      "shiftSchedules",
+    ),
+    rtdbGet<Record<string, Record<string, LeaveRequestRecord>>>(
+      "leaveRequests",
+    ),
+  ]);
 
   const usersMap = normalizeUsersMap(rawUsers);
-  const slaConfig = normalizeSlaConfig(rawSla);
-  const defaultTolerance =
-    slaConfig.lateToleranceMinutes ?? slaConfig.toleransiMenit ?? 15;
+  const defaultTolerance = DEFAULT_SHIFT_RULES.lateToleranceMinutes;
 
   const shifts: WeeklyShiftItem[] = [];
   for (const [dateKey, dayMap] of Object.entries(rawAllSchedules || {})) {
@@ -240,9 +234,8 @@ export async function createShiftSchedule(
 
   await ensureRtdbSeeded();
 
-  const [rawUsers, rawSla, rawDaySchedules] = await Promise.all([
+  const [rawUsers, rawDaySchedules] = await Promise.all([
     rtdbGet<Record<string, Record<string, unknown>>>("users"),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
     rtdbGet<Record<string, ShiftScheduleRecord>>(
       `shiftSchedules/${input.date}`,
     ),
@@ -273,9 +266,7 @@ export async function createShiftSchedule(
     };
   }
 
-  const slaConfig = normalizeSlaConfig(rawSla);
-  const defaultTolerance =
-    slaConfig.lateToleranceMinutes ?? slaConfig.toleransiMenit ?? 15;
+  const defaultTolerance = DEFAULT_SHIFT_RULES.lateToleranceMinutes;
   const nowIso = new Date().toISOString();
   const shiftId = `sch_${input.date.replace(/-/g, "")}_${crypto.randomBytes(4).toString("hex")}`;
 
@@ -385,9 +376,8 @@ export async function updateShiftSchedule(
     };
   }
 
-  const [rawUsers, rawSla, targetDaySchedules] = await Promise.all([
+  const [rawUsers, targetDaySchedules] = await Promise.all([
     rtdbGet<Record<string, Record<string, unknown>>>("users"),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
     rtdbGet<Record<string, ShiftScheduleRecord>>(`shiftSchedules/${nextDate}`),
   ]);
 
@@ -406,9 +396,7 @@ export async function updateShiftSchedule(
   }
 
   const usersMap = normalizeUsersMap(rawUsers);
-  const slaConfig = normalizeSlaConfig(rawSla);
-  const defaultTolerance =
-    slaConfig.lateToleranceMinutes ?? slaConfig.toleransiMenit ?? 15;
+  const defaultTolerance = DEFAULT_SHIFT_RULES.lateToleranceMinutes;
   const nowIso = new Date().toISOString();
 
   const updated: ShiftScheduleRecord = {
@@ -479,14 +467,9 @@ export async function cancelShiftSchedule(
     return { error: "Jadwal shift tidak ditemukan.", status: 404 };
   }
 
-  const [rawUsers, rawSla] = await Promise.all([
-    rtdbGet<Record<string, Record<string, unknown>>>("users"),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
-  ]);
+  const rawUsers = await rtdbGet<Record<string, Record<string, unknown>>>("users");
   const usersMap = normalizeUsersMap(rawUsers);
-  const slaConfig = normalizeSlaConfig(rawSla);
-  const defaultTolerance =
-    slaConfig.lateToleranceMinutes ?? slaConfig.toleransiMenit ?? 15;
+  const defaultTolerance = DEFAULT_SHIFT_RULES.lateToleranceMinutes;
   const nowIso = new Date().toISOString();
 
   const cancelled: ShiftScheduleRecord = {
@@ -528,7 +511,7 @@ export async function getMyScheduleOverview(
 ) {
   const todayStr = formatDateYmd();
   const endDate = addDaysYmd(todayStr, Math.max(1, Math.min(daysAhead, 30)));
-  const [res, rawSettings, rawSla] = await Promise.all([
+  const [res, rawSettings] = await Promise.all([
     listSchedules(actor, {
       startDate: todayStr,
       endDate,
@@ -536,20 +519,14 @@ export async function getMyScheduleOverview(
       includeCancelled: "false",
     }),
     rtdbGet<CourierWorkSettings | null>(`courierSettings/${actor.id}`),
-    rtdbGet<Partial<SlaConfig> | null>("slaConfig"),
   ]);
   if ("error" in res) return res;
 
-  const sla = normalizeSlaConfig(rawSla);
   const area = actor.area || "Area Operasional";
   const defaultShift = {
     label: rawSettings?.shiftProfileName || `Shift ${area}`,
-    startTime:
-      rawSettings?.defaultStartTime ||
-      sla.targetMasuk ||
-      sla.clockInDeadline ||
-      "08:00",
-    endTime: rawSettings?.defaultEndTime || sla.targetKeluar || "17:00",
+    startTime: rawSettings?.defaultStartTime || DEFAULT_SHIFT_RULES.startTime,
+    endTime: rawSettings?.defaultEndTime || DEFAULT_SHIFT_RULES.endTime,
     area,
   };
 
@@ -565,10 +542,11 @@ export async function getMyScheduleOverview(
     const leave =
       res.leaves.find((lv) => lv.startDate <= date && date <= lv.endDate) ??
       null;
-    const status = resolveCourierDayStatus({
-      hasActiveShift: Boolean(shift),
-      hasApprovedLeave: Boolean(leave),
-    });
+    const status: "scheduled" | "on_leave" | "off" = leave
+      ? "on_leave"
+      : shift
+        ? "scheduled"
+        : "off";
 
     return {
       id: `my-day-${date}`,
@@ -603,7 +581,6 @@ export async function getMyScheduleOverview(
     defaultShift,
     workLocation: rawSettings?.workLocation ?? null,
     checkpoints: rawSettings?.checkpoints ?? [],
-    isMock: false,
   };
 }
 
@@ -635,18 +612,12 @@ export async function listActiveCouriersForScheduling(
   }
 
   await ensureRtdbSeeded();
-  const [rawUsers, rawSla] = await Promise.all([
-    rtdbGet<Record<string, Record<string, unknown>>>("users"),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
-  ]);
+  const rawUsers = await rtdbGet<Record<string, Record<string, unknown>>>("users");
 
   const usersMap = normalizeUsersMap(rawUsers);
-  const slaConfig = normalizeSlaConfig(rawSla);
-  const defaultStartTime =
-    slaConfig.targetMasuk || slaConfig.clockInDeadline || "08:00";
-  const defaultEndTime = slaConfig.targetKeluar || "17:00";
-  const defaultTolerance =
-    slaConfig.lateToleranceMinutes ?? slaConfig.toleransiMenit ?? 15;
+  const defaultStartTime = DEFAULT_SHIFT_RULES.startTime;
+  const defaultEndTime = DEFAULT_SHIFT_RULES.endTime;
+  const defaultTolerance = DEFAULT_SHIFT_RULES.lateToleranceMinutes;
 
   const couriers = Object.values(usersMap)
     .filter((u) => u.role === "kurir" && u.statusAktif)
@@ -729,14 +700,9 @@ export async function getShiftScheduleDetail(
     };
   }
 
-  const [rawUsers, rawSla] = await Promise.all([
-    rtdbGet<Record<string, Record<string, unknown>>>("users"),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
-  ]);
+  const rawUsers = await rtdbGet<Record<string, Record<string, unknown>>>("users");
   const usersMap = normalizeUsersMap(rawUsers);
-  const slaConfig = normalizeSlaConfig(rawSla);
-  const defaultTolerance =
-    slaConfig.lateToleranceMinutes ?? slaConfig.toleransiMenit ?? 15;
+  const defaultTolerance = DEFAULT_SHIFT_RULES.lateToleranceMinutes;
 
   return {
     shift: toWeeklyShiftItem(located.record, usersMap, defaultTolerance),

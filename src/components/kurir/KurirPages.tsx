@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { CheckpointScanView } from "@/components/kurir/CheckpointScanView";
 import { ClockActionView } from "@/components/kurir/ClockActionView";
-import { ComplianceBoardView } from "@/components/kurir/ComplianceBoardView";
 import { CourierAttendanceHistoryView } from "@/components/kurir/CourierAttendanceHistoryView";
 import { CourierHomeView } from "@/components/kurir/CourierHomeView";
 import { CourierLeaveView } from "@/components/kurir/CourierLeaveView";
@@ -19,6 +18,7 @@ import { LoginView } from "@/components/kurir/LoginView";
 import { OwnerCourierManagementView } from "@/components/kurir/OwnerCourierManagementView";
 import { OwnerDashboardView } from "@/components/kurir/OwnerDashboardView";
 import { OwnerLeaveApprovalView } from "@/components/kurir/OwnerLeaveApprovalView";
+import { OwnerRouteMonitorView } from "@/components/kurir/OwnerRouteMonitorView";
 import { OwnerScheduleView } from "@/components/kurir/OwnerScheduleView";
 import { ProfileView } from "@/components/kurir/ProfileView";
 import { getDefaultHomeRoute, KURIR_ROUTES } from "@/lib/kurir-routes";
@@ -63,10 +63,12 @@ function BerandaContent() {
   const {
     user,
     records,
+    currentShift,
+    serverDate,
     mySchedule,
-    slaConfig,
     lastSyncedAt,
     syncing,
+    syncError,
     loadData,
   } = useKurirSession();
 
@@ -76,15 +78,18 @@ function BerandaContent() {
     <CourierHomeView
       user={user}
       records={records}
+      currentShift={currentShift}
+      serverDate={serverDate}
       mySchedule={mySchedule}
-      slaConfig={slaConfig}
       lastSyncedAt={lastSyncedAt}
       syncing={syncing}
+      syncError={syncError}
       onRefresh={() => void loadData(user)}
       onStartClockIn={() => router.push(KURIR_ROUTES.clockIn)}
       onStartClockOut={() => router.push(KURIR_ROUTES.clockOut)}
       onOpenSchedule={() => router.push(KURIR_ROUTES.jadwal)}
       onOpenLeave={() => router.push(KURIR_ROUTES.timeoff)}
+      onOpenCheckpoint={() => router.push(KURIR_ROUTES.checkpoint)}
       onOpenProfile={() => router.push(KURIR_ROUTES.profil)}
       onOpenHistory={() => router.push(KURIR_ROUTES.riwayat)}
     />
@@ -124,14 +129,19 @@ export function RiwayatPageView() {
 
 function CheckpointContent() {
   const router = useRouter();
-  const { user, handleSessionExpired } = useKurirSession();
+  const { user, openShift, loadData, handleSessionExpired } = useKurirSession();
 
   if (!user) return null;
 
   return (
     <CheckpointScanView
       user={user}
+      openShift={openShift}
       onBack={() => router.push(KURIR_ROUTES.beranda)}
+      onGoClockIn={() => router.push(KURIR_ROUTES.clockIn)}
+      onCheckpointSaved={async () => {
+        await loadData(user);
+      }}
       onSessionExpired={handleSessionExpired}
     />
   );
@@ -151,7 +161,7 @@ function ClockInContent() {
     user,
     openShift,
     mySchedule,
-    slaConfig,
+    upsertAttendanceRecord,
     loadData,
     handleSessionExpired,
   } = useKurirSession();
@@ -171,13 +181,13 @@ function ClockInContent() {
       user={user}
       activeShift={openShift}
       mySchedule={mySchedule}
-      slaConfig={slaConfig}
       onBack={() => router.push(KURIR_ROUTES.beranda)}
       onSessionExpired={handleSessionExpired}
-      onSuccess={async () => {
+      onSuccess={async (createdRecord) => {
         submittedRef.current = true;
-        await loadData(user);
+        upsertAttendanceRecord(createdRecord);
         router.push(KURIR_ROUTES.beranda);
+        void loadData(user, { silent: true });
       }}
     />
   );
@@ -197,7 +207,7 @@ function ClockOutContent() {
     user,
     openShift,
     mySchedule,
-    slaConfig,
+    upsertAttendanceRecord,
     loadData,
     handleSessionExpired,
   } = useKurirSession();
@@ -210,12 +220,12 @@ function ClockOutContent() {
       user={user}
       activeShift={openShift}
       mySchedule={mySchedule}
-      slaConfig={slaConfig}
       onBack={() => router.push(KURIR_ROUTES.beranda)}
       onSessionExpired={handleSessionExpired}
-      onSuccess={async () => {
-        await loadData(user);
+      onSuccess={async (updatedRecord) => {
+        upsertAttendanceRecord(updatedRecord);
         router.push(KURIR_ROUTES.beranda);
+        void loadData(user, { silent: true });
       }}
     />
   );
@@ -238,11 +248,7 @@ function ProfilContent() {
   return (
     <ProfileView
       user={user}
-      onBack={
-        user.role === "kurir"
-          ? () => router.push(KURIR_ROUTES.beranda)
-          : undefined
-      }
+      onBack={() => router.push(getDefaultHomeRoute(user.role))}
       onLogout={handleLogout}
       onUserUpdated={(updated) => setUser(updated)}
     />
@@ -269,6 +275,7 @@ function JadwalContent() {
       <OwnerScheduleView
         couriers={couriers}
         extraApprovedLeaves={approvedLeavesOverlay}
+        onBack={() => router.push(KURIR_ROUTES.dashboard)}
       />
     );
   }
@@ -301,6 +308,7 @@ function IzinContent() {
   if (user.role === "administrator") {
     return (
       <OwnerLeaveApprovalView
+        onBack={() => router.push(KURIR_ROUTES.dashboard)}
         onLeaveApproved={(lv) =>
           setApprovedLeavesOverlay((prev) => [
             ...prev.filter((item) => item.id !== lv.id),
@@ -338,11 +346,10 @@ function DashboardContent() {
     user,
     couriers,
     records,
-    slaConfig,
-    setSlaConfig,
-    dailySummary,
+    serverDate,
     lastSyncedAt,
     syncing,
+    syncError,
     loadData,
     handleSessionExpired,
   } = useKurirSession();
@@ -351,19 +358,21 @@ function DashboardContent() {
 
   return (
     <OwnerDashboardView
+      user={user}
       couriers={couriers}
       records={records}
-      slaConfig={slaConfig}
-      dailySummary={dailySummary}
+      serverDate={serverDate}
       lastSyncedAt={lastSyncedAt}
       syncing={syncing}
+      syncError={syncError}
       onRefresh={() => void loadData(user)}
-      onSlaUpdated={async (updated) => {
-        setSlaConfig(updated);
-        await loadData(user);
-      }}
       onSessionExpired={handleSessionExpired}
+      onGoCouriers={() => router.push(KURIR_ROUTES.kurir)}
+      onGoSchedule={() => router.push(KURIR_ROUTES.jadwal)}
+      onGoTimeOff={() => router.push(KURIR_ROUTES.timeoff)}
+      onGoLiveMap={() => router.push(KURIR_ROUTES.rute)}
       onGoExport={() => router.push(KURIR_ROUTES.ekspor)}
+      onGoProfile={() => router.push(KURIR_ROUTES.profil)}
     />
   );
 }
@@ -376,25 +385,12 @@ export function DashboardPageView() {
   );
 }
 
-function KesesuaianContent() {
-  const { approvedLeavesOverlay } = useKurirSession();
-  return <ComplianceBoardView extraApprovedLeaves={approvedLeavesOverlay} />;
-}
-
-export function KesesuaianPageView() {
-  return (
-    <KurirAppShell allowedRoles={["administrator"]}>
-      <KesesuaianContent />
-    </KurirAppShell>
-  );
-}
-
 function KurirManagementContent() {
   const router = useRouter();
   return (
     <OwnerCourierManagementView
+      onBack={() => router.push(KURIR_ROUTES.dashboard)}
       onOpenCourierSchedule={() => router.push(KURIR_ROUTES.jadwal)}
-      onOpenCourierCompliance={() => router.push(KURIR_ROUTES.kesesuaian)}
     />
   );
 }
@@ -408,11 +404,13 @@ export function KurirManagementPageView() {
 }
 
 function EksporContent() {
+  const router = useRouter();
   const { couriers, records, handleSessionExpired } = useKurirSession();
   return (
     <ExportReportView
       couriers={couriers}
       records={records}
+      onBack={() => router.push(KURIR_ROUTES.dashboard)}
       onSessionExpired={handleSessionExpired}
     />
   );
@@ -422,6 +420,25 @@ export function EksporPageView() {
   return (
     <KurirAppShell allowedRoles={["administrator"]}>
       <EksporContent />
+    </KurirAppShell>
+  );
+}
+
+function RuteContent() {
+  const router = useRouter();
+  const { couriers } = useKurirSession();
+  return (
+    <OwnerRouteMonitorView
+      couriers={couriers}
+      onBack={() => router.push(KURIR_ROUTES.dashboard)}
+    />
+  );
+}
+
+export function RutePageView() {
+  return (
+    <KurirAppShell allowedRoles={["administrator"]}>
+      <RuteContent />
     </KurirAppShell>
   );
 }

@@ -21,6 +21,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { compressImageFileToJpeg } from "@/lib/image-compression";
 import { formatDateId, formatRupiah, kurirApi } from "@/lib/kurir-client-api";
 import { VEHICLE_OPTIONS, type SafeKurirUser } from "@/types/kurir";
 import { ChangePasswordCard } from "./ChangePasswordCard";
@@ -67,50 +68,7 @@ const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024; // 5 MB sebelum kompresi
 
 function compressAvatarToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
-    reader.onload = () => {
-      const rawDataUrl = typeof reader.result === "string" ? reader.result : "";
-      if (!rawDataUrl) {
-        reject(new Error("File gambar kosong."));
-        return;
-      }
-
-      const img = new Image();
-      img.onerror = () => {
-        // Fallback jika gambar kecil tidak dapat dirender canvas
-        if (rawDataUrl.length <= 500_000) {
-          resolve(rawDataUrl);
-        } else {
-          reject(new Error("Format gambar tidak dapat diproses."));
-        }
-      };
-      img.onload = () => {
-        try {
-          const targetSize = 256;
-          const canvas = document.createElement("canvas");
-          canvas.width = targetSize;
-          canvas.height = targetSize;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            resolve(rawDataUrl);
-            return;
-          }
-          const side = Math.min(img.width, img.height);
-          const sx = Math.max(0, (img.width - side) / 2);
-          const sy = Math.max(0, (img.height - side) / 2);
-          ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
-          const compressed = canvas.toDataURL("image/jpeg", 0.82);
-          resolve(compressed);
-        } catch {
-          resolve(rawDataUrl);
-        }
-      };
-      img.src = rawDataUrl;
-    };
-    reader.readAsDataURL(file);
-  });
+  return compressImageFileToJpeg(file, { maxDim: 256, squareCrop: true });
 }
 
 export function ProfileView({
@@ -270,185 +228,113 @@ export function ProfileView({
         className="hidden"
         aria-label="Unggah foto profil"
       />
-      {isCourier && (
-        <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white pt-5 pb-12 rounded-b-[32px] shadow-md">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-10 -right-10 w-40 h-40 rounded-full bg-teal-300/15 blur-2xl"
-          />
-          <div className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 space-y-4">
-            {/* Top Bar with Back & Edit Action */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                {onBack && (
-                  <button
-                    type="button"
-                    onClick={onBack}
-                    aria-label="Kembali ke Beranda"
-                    data-testid="page-back-btn"
-                    className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shadow-xs active:scale-95 transition-all shrink-0"
-                  >
-                    <ArrowLeft className="w-5 h-5" />
-                  </button>
-                )}
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
-                    Akun Kurir
-                  </p>
-                  <h2 className="font-headline font-bold text-lg text-white leading-tight truncate">
-                    Profil Saya
-                  </h2>
-                </div>
+      {/* Uniform Deep-Teal Hero Band untuk Kurir & Administrator */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white safe-top pb-12 rounded-b-[32px] shadow-md">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-10 -right-10 w-40 h-40 rounded-full bg-teal-300/15 blur-2xl"
+        />
+        <div className="relative z-10 px-4 space-y-4">
+          {/* Top Bar with Back & Edit Action */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  aria-label={
+                    isCourier ? "Kembali ke Beranda" : "Kembali ke Dashboard"
+                  }
+                  data-testid="page-back-btn"
+                  className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shadow-xs active:scale-95 transition-all shrink-0"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+              )}
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
+                  {isCourier ? "Akun Kurir" : "Akun Administrator"}
+                </p>
+                <h1 className="font-headline font-bold text-lg text-white leading-tight truncate">
+                  Profil Saya
+                </h1>
               </div>
+            </div>
 
+            <button
+              type="button"
+              onClick={() => {
+                setEditing((prev) => !prev);
+                setSaveError(null);
+                setSaveMessage(null);
+              }}
+              data-testid="edit-profile-btn"
+              className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-semibold text-white flex items-center gap-1.5 shrink-0 transition-colors"
+            >
+              {editing ? (
+                <>
+                  <X className="w-3.5 h-3.5" />
+                  <span>Batal</span>
+                </>
+              ) : (
+                <>
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit Profil</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Identity Card Strip */}
+          <div className="flex items-center gap-3.5">
+            <div className="relative shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={profile.avatarUrl || "/logo-icon.png"}
+                alt={profile.name}
+                data-testid="profile-avatar-img"
+                className="w-16 h-16 rounded-2xl object-cover shadow-sm border-2 border-white/35 bg-white/10"
+              />
               <button
                 type="button"
-                onClick={() => {
-                  setEditing((prev) => !prev);
-                  setSaveError(null);
-                  setSaveMessage(null);
-                }}
-                data-testid="edit-profile-btn"
-                className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-semibold text-white flex items-center gap-1.5 shrink-0 transition-colors"
+                onClick={() => avatarInputRef.current?.click()}
+                disabled={uploadingAvatar}
+                data-testid="upload-avatar-btn"
+                aria-label="Ganti Foto Profil"
+                title="Unggah Foto Profil"
+                className="compact-chip absolute -bottom-1.5 -right-1.5 w-8 h-8 rounded-full bg-white text-primary shadow-md border border-primary/20 flex items-center justify-center hover:bg-teal-50 active:scale-95 transition-all disabled:opacity-60"
               >
-                {editing ? (
-                  <>
-                    <X className="w-3.5 h-3.5" />
-                    <span>Batal</span>
-                  </>
+                {uploadingAvatar ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <>
-                    <Pencil className="w-3.5 h-3.5" />
-                    <span>Edit Profil</span>
-                  </>
+                  <Camera className="w-3.5 h-3.5" />
                 )}
               </button>
             </div>
-
-            {/* Identity Card Strip */}
-            <div className="flex items-center gap-3.5">
-              <div className="relative shrink-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={profile.avatarUrl}
-                  alt={profile.name}
-                  data-testid="profile-avatar-img"
-                  className="w-16 h-16 rounded-2xl object-cover shadow-sm border-2 border-white/35 bg-white/10"
-                />
-                <button
-                  type="button"
-                  onClick={() => avatarInputRef.current?.click()}
-                  disabled={uploadingAvatar}
-                  data-testid="upload-avatar-btn"
-                  aria-label="Ganti Foto Profil"
-                  title="Unggah Foto Profil"
-                  className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-white text-primary shadow-md border border-primary/20 flex items-center justify-center hover:bg-teal-50 active:scale-95 transition-all disabled:opacity-60"
-                >
-                  {uploadingAvatar ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Camera className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <p className="font-headline font-bold text-base text-white truncate">
-                    {profile.name}
-                  </p>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-white/18 text-white">
-                    Kurir
-                  </span>
-                </div>
-                <p className="text-xs text-teal-100 truncate mt-0.5">
-                  {profile.position}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="font-headline font-bold text-base text-white truncate">
+                  {profile.name}
                 </p>
-                <p className="text-[11px] font-mono text-teal-100/90 font-semibold mt-0.5">
-                  ID: {profile.employeeId} • Status:{" "}
-                  {profile.statusAktif === false ? "Nonaktif" : profile.status}
-                </p>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-white/18 text-white">
+                  {isCourier ? "Kurir" : "Owner"}
+                </span>
               </div>
+              <p className="text-xs text-teal-100 truncate mt-0.5">
+                {profile.position}
+              </p>
+              <p className="text-[11px] font-mono text-teal-100/90 font-semibold mt-0.5">
+                ID: {profile.employeeId} • Status:{" "}
+                {profile.statusAktif === false ? "Nonaktif" : profile.status}
+              </p>
             </div>
           </div>
-        </section>
-      )}
+        </div>
+      </section>
 
-      <div
-        className={`w-full max-w-2xl mx-auto px-4 sm:px-6 space-y-4 ${
-          isCourier ? "-mt-6 relative z-20" : "py-5"
-        }`}
-      >
-        {/* Header Profil & Avatar (Owner) + Kelengkapan Profil */}
-        <section className="bg-surface-container-lowest rounded-3xl p-4 sm:p-5 shadow-sm border border-surface-variant/60 space-y-4">
-          {!isCourier && (
-            <div className="flex items-center gap-4">
-              <div className="relative shrink-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={profile.avatarUrl}
-                  alt={profile.name}
-                  data-testid="profile-avatar-img"
-                  className="w-16 h-16 rounded-2xl object-cover shadow-xs border border-surface-variant/50"
-                />
-                <button
-                  type="button"
-                  onClick={() => avatarInputRef.current?.click()}
-                  disabled={uploadingAvatar}
-                  data-testid="upload-avatar-btn"
-                  aria-label="Ganti Foto Profil"
-                  title="Unggah Foto Profil"
-                  className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-primary-container text-white shadow-sm border-2 border-white flex items-center justify-center hover:bg-primary active:scale-95 transition-all disabled:opacity-60"
-                >
-                  {uploadingAvatar ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Camera className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="font-headline font-bold text-lg text-on-surface truncate">
-                    {profile.name}
-                  </h2>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-primary-fixed text-on-primary-fixed-variant">
-                    Owner
-                  </span>
-                </div>
-                <p className="text-xs text-secondary mt-0.5">
-                  {profile.position}
-                </p>
-                <p className="text-[11px] font-mono text-primary font-semibold mt-1">
-                  ID: {profile.employeeId} • Status:{" "}
-                  {profile.statusAktif === false ? "Nonaktif" : profile.status}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditing((prev) => !prev);
-                  setSaveError(null);
-                  setSaveMessage(null);
-                }}
-                data-testid="edit-profile-btn"
-                className="px-3 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container border border-surface-variant text-xs font-semibold text-on-surface flex items-center gap-1.5 shrink-0 transition-colors"
-              >
-                {editing ? (
-                  <>
-                    <X className="w-3.5 h-3.5" />
-                    <span>Batal</span>
-                  </>
-                ) : (
-                  <>
-                    <Pencil className="w-3.5 h-3.5 text-primary-container" />
-                    <span>Edit Profil</span>
-                  </>
-                )}
-              </button>
-            </div>
-          )}
-
-          {/* Kelengkapan Profil */}
+      <div className="w-full px-4 space-y-4 -mt-6 relative z-20">
+        {/* Kelengkapan Profil */}
+        <section className="bg-surface-container-lowest rounded-3xl p-4 shadow-sm border border-surface-variant/60 space-y-4">
           <div className="rounded-2xl bg-surface-container-low/80 border border-surface-variant/50 p-3 space-y-1.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-on-surface-variant flex items-center gap-1.5">

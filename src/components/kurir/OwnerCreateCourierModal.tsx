@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AlertTriangle, UserPlus, X } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle } from "lucide-react";
+import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import { VEHICLE_OPTIONS } from "@/types/kurir";
 import type { ManagedCourierAccount } from "@/types/courier-settings";
 
@@ -47,14 +48,6 @@ export function OwnerCreateCourierModal({
   const [address, setAddress] = useState("");
   const [temporaryPassword, setTemporaryPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -143,40 +136,12 @@ export function OwnerCreateCourierModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Tambah Akun Baru"
-      onClick={onClose}
+    <MobileBottomSheet
+      title="Tambah Akun Baru"
+      subtitle="ID Karyawan dibuat otomatis; pengguna diminta ubah sandi saat login pertama."
+      eyebrow="Manajemen Akun"
+      onClose={onClose}
     >
-      <div
-        className="w-full max-w-md bg-surface-container-lowest rounded-2xl border border-surface-variant/60 shadow-2xl overflow-hidden max-h-[90dvh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-surface-variant/60 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center">
-              <UserPlus className="w-4.5 h-4.5" />
-            </div>
-            <div>
-              <h3 className="font-headline font-bold text-base text-on-surface">
-                Tambah Akun Baru
-              </h3>
-              <p className="text-[11px] text-secondary">
-                ID Karyawan dibuat otomatis; pengguna diminta ubah sandi saat login pertama.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup Form Tambah Akun"
-            className="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-secondary"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-3 text-xs">
           <div className="grid grid-cols-3 gap-2">
@@ -419,7 +384,6 @@ export function OwnerCreateCourierModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </MobileBottomSheet>
   );
 }

@@ -2,11 +2,13 @@ import "server-only";
 import crypto from "node:crypto";
 import {
   buildUserIndexEntries,
+  DEFAULT_SHIFT_RULES,
   ensureRtdbSeeded,
+  formatDateYmd,
   hashPasswordScrypt,
   normalizeLoginKey,
-  normalizeSlaConfig,
   normalizeUser,
+  resolveActiveShiftsByUser,
   rtdbGet,
   rtdbMultiUpdate,
 } from "@/lib/firebase-rtdb";
@@ -18,11 +20,12 @@ import type {
   ManagedCourierAccount,
 } from "@/types/courier-settings";
 import type {
+  ActiveShiftRecord,
   CredentialRecord,
   KurirUser,
+  RtdbSchema,
   SafeKurirUser,
   SessionRecord,
-  SlaConfig,
   UserIndexEntry,
 } from "@/types/kurir";
 import type {
@@ -52,19 +55,15 @@ export function computeProfileCompletenessPct(user: KurirUser): number {
 
 export function buildDefaultWorkSettings(
   courierId: string,
-  slaConfig: SlaConfig,
   raw?: Partial<CourierWorkSettings> | null,
 ): CourierWorkSettings {
   const defaultStartTime =
-    raw?.defaultStartTime ||
-    slaConfig.targetMasuk ||
-    slaConfig.clockInDeadline ||
-    "08:00";
-  const defaultEndTime = raw?.defaultEndTime || slaConfig.targetKeluar || "17:00";
+    raw?.defaultStartTime || DEFAULT_SHIFT_RULES.startTime;
+  const defaultEndTime = raw?.defaultEndTime || DEFAULT_SHIFT_RULES.endTime;
   const defaultTol =
     typeof raw?.lateToleranceMinutes === "number"
       ? raw.lateToleranceMinutes
-      : (slaConfig.lateToleranceMinutes ?? slaConfig.toleransiMenit ?? 15);
+      : DEFAULT_SHIFT_RULES.lateToleranceMinutes;
 
   const workDays =
     Array.isArray(raw?.workDays) && raw.workDays.length > 0
@@ -102,8 +101,8 @@ export function buildDefaultWorkSettings(
 
 function toManagedCourierAccount(
   user: KurirUser,
-  slaConfig: SlaConfig,
   rawSettings?: Partial<CourierWorkSettings> | null,
+  activeShift?: ActiveShiftRecord | null,
 ): ManagedCourierAccount {
   return {
     id: user.id,
@@ -122,9 +121,10 @@ function toManagedCourierAccount(
     active: user.statusAktif !== false,
     deactivatedAt: user.deactivatedAt ?? null,
     profileCompletenessPct: computeProfileCompletenessPct(user),
-    dailyRate: user.dailyRate ?? slaConfig.dailyRate ?? 150000,
+    dailyRate: user.dailyRate ?? DEFAULT_SHIFT_RULES.dailyRate,
     mustChangePassword: Boolean(user.mustChangePassword),
-    settings: buildDefaultWorkSettings(user.id, slaConfig, rawSettings),
+    settings: buildDefaultWorkSettings(user.id, rawSettings),
+    ...(activeShift !== undefined ? { activeShift } : {}),
   };
 }
 
@@ -156,13 +156,13 @@ export async function listManagedCouriers(
 
   await ensureRtdbSeeded();
 
-  const [rawUsers, rawSettings, rawSla] = await Promise.all([
+  const [rawUsers, rawSettings, rawShifts] = await Promise.all([
     rtdbGet<Record<string, Record<string, unknown>>>("users"),
     rtdbGet<Record<string, Partial<CourierWorkSettings>>>("courierSettings"),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
+    rtdbGet<RtdbSchema["activeShifts"]>("activeShifts"),
   ]);
 
-  const slaConfig = normalizeSlaConfig(rawSla);
+  const shiftsByUser = resolveActiveShiftsByUser(rawShifts, formatDateYmd());
   const includeInactive = options.includeInactive !== false;
   const q = options.search?.trim().toLowerCase() || "";
 
@@ -172,7 +172,11 @@ export async function listManagedCouriers(
     const normalized = normalizeUser(raw, uid);
     if (normalized.role !== "kurir") continue;
     allCouriers.push(
-      toManagedCourierAccount(normalized, slaConfig, rawSettings?.[normalized.id]),
+      toManagedCourierAccount(
+        normalized,
+        rawSettings?.[normalized.id],
+        shiftsByUser[normalized.id] || null,
+      ),
     );
   }
 
@@ -225,10 +229,9 @@ export async function getManagedCourierDetail(
   }
 
   await ensureRtdbSeeded();
-  const [rawUser, rawSettings, rawSla] = await Promise.all([
+  const [rawUser, rawSettings] = await Promise.all([
     rtdbGet<Record<string, unknown>>(`users/${courierId}`),
     rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${courierId}`),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
   ]);
 
   if (!rawUser || typeof rawUser !== "object") {
@@ -236,9 +239,8 @@ export async function getManagedCourierDetail(
   }
 
   const user = normalizeUser(rawUser, courierId);
-  const slaConfig = normalizeSlaConfig(rawSla);
   return {
-    courier: toManagedCourierAccount(user, slaConfig, rawSettings),
+    courier: toManagedCourierAccount(user, rawSettings),
   };
 }
 
@@ -260,13 +262,11 @@ export async function createManagedCourier(
   }
 
   await ensureRtdbSeeded();
-  const [rawUsers, rawUserIndex, rawSla] = await Promise.all([
+  const [rawUsers, rawUserIndex] = await Promise.all([
     rtdbGet<Record<string, Record<string, unknown>>>("users"),
     rtdbGet<Record<string, UserIndexEntry>>("userIndex"),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
   ]);
 
-  const slaConfig = normalizeSlaConfig(rawSla);
   const normalizedEmail = input.email.trim().toLowerCase();
   const normalizedPhone = input.phone.trim();
   const existingCouriersCount = Object.values(rawUsers || {}).filter(
@@ -297,7 +297,7 @@ export async function createManagedCourier(
 
   const nowIso = new Date().toISOString();
   const id = `u-kurir-${Date.now().toString(36)}-${crypto.randomBytes(2).toString("hex")}`;
-  const dailyRate = input.dailyRate ?? slaConfig.dailyRate ?? 150000;
+  const dailyRate = input.dailyRate ?? DEFAULT_SHIFT_RULES.dailyRate;
   const targetRole = input.role === "administrator" ? "administrator" : "kurir";
   const firstName = input.firstName?.trim() || null;
   const middleName = input.middleName?.trim() || null;
@@ -372,13 +372,10 @@ export async function createManagedCourier(
         ? [...new Set(input.workDays)].sort((a, b) => a - b)
         : DEFAULT_WORK_DAYS,
     defaultStartTime:
-      input.defaultStartTime || slaConfig.targetMasuk || "08:00",
-    defaultEndTime: input.defaultEndTime || slaConfig.targetKeluar || "17:00",
+      input.defaultStartTime || DEFAULT_SHIFT_RULES.startTime,
+    defaultEndTime: input.defaultEndTime || DEFAULT_SHIFT_RULES.endTime,
     lateToleranceMinutes:
-      input.lateToleranceMinutes ??
-      slaConfig.lateToleranceMinutes ??
-      slaConfig.toleransiMenit ??
-      15,
+      input.lateToleranceMinutes ?? DEFAULT_SHIFT_RULES.lateToleranceMinutes,
     workLocation: input.workLocation ?? null,
     checkpoints,
     updatedBy: actor.id,
@@ -412,7 +409,7 @@ export async function createManagedCourier(
   await rtdbMultiUpdate(updates);
 
   return {
-    courier: toManagedCourierAccount(newUser, slaConfig, settings),
+    courier: toManagedCourierAccount(newUser, settings),
   };
 }
 
@@ -434,10 +431,9 @@ export async function updateManagedCourierSettings(
   }
 
   await ensureRtdbSeeded();
-  const [rawUser, rawSettings, rawSla, rawUserIndex] = await Promise.all([
+  const [rawUser, rawSettings, rawUserIndex] = await Promise.all([
     rtdbGet<Record<string, unknown>>(`users/${courierId}`),
     rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${courierId}`),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
     rtdbGet<Record<string, UserIndexEntry>>("userIndex"),
   ]);
 
@@ -453,12 +449,7 @@ export async function updateManagedCourierSettings(
     };
   }
 
-  const slaConfig = normalizeSlaConfig(rawSla);
-  const currentSettings = buildDefaultWorkSettings(
-    courierId,
-    slaConfig,
-    rawSettings,
-  );
+  const currentSettings = buildDefaultWorkSettings(courierId, rawSettings);
   const nowIso = new Date().toISOString();
 
   // Cek jika nomor HP berubah apakah bentrok di userIndex
@@ -578,7 +569,7 @@ export async function updateManagedCourierSettings(
   await rtdbMultiUpdate(updates);
 
   return {
-    courier: toManagedCourierAccount(updatedUser, slaConfig, updatedSettings),
+    courier: toManagedCourierAccount(updatedUser, updatedSettings),
   };
 }
 
@@ -602,10 +593,9 @@ export async function updateManagedCourierStatus(
   }
 
   await ensureRtdbSeeded();
-  const [rawUser, rawSettings, rawSla, rawSessions] = await Promise.all([
+  const [rawUser, rawSettings, rawSessions] = await Promise.all([
     rtdbGet<Record<string, unknown>>(`users/${courierId}`),
     rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${courierId}`),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
     rtdbGet<Record<string, SessionRecord>>("sessions"),
   ]);
 
@@ -621,7 +611,6 @@ export async function updateManagedCourierStatus(
     };
   }
 
-  const slaConfig = normalizeSlaConfig(rawSla);
   const nowIso = new Date().toISOString();
 
   const updatedUser: KurirUser = {
@@ -660,7 +649,7 @@ export async function updateManagedCourierStatus(
   await rtdbMultiUpdate(updates);
 
   return {
-    courier: toManagedCourierAccount(updatedUser, slaConfig, rawSettings),
+    courier: toManagedCourierAccount(updatedUser, rawSettings),
     revokedSessions,
   };
 }
@@ -776,10 +765,9 @@ export async function updateManagedCourierProfile(
   }
 
   await ensureRtdbSeeded();
-  const [rawUser, rawSettings, rawSla, rawUserIndex] = await Promise.all([
+  const [rawUser, rawSettings, rawUserIndex] = await Promise.all([
     rtdbGet<Record<string, unknown>>(`users/${courierId}`),
     rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${courierId}`),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
     rtdbGet<Record<string, UserIndexEntry>>("userIndex"),
   ]);
 
@@ -816,7 +804,6 @@ export async function updateManagedCourierProfile(
   }
 
   const nowIso = new Date().toISOString();
-  const slaConfig = normalizeSlaConfig(rawSla);
   const nextDailyRate = input.dailyRate ?? existingUser.dailyRate;
   const nextName = input.name?.trim() || existingUser.name;
   const nextRole = input.role ?? existingUser.role;
@@ -895,7 +882,7 @@ export async function updateManagedCourierProfile(
   await rtdbMultiUpdate(updates);
 
   return {
-    courier: toManagedCourierAccount(updatedUser, slaConfig, rawSettings),
+    courier: toManagedCourierAccount(updatedUser, rawSettings),
   };
 }
 

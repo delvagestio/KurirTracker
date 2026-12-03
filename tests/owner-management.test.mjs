@@ -21,12 +21,14 @@ const shiftProfileService = await import(
   "../src/services/shift-profile.service.ts"
 );
 const scheduleService = await import("../src/services/schedule.service.ts");
+const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
 
 test.after(() => {
   rmSync(isolatedDir, { recursive: true, force: true });
 });
 
 test("owner manages courier CRUD (add, edit profile, deactivate, delete) and geo-tagging + shift profile linkage", async () => {
+  await seedTestRtdb(rtdb);
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
   const owner = users.find((u) => u.role === "administrator");

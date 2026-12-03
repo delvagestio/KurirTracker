@@ -1,19 +1,34 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { assertNode, root } from "./lib.mjs";
 
 const apiDir = resolve(root, "src/app/api");
 const backupDir = resolve(root, "node_modules/.cache/kurir-api-export-backup");
 const nextTypesDir = resolve(root, ".next/types");
+const nextDevTypesDir = resolve(root, ".next/dev/types");
 
 let movedApi = false;
 let restored = false;
 
+function moveDirSafe(from, to) {
+  mkdirSync(dirname(to), { recursive: true });
+  try {
+    renameSync(from, to);
+  } catch (err) {
+    if (err && (err.code === "EPERM" || err.code === "EXDEV" || err.code === "EBUSY")) {
+      cpSync(from, to, { recursive: true });
+      rmSync(from, { recursive: true, force: true });
+      return;
+    }
+    throw err;
+  }
+}
+
 function restoreApiDir() {
   if (restored || !movedApi) return;
   if (existsSync(backupDir) && !existsSync(apiDir)) {
-    renameSync(backupDir, apiDir);
+    moveDirSafe(backupDir, apiDir);
     restored = true;
   }
 }
@@ -37,13 +52,17 @@ try {
   }
 
   if (existsSync(apiDir)) {
-    mkdirSync(dirname(backupDir), { recursive: true });
-    renameSync(apiDir, backupDir);
+    moveDirSafe(apiDir, backupDir);
     movedApi = true;
   }
 
-  if (existsSync(nextTypesDir)) {
-    rmSync(nextTypesDir, { recursive: true, force: true });
+  for (const dir of [nextTypesDir, resolve(root, ".next/dev/types")]) {
+    if (existsSync(dir)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  if (existsSync(nextDevTypesDir)) {
+    rmSync(nextDevTypesDir, { recursive: true, force: true });
   }
 
   const nextBin = resolve(root, "node_modules/next/dist/bin/next");

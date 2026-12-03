@@ -37,7 +37,6 @@ const DAY_STATUS_BADGE: Record<
 
 interface TodayScheduleCardProps {
   day: CourierScheduleDayItem;
-  isMock?: boolean;
   compact?: boolean;
   hasOpenShift?: boolean;
   onStartClockIn?: () => void;

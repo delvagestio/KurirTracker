@@ -10,8 +10,13 @@ import {
   Clock,
   MapPin,
   RefreshCw,
+  Route,
 } from "lucide-react";
-import { LocationStatusBadge } from "@/components/kurir/ComplianceStatusBadge";
+import { LocationStatusBadge } from "@/components/kurir/LocationStatusBadge";
+import {
+  formatCoordPair,
+  formatDistanceMeters,
+} from "@/lib/geo-distance";
 import {
   formatDateId,
   formatTimeWib,
@@ -100,7 +105,7 @@ export function CourierAttendanceHistoryView({
       data-testid="courier-history-view"
     >
       {/* Full-Width Teal Hero Band */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white pt-5 pb-10 rounded-b-[28px] shadow-md">
+      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white safe-top pb-10 rounded-b-[28px] shadow-md">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-10 -right-10 w-40 h-40 rounded-full bg-teal-300/15 blur-2xl"
@@ -131,7 +136,7 @@ export function CourierAttendanceHistoryView({
             onClick={() => setRefreshTick((t) => t + 1)}
             disabled={loading}
             aria-label="Segarkan Riwayat Absensi"
-            className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition-colors disabled:opacity-60 shrink-0"
+            className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition-colors disabled:opacity-60 shrink-0"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -158,7 +163,7 @@ export function CourierAttendanceHistoryView({
                   key={opt.id}
                   type="button"
                   onClick={() => setPeriod(opt.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                  className={`compact-chip px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
                     period === opt.id
                       ? "bg-primary-container text-white shadow-xs"
                       : "text-secondary hover:text-on-surface"
@@ -182,7 +187,7 @@ export function CourierAttendanceHistoryView({
                 key={opt.id}
                 type="button"
                 onClick={() => setSlaFilter(opt.id)}
-                className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                className={`compact-chip px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
                   slaFilter === opt.id
                     ? "bg-primary-fixed/80 text-on-primary-fixed-variant border-primary/30"
                     : "bg-surface-container-low text-secondary border-surface-variant/60 hover:text-on-surface"
@@ -232,10 +237,16 @@ export function CourierAttendanceHistoryView({
             <div className="divide-y divide-surface-variant/60">
               {filteredRecords.map((rec) => {
                 const isExpanded = expandedId === rec.id;
+                const routeLegs = rec.routeLegs ?? [];
                 return (
-                  <div key={rec.id} className="py-3 space-y-2.5">
+                  <div
+                    key={rec.id}
+                    data-testid="history-attendance-row"
+                    className="py-3 space-y-2.5"
+                  >
                     <button
                       type="button"
+                      data-testid="history-row-toggle"
                       onClick={() =>
                         setExpandedId((prev) =>
                           prev === rec.id ? null : rec.id,
@@ -266,19 +277,32 @@ export function CourierAttendanceHistoryView({
                             {rec.clockOutAt
                               ? formatTimeWib(rec.clockOutAt)
                               : "Aktif"}
-                            {typeof rec.durationHours === "number"
+                            {typeof rec.durationHours === "number" &&
+                            Number.isFinite(rec.durationHours)
                               ? ` (${rec.durationHours.toFixed(1)} jam)`
                               : ""}
                           </p>
                           <p className="text-[11px] text-outline flex items-center gap-1 truncate">
                             <MapPin className="w-3 h-3 shrink-0" />
                             <span className="truncate">
-                              {rec.checkpointName || rec.clockInAddress}
+                              {rec.checkpointName || rec.clockInAddress || "-"}
                               {typeof rec.clockInDistanceMeters === "number"
                                 ? ` · ${rec.clockInDistanceMeters}m`
                                 : ""}
                             </span>
                           </p>
+                          {((rec.checkpointCount ?? 0) > 0 ||
+                            (rec.totalDistanceMeters ?? 0) > 0) && (
+                            <p className="text-[10px] font-semibold text-primary flex items-center gap-1">
+                              <Route className="w-3 h-3 shrink-0" />
+                              <span>
+                                {rec.checkpointCount ?? 0} CP ·{" "}
+                                {formatDistanceMeters(
+                                  rec.totalDistanceMeters ?? 0,
+                                )}
+                              </span>
+                            </p>
+                          )}
                           {rec.locationStatus &&
                             rec.locationStatus !== "unconfigured" && (
                               <div className="pt-0.5">
@@ -301,7 +325,7 @@ export function CourierAttendanceHistoryView({
                         >
                           {rec.slaStatus === "on_time"
                             ? "On-Time"
-                            : `Telat ${rec.lateMinutes}m`}
+                            : `Telat ${rec.lateMinutes ?? 0}m`}
                         </span>
                         <span className="text-secondary">
                           {isExpanded ? (
@@ -314,15 +338,17 @@ export function CourierAttendanceHistoryView({
                     </button>
 
                     {isExpanded && (
-                      <div className="rounded-2xl bg-surface-container-low/80 border border-surface-variant/60 p-3 space-y-2.5 text-xs">
+                      <div
+                        data-testid="history-row-detail"
+                        className="rounded-2xl bg-surface-container-low/80 border border-surface-variant/60 p-3 space-y-3 text-xs"
+                      >
                         <div className="grid grid-cols-2 gap-2">
                           <div>
                             <p className="text-[10px] font-semibold uppercase text-secondary">
                               Koordinat Masuk
                             </p>
                             <p className="font-mono text-[11px] text-on-surface mt-0.5">
-                              {rec.clockInLat.toFixed(5)},{" "}
-                              {rec.clockInLng.toFixed(5)}
+                              {formatCoordPair(rec.clockInLat, rec.clockInLng)}
                             </p>
                           </div>
                           <div>
@@ -330,12 +356,57 @@ export function CourierAttendanceHistoryView({
                               Koordinat Keluar
                             </p>
                             <p className="font-mono text-[11px] text-on-surface mt-0.5">
-                              {rec.clockOutLat !== null &&
-                              rec.clockOutLng !== null
-                                ? `${rec.clockOutLat.toFixed(5)}, ${rec.clockOutLng.toFixed(5)}`
-                                : "-"}
+                              {formatCoordPair(
+                                rec.clockOutLat,
+                                rec.clockOutLng,
+                              )}
                             </p>
                           </div>
+                        </div>
+
+                        {/* Ringkasan Rute & Jarak Tempuh */}
+                        <div className="rounded-xl bg-surface-container-lowest border border-surface-variant/60 p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-on-surface inline-flex items-center gap-1.5">
+                              <Route className="w-3.5 h-3.5 text-primary" />
+                              Rute &amp; Jarak Tempuh
+                            </span>
+                            <span className="font-mono text-[11px] font-bold text-primary">
+                              {formatDistanceMeters(
+                                rec.totalDistanceMeters ?? 0,
+                              )}
+                            </span>
+                          </div>
+                          {routeLegs.length > 0 ? (
+                            <ol className="space-y-1.5 text-[11px]">
+                              {routeLegs.map((leg, idx) => (
+                                <li
+                                  key={`${leg.type}-${leg.sequence}-${idx}`}
+                                  className="flex items-start justify-between gap-2"
+                                >
+                                  <span className="text-on-surface truncate">
+                                    <strong className="text-primary">
+                                      {leg.type === "clock_in"
+                                        ? "IN"
+                                        : leg.type === "clock_out"
+                                          ? "OUT"
+                                          : `CP#${leg.sequence}`}
+                                    </strong>{" "}
+                                    {leg.label}
+                                  </span>
+                                  <span className="font-mono text-[10px] text-secondary shrink-0">
+                                    {leg.type === "clock_in"
+                                      ? formatTimeWib(leg.time)
+                                      : `+${formatDistanceMeters(leg.distanceFromPrevMeters)}`}
+                                  </span>
+                                </li>
+                              ))}
+                            </ol>
+                          ) : (
+                            <p className="text-[11px] text-secondary">
+                              Belum ada checkpoint pada shift ini.
+                            </p>
+                          )}
                         </div>
 
                         {rec.locationNote && (

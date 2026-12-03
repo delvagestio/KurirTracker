@@ -26,6 +26,8 @@ export async function GET(request: NextRequest) {
     "startDate",
     "endDate",
     "activity",
+    "locationStatus",
+    "includePhotos",
   ] as const) {
     const val = request.nextUrl.searchParams.get(key)?.trim();
     if (val) rawQuery[key] = val;

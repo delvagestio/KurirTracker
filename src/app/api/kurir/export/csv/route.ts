@@ -41,7 +41,15 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const result = await exportAttendanceCsvForOwner(auth.user, parsed.data);
+  const clientName =
+    request.nextUrl.searchParams.get("clientName")?.trim() || undefined;
+  const invoiceNumber =
+    request.nextUrl.searchParams.get("invoiceNumber")?.trim() || undefined;
+
+  const result = await exportAttendanceCsvForOwner(auth.user, parsed.data, {
+    clientName,
+    invoiceNumber,
+  });
   if ("error" in result) {
     return withPrivateNoStore(
       NextResponse.json({ error: result.error }, { status: result.status }),

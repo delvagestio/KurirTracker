@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeft,
   CalendarDays,
   CheckCircle2,
   Clock,
@@ -35,11 +36,13 @@ import type {
 interface OwnerScheduleViewProps {
   couriers?: CourierWithShift[];
   extraApprovedLeaves?: WeeklyLeaveOverlay[];
+  onBack?: () => void;
 }
 
 export function OwnerScheduleView({
   couriers = [],
   extraApprovedLeaves = [],
+  onBack,
 }: OwnerScheduleViewProps) {
   const todayStr = useMemo(() => getTodayYmdClient(), []);
   const currentWeekMonday = useMemo(
@@ -198,9 +201,34 @@ export function OwnerScheduleView({
   }
 
   return (
-    <div className="w-full px-4 lg:px-6 py-4 lg:py-6 space-y-5">
+    <div className="flex flex-col w-full pb-8">
+      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white safe-top pb-10 rounded-b-[28px] shadow-md">
+        <div className="relative z-10 px-4 flex items-center gap-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Kembali ke Dashboard"
+              data-testid="page-back-btn"
+              className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
+              Manajemen Shift
+            </p>
+            <h1 className="font-headline font-bold text-lg text-white truncate">
+              Jadwal Shift Mingguan
+            </h1>
+          </div>
+        </div>
+      </section>
+
+      <div className="w-full px-4 -mt-5 relative z-20 space-y-4">
       {/* Header & Week Switcher */}
-      <section className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-surface-container-lowest p-4 lg:p-5 rounded-2xl shadow-sm border border-surface-variant/60">
+      <section className="flex flex-col gap-3 bg-surface-container-lowest p-4 rounded-2xl shadow-sm border border-surface-variant/60">
         <div className="flex items-start gap-3 min-w-0">
           <div className="w-11 h-11 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center shrink-0">
             <CalendarDays className="w-5 h-5" />
@@ -283,7 +311,7 @@ export function OwnerScheduleView({
       {/* Courier Filter Bar */}
       <section
         aria-label="Filter Kurir Jadwal Mingguan"
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-container-lowest p-3.5 rounded-2xl border border-surface-variant/60"
+        className="flex flex-col gap-3 bg-surface-container-lowest p-3.5 rounded-2xl border border-surface-variant/60"
       >
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-secondary">
@@ -346,7 +374,7 @@ export function OwnerScheduleView({
       {/* 7-Day Weekly Calendar Grid */}
       <section
         aria-label="Kalender Mingguan"
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3"
+        className="grid grid-cols-1 gap-3"
       >
         {weekDates.map((dateYmd) => {
           const header = formatDayHeaderId(dateYmd);
@@ -540,6 +568,7 @@ export function OwnerScheduleView({
           onClose={() => setModalState(null)}
         />
       )}
+      </div>
     </div>
   );
 }

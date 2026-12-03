@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
-import { LocationStatusBadge } from "@/components/kurir/ComplianceStatusBadge";
+import { LocationStatusBadge } from "@/components/kurir/LocationStatusBadge";
 import { verifyAttendanceLocation } from "@/lib/location-verification";
 import type {
   CheckpointPurpose,

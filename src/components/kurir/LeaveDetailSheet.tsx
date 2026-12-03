@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Ban,
   Calendar,
@@ -8,12 +8,12 @@ import {
   Clock,
   MessageSquareText,
   UserCheck,
-  X,
 } from "lucide-react";
 import {
   LeaveStatusBadge,
   LeaveTypeBadge,
 } from "@/components/kurir/LeaveStatusBadge";
+import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import { formatDateId, formatTimeWib } from "@/lib/kurir-client-api";
 import {
   countDaysInclusive,
@@ -34,46 +34,19 @@ export function LeaveDetailSheet({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const days = countDaysInclusive(request.startDate, request.endDate);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px] p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Detail Pengajuan Izin"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-[430px] bg-surface-container-lowest rounded-t-3xl sm:rounded-2xl border border-surface-variant/60 p-5 space-y-4 shadow-2xl max-h-[85dvh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5">
-              <LeaveTypeBadge type={request.type} />
-              <LeaveStatusBadge status={request.status} />
-            </div>
-            <h3 className="font-headline font-bold text-base text-on-surface">
-              Detail Pengajuan Izin
-            </h3>
-            <p className="text-[11px] text-secondary">ID: {request.id}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup Detail Pengajuan"
-            className="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-secondary shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <MobileBottomSheet
+      open
+      title="Detail Pengajuan Izin"
+      subtitle={`ID: ${request.id}`}
+      headerExtra={
+        <div className="flex items-center gap-1.5">
+          <LeaveTypeBadge type={request.type} />
+          <LeaveStatusBadge status={request.status} />
         </div>
+      }
+      onClose={onClose}
+    >
 
         {/* Date & Duration Card */}
         <div className="p-3.5 rounded-xl bg-surface-container-low border border-surface-variant/60 space-y-2 text-xs">
@@ -188,7 +161,6 @@ export function LeaveDetailSheet({
             Tutup
           </button>
         </div>
-      </div>
-    </div>
+    </MobileBottomSheet>
   );
 }

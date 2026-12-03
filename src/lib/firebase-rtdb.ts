@@ -8,12 +8,13 @@ import type { Database } from "firebase-admin/database";
 import type {
   ActiveShiftRecord,
   AttendanceRecord,
+  CheckpointLogRecord,
   CredentialRecord,
   DailySummaryRecord,
   DailyUserSummaryRecord,
   KurirUser,
+  RouteLegSummary,
   RtdbSchema,
-  SlaConfig,
   SlaStatus,
   UserIndexEntry,
   UserRole,
@@ -30,7 +31,6 @@ export const RTDB_ROOT_NODES = [
   "sessions",
   "attendance",
   "activeShifts",
-  "slaConfig",
   "dailySummary",
   "shiftSchedules",
   "scheduleIndex",
@@ -39,22 +39,19 @@ export const RTDB_ROOT_NODES = [
   "courierSettings",
   "shiftProfiles",
   "checkpointLogs",
+  "invoices",
   "passwordResets",
   "rateLimits",
   "auditLog",
 ] as const;
 
-export const DEFAULT_SLA_CONFIG: SlaConfig = {
-  clockInDeadline: "08:00",
-  targetMasuk: "08:00",
-  targetKeluar: "17:00",
+export const DEFAULT_SHIFT_RULES = {
+  startTime: "08:00",
+  endTime: "17:00",
   lateToleranceMinutes: 15,
-  toleransiMenit: 15,
   targetShiftHours: 8,
-  ambangKepatuhan: 90,
   dailyRate: 150000,
-  onTimeIncentive: 25000,
-};
+} as const;
 
 export type StorageMode =
   "firebase-rtdb" | "firebase-rtdb-emulator" | "local-rtdb-json";
@@ -258,45 +255,6 @@ function getTimeMinutesInWib(isoOrDate: string | Date): number {
   return hour * 60 + minute;
 }
 
-export function normalizeSlaConfig(raw?: Partial<SlaConfig> | null): SlaConfig {
-  const deadline =
-    raw?.clockInDeadline ||
-    raw?.targetMasuk ||
-    DEFAULT_SLA_CONFIG.clockInDeadline;
-  const tolerance =
-    typeof raw?.lateToleranceMinutes === "number"
-      ? raw.lateToleranceMinutes
-      : typeof raw?.toleransiMenit === "number"
-        ? raw.toleransiMenit
-        : DEFAULT_SLA_CONFIG.lateToleranceMinutes;
-
-  return {
-    clockInDeadline: deadline,
-    targetMasuk: deadline,
-    targetKeluar: raw?.targetKeluar || DEFAULT_SLA_CONFIG.targetKeluar,
-    lateToleranceMinutes: tolerance,
-    toleransiMenit: tolerance,
-    targetShiftHours:
-      typeof raw?.targetShiftHours === "number"
-        ? raw.targetShiftHours
-        : DEFAULT_SLA_CONFIG.targetShiftHours,
-    ambangKepatuhan:
-      typeof raw?.ambangKepatuhan === "number"
-        ? raw.ambangKepatuhan
-        : DEFAULT_SLA_CONFIG.ambangKepatuhan,
-    dailyRate:
-      typeof raw?.dailyRate === "number"
-        ? raw.dailyRate
-        : DEFAULT_SLA_CONFIG.dailyRate,
-    onTimeIncentive:
-      typeof raw?.onTimeIncentive === "number"
-        ? raw.onTimeIncentive
-        : DEFAULT_SLA_CONFIG.onTimeIncentive,
-    ...(raw?.diperbaruiPada ? { diperbaruiPada: raw.diperbaruiPada } : {}),
-    ...(raw?.diperbaruiOleh ? { diperbaruiOleh: raw.diperbaruiOleh } : {}),
-  };
-}
-
 export function normalizeUser(
   raw: Record<string, unknown>,
   fallbackId?: string,
@@ -318,13 +276,13 @@ export function normalizeUser(
       ? raw.dailyRate
       : role === "administrator"
         ? 0
-        : DEFAULT_SLA_CONFIG.dailyRate;
+        : DEFAULT_SHIFT_RULES.dailyRate;
   const tarifPerJam =
     typeof raw.tarifPerJam === "number"
       ? raw.tarifPerJam
       : role === "administrator"
         ? 0
-        : Math.round(dailyRate / DEFAULT_SLA_CONFIG.targetShiftHours);
+        : Math.round(dailyRate / DEFAULT_SHIFT_RULES.targetShiftHours);
   const statusStr = String(raw.status || "Aktif");
   const statusAktif =
     typeof raw.statusAktif === "boolean"
@@ -386,14 +344,16 @@ export function normalizeUser(
 
 export function computeSlaFromClockIn(
   clockInIso: string,
-  slaConfig: SlaConfig,
+  options?: { startTime?: string; lateToleranceMinutes?: number },
 ): { slaStatus: SlaStatus; lateMinutes: number } {
-  const normalized = normalizeSlaConfig(slaConfig);
-  const [hStr, mStr] = normalized.clockInDeadline.split(":");
+  const startTime = options?.startTime || DEFAULT_SHIFT_RULES.startTime;
+  const tolerance =
+    typeof options?.lateToleranceMinutes === "number"
+      ? options.lateToleranceMinutes
+      : DEFAULT_SHIFT_RULES.lateToleranceMinutes;
+  const [hStr, mStr] = startTime.split(":");
   const deadlineMinutes =
-    Number(hStr || 8) * 60 +
-    Number(mStr || 0) +
-    normalized.lateToleranceMinutes;
+    Number(hStr || 8) * 60 + Number(mStr || 0) + tolerance;
   const actualMinutes = getTimeMinutesInWib(clockInIso);
   const diff = actualMinutes - deadlineMinutes;
   if (diff > 0) {
@@ -421,6 +381,8 @@ export function buildDailySummary(
   let onTimeCount = 0;
   let lateCount = 0;
   let totalHours = 0;
+  let totalCheckpoints = 0;
+  let totalDistanceMeters = 0;
 
   for (const r of records) {
     if (r.clockOutAt) {
@@ -438,6 +400,12 @@ export function buildDailySummary(
     } else {
       onTimeCount += 1;
     }
+    if (typeof r.checkpointCount === "number" && Number.isFinite(r.checkpointCount)) {
+      totalCheckpoints += r.checkpointCount;
+    }
+    if (typeof r.totalDistanceMeters === "number" && Number.isFinite(r.totalDistanceMeters)) {
+      totalDistanceMeters += r.totalDistanceMeters;
+    }
   }
 
   const total = onTimeCount + lateCount;
@@ -450,6 +418,8 @@ export function buildDailySummary(
     onTimeCount,
     lateCount,
     totalHours: Number(totalHours.toFixed(2)),
+    totalCheckpoints,
+    totalDistanceMeters: Math.round(totalDistanceMeters),
     slaRate,
     updatedAt: new Date().toISOString(),
   };
@@ -459,12 +429,12 @@ export function buildDailyUserSummary(
   date: string,
   userId: string,
   userRecords: AttendanceRecord[],
-  slaConfig: SlaConfig,
 ): DailyUserSummaryRecord {
-  const normalizedSla = normalizeSlaConfig(slaConfig);
   let totalMenit = 0;
   let terlambat = 0;
   let biayaEstimasi = 0;
+  let totalCheckpoints = 0;
+  let totalDistanceMeters = 0;
 
   for (const r of userRecords) {
     totalMenit += computeShiftMinutes(r.clockInAt, r.clockOutAt);
@@ -474,10 +444,14 @@ export function buildDailyUserSummary(
     const baseRate =
       typeof r.dailyRate === "number" && r.dailyRate > 0
         ? r.dailyRate
-        : normalizedSla.dailyRate;
-    const incentive =
-      r.slaStatus === "on_time" ? normalizedSla.onTimeIncentive : 0;
-    biayaEstimasi += baseRate + incentive;
+        : DEFAULT_SHIFT_RULES.dailyRate;
+    biayaEstimasi += baseRate;
+    if (typeof r.checkpointCount === "number" && Number.isFinite(r.checkpointCount)) {
+      totalCheckpoints += r.checkpointCount;
+    }
+    if (typeof r.totalDistanceMeters === "number" && Number.isFinite(r.totalDistanceMeters)) {
+      totalDistanceMeters += r.totalDistanceMeters;
+    }
   }
 
   const jumlahShift = userRecords.length;
@@ -493,51 +467,183 @@ export function buildDailyUserSummary(
     terlambat,
     kepatuhan,
     biayaEstimasi,
+    totalCheckpoints,
+    totalDistanceMeters: Math.round(totalDistanceMeters),
     updatedAt: new Date().toISOString(),
   };
 }
 
-function normalizeAttendanceRecord(
+function normalizeRouteLegs(raw: unknown): RouteLegSummary[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RouteLegSummary[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const lat = Number(obj.lat);
+    const lng = Number(obj.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    const type =
+      obj.type === "clock_in" ||
+      obj.type === "checkpoint" ||
+      obj.type === "clock_out"
+        ? obj.type
+        : "checkpoint";
+    const distanceMethod =
+      obj.distanceMethod === "road" ||
+      obj.distanceMethod === "haversine" ||
+      obj.distanceMethod === "origin"
+        ? obj.distanceMethod
+        : "haversine";
+    out.push({
+      type,
+      sequence: Number.isFinite(Number(obj.sequence)) ? Number(obj.sequence) : out.length,
+      checkpointLogId: obj.checkpointLogId ? String(obj.checkpointLogId) : null,
+      label: String(obj.label || (type === "clock_in" ? "Clock-In" : type === "clock_out" ? "Clock-Out" : "Checkpoint")),
+      time: String(obj.time || new Date().toISOString()),
+      lat,
+      lng,
+      distanceFromPrevMeters: Number.isFinite(Number(obj.distanceFromPrevMeters))
+        ? Math.max(0, Math.round(Number(obj.distanceFromPrevMeters)))
+        : 0,
+      cumulativeDistanceMeters: Number.isFinite(Number(obj.cumulativeDistanceMeters))
+        ? Math.max(0, Math.round(Number(obj.cumulativeDistanceMeters)))
+        : 0,
+      distanceMethod,
+    });
+  }
+  return out;
+}
+
+export function normalizeCheckpointLogRecord(
+  raw: Record<string, unknown>,
+  fallbackId?: string,
+): CheckpointLogRecord {
+  const latRaw = Number(raw.lat);
+  const lngRaw = Number(raw.lng);
+  const lat = Number.isFinite(latRaw) ? latRaw : 0;
+  const lng = Number.isFinite(lngRaw) ? lngRaw : 0;
+  const date = String(raw.date || raw.tanggal || formatDateYmd());
+  const waktu = String(raw.waktu || raw.createdAt || new Date().toISOString());
+  const prevLat =
+    raw.prevLat != null && Number.isFinite(Number(raw.prevLat))
+      ? Number(raw.prevLat)
+      : null;
+  const prevLng =
+    raw.prevLng != null && Number.isFinite(Number(raw.prevLng))
+      ? Number(raw.prevLng)
+      : null;
+  return {
+    id: String(raw.id || fallbackId || `chk-${Date.now()}`),
+    userId: String(raw.userId || ""),
+    courierName: String(raw.courierName || "Kurir"),
+    employeeId: String(raw.employeeId || "-"),
+    attendanceId: raw.attendanceId ? String(raw.attendanceId) : null,
+    shiftId: raw.shiftId ? String(raw.shiftId) : null,
+    sequence:
+      raw.sequence != null && Number.isFinite(Number(raw.sequence))
+        ? Number(raw.sequence)
+        : undefined,
+    date,
+    tanggal: date,
+    waktu,
+    lat,
+    lng,
+    accuracy:
+      raw.accuracy != null && Number.isFinite(Number(raw.accuracy))
+        ? Math.max(0, Math.round(Number(raw.accuracy)))
+        : 0,
+    locationLabel: String(raw.locationLabel || "Checkpoint Lapangan"),
+    note: raw.note ? String(raw.note) : null,
+    photoDataUrl: String(raw.photoDataUrl || ""),
+    prevLat,
+    prevLng,
+    prevLabel: raw.prevLabel ? String(raw.prevLabel) : null,
+    distanceFromPrevMeters:
+      raw.distanceFromPrevMeters != null &&
+      Number.isFinite(Number(raw.distanceFromPrevMeters))
+        ? Math.max(0, Math.round(Number(raw.distanceFromPrevMeters)))
+        : 0,
+    cumulativeDistanceMeters:
+      raw.cumulativeDistanceMeters != null &&
+      Number.isFinite(Number(raw.cumulativeDistanceMeters))
+        ? Math.max(0, Math.round(Number(raw.cumulativeDistanceMeters)))
+        : 0,
+    distanceMethod:
+      raw.distanceMethod === "road" || raw.distanceMethod === "haversine"
+        ? raw.distanceMethod
+        : "haversine",
+    createdAt: String(raw.createdAt || waktu),
+  };
+}
+
+export function normalizeAttendanceRecord(
   raw: Record<string, unknown>,
   usersMap?: Record<string, KurirUser>,
-  slaConfig?: SlaConfig,
 ): AttendanceRecord {
   const userId = String(raw.userId || "");
   const courier = usersMap?.[userId];
-  const cfg = normalizeSlaConfig(slaConfig);
   const date = String(raw.date || raw.tanggal || formatDateYmd());
   const clockInAt = String(
     raw.clockInAt || raw.waktu || new Date().toISOString(),
   );
   const clockOutAt = raw.clockOutAt ? String(raw.clockOutAt) : null;
-  const clockInLat = Number(
+  const parsedInLat = Number(
     raw.clockInLat ?? (raw.koordinat as { lat?: number } | undefined)?.lat ?? 0,
   );
-  const clockInLng = Number(
+  const parsedInLng = Number(
     raw.clockInLng ?? (raw.koordinat as { lng?: number } | undefined)?.lng ?? 0,
   );
-  const clockInAccuracy = Number(
+  const clockInLat = Number.isFinite(parsedInLat) ? parsedInLat : 0;
+  const clockInLng = Number.isFinite(parsedInLng) ? parsedInLng : 0;
+  const parsedInAcc = Number(
     raw.clockInAccuracy ??
       (raw.koordinat as { akurasi?: number } | undefined)?.akurasi ??
       10,
   );
-  const clockOutLat = raw.clockOutLat != null ? Number(raw.clockOutLat) : null;
-  const clockOutLng = raw.clockOutLng != null ? Number(raw.clockOutLng) : null;
+  const clockInAccuracy = Number.isFinite(parsedInAcc) ? parsedInAcc : 10;
+  const clockOutLat =
+    raw.clockOutLat != null && Number.isFinite(Number(raw.clockOutLat))
+      ? Number(raw.clockOutLat)
+      : null;
+  const clockOutLng =
+    raw.clockOutLng != null && Number.isFinite(Number(raw.clockOutLng))
+      ? Number(raw.clockOutLng)
+      : null;
   const clockOutAccuracy =
-    raw.clockOutAccuracy != null ? Number(raw.clockOutAccuracy) : null;
+    raw.clockOutAccuracy != null && Number.isFinite(Number(raw.clockOutAccuracy))
+      ? Number(raw.clockOutAccuracy)
+      : null;
   const slaStatus: SlaStatus =
     raw.slaStatus === "late" || raw.statusSla === "late" ? "late" : "on_time";
   const dailyRate =
     typeof raw.dailyRate === "number" && raw.dailyRate > 0
       ? raw.dailyRate
-      : courier?.dailyRate || cfg.dailyRate;
+      : courier?.dailyRate || DEFAULT_SHIFT_RULES.dailyRate;
   const hourlyRate =
     typeof raw.hourlyRate === "number" && raw.hourlyRate > 0
       ? raw.hourlyRate
-      : courier?.tarifPerJam || Math.round(dailyRate / cfg.targetShiftHours);
+      : courier?.tarifPerJam ||
+        Math.round(dailyRate / DEFAULT_SHIFT_RULES.targetShiftHours);
   const id = String(raw.id || `att-${date}-${userId}`);
   const clockInPhoto = String(raw.clockInPhoto || raw.fotoVerifikasi || "");
   const clockOutPhoto = raw.clockOutPhoto ? String(raw.clockOutPhoto) : null;
+  const routeLegs = normalizeRouteLegs(raw.routeLegs);
+  const checkpointCount =
+    raw.checkpointCount != null && Number.isFinite(Number(raw.checkpointCount))
+      ? Math.max(0, Math.round(Number(raw.checkpointCount)))
+      : routeLegs.filter((l) => l.type === "checkpoint").length;
+  const returnLegDistanceMeters =
+    raw.returnLegDistanceMeters != null &&
+    Number.isFinite(Number(raw.returnLegDistanceMeters))
+      ? Math.max(0, Math.round(Number(raw.returnLegDistanceMeters)))
+      : 0;
+  const totalDistanceMeters =
+    raw.totalDistanceMeters != null &&
+    Number.isFinite(Number(raw.totalDistanceMeters))
+      ? Math.max(0, Math.round(Number(raw.totalDistanceMeters)))
+      : routeLegs.length > 0
+        ? routeLegs[routeLegs.length - 1].cumulativeDistanceMeters
+        : 0;
 
   return {
     id,
@@ -559,7 +665,7 @@ function normalizeAttendanceRecord(
     clockOutAddress: raw.clockOutAddress ? String(raw.clockOutAddress) : null,
     clockOutPhoto,
     slaStatus,
-    lateMinutes: Number(raw.lateMinutes ?? 0),
+    lateMinutes: Number.isFinite(Number(raw.lateMinutes)) ? Number(raw.lateMinutes) : 0,
     tanggal: date,
     waktu: String(raw.waktu || clockOutAt || clockInAt),
     tipe: clockOutAt ? "clock_out" : "clock_in",
@@ -620,6 +726,14 @@ function normalizeAttendanceRecord(
       : null,
     isUnscheduled:
       typeof raw.isUnscheduled === "boolean" ? raw.isUnscheduled : undefined,
+    checkpointCount,
+    returnLegDistanceMeters,
+    returnLegMethod:
+      raw.returnLegMethod === "road" || raw.returnLegMethod === "haversine"
+        ? raw.returnLegMethod
+        : null,
+    totalDistanceMeters,
+    routeLegs,
   };
 }
 
@@ -630,7 +744,6 @@ function normalizeAttendanceRecord(
 export function flattenAttendanceRecords(
   raw: RtdbSchema["attendance"] | Record<string, unknown> | null | undefined,
   usersMap?: Record<string, KurirUser>,
-  slaConfig?: SlaConfig,
 ): AttendanceRecord[] {
   if (!raw || typeof raw !== "object") return [];
   const dedup = new Map<string, AttendanceRecord>();
@@ -642,7 +755,6 @@ export function flattenAttendanceRecords(
       const normalized = normalizeAttendanceRecord(
         { id: key, ...obj },
         usersMap,
-        slaConfig,
       );
       dedup.set(normalized.id, normalized);
     } else if (/^\d{4}-\d{2}-\d{2}$/.test(key)) {
@@ -653,7 +765,6 @@ export function flattenAttendanceRecords(
         const normalized = normalizeAttendanceRecord(
           { id: nestedId, date: key, ...recObj },
           usersMap,
-          slaConfig,
         );
         if (!dedup.has(normalized.id)) {
           dedup.set(normalized.id, normalized);
@@ -794,104 +905,14 @@ export function buildUserIndexEntries(
   return entries;
 }
 
-function makeAvatarSvg(initials: string, bgHex: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" fill="${bgHex}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#FFFFFF" font-family="Inter,Arial,sans-serif" font-size="56" font-weight="700">${initials}</text></svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
-export function buildSeedRtdb(): RtdbSchema {
-  const now = new Date();
-  const nowIso = now.toISOString();
-
-  const slaConfig: SlaConfig = {
-    ...DEFAULT_SLA_CONFIG,
-    diperbaruiPada: nowIso,
-    diperbaruiOleh: "system",
-  };
-
-  const ownerEmail = (
-    process.env.KURIR_OWNER_EMAIL || "owner@kurirtrack.id"
-  ).trim();
-  const ownerPassword =
-    process.env.KURIR_OWNER_PASSWORD ||
-    process.env.KURIR_DEMO_PASSWORD ||
-    "password123";
-
-  const ownerUser: KurirUser = {
-    id: "usr-owner-1",
-    employeeId: "OWN-0001",
-    name: "Owner Operasional",
-    username: "owner",
-    email: ownerEmail,
-    phone: "081100000001",
-    role: "administrator",
-    position: "Administrator & Fleet Operations",
-    area: "Kantor Pusat",
-    joinDate: formatDateYmd(now),
-    status: "Aktif",
-    vehicle: "",
-    avatarUrl: makeAvatarSvg("AD", "#0F172A"),
-    tarifPerJam: 0,
-    dailyRate: 0,
-    statusAktif: true,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-    nama: "Owner Operasional",
-    noHp: "081100000001",
-    idKaryawan: "OWN-0001",
-    peran: "administrator",
-  };
-
-  const delvaUser: KurirUser = {
-    id: "usr-delvagestio",
-    employeeId: "KTR-0001",
-    name: "Delva Gestio",
-    username: "delvagestio",
-    email: "delvagestio@kurirtrack.id",
-    phone: "081200000001",
-    role: "kurir",
-    position: "Kurir Operasional",
-    area: "Area Operasional",
-    joinDate: formatDateYmd(now),
-    status: "Aktif",
-    vehicle: "-",
-    avatarUrl: makeAvatarSvg("DG", "#0F766E"),
-    tarifPerJam: 18750,
-    dailyRate: 150000,
-    statusAktif: true,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-    nama: "Delva Gestio",
-    noHp: "081200000001",
-    idKaryawan: "KTR-0001",
-    peran: "kurir",
-  };
-
-  const users: Record<string, KurirUser> = {};
-  const userIndex: Record<string, UserIndexEntry> = {};
-  const credentials: Record<string, CredentialRecord> = {};
-
-  for (const u of [ownerUser, delvaUser]) {
-    users[u.id] = u;
-    Object.assign(userIndex, buildUserIndexEntries(u, nowIso));
-    const hashed = hashPasswordScrypt(ownerPassword);
-    credentials[u.id] = {
-      userId: u.id,
-      passwordHash: hashed.passwordHash,
-      salt: hashed.salt,
-      algoritma: hashed.algoritma,
-      diubahPada: nowIso,
-    };
-  }
-
+export function createEmptyRtdbSchema(): RtdbSchema {
   return {
-    users,
-    userIndex,
-    credentials,
+    users: {},
+    userIndex: {},
+    credentials: {},
     sessions: {},
     attendance: {},
     activeShifts: {},
-    slaConfig,
     dailySummary: {},
     shiftSchedules: {},
     scheduleIndex: {},
@@ -900,6 +921,7 @@ export function buildSeedRtdb(): RtdbSchema {
     courierSettings: {},
     shiftProfiles: {},
     checkpointLogs: {},
+    invoices: {},
     passwordResets: {},
     auditLog: {},
   };
@@ -1010,9 +1032,9 @@ function readLocalRtdb(): RtdbSchema {
   const filePath = getLocalRtdbPath();
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   if (!fs.existsSync(/* turbopackIgnore: true */ filePath)) {
-    const seed = buildSeedRtdb();
-    writeLocalRtdb(seed);
-    return seed;
+    const empty = createEmptyRtdbSchema();
+    writeLocalRtdb(empty);
+    return empty;
   }
   const rawText = fs.readFileSync(/* turbopackIgnore: true */ filePath, "utf8");
   return JSON.parse(rawText) as RtdbSchema;
@@ -1160,24 +1182,62 @@ export async function rtdbQueryByChildEqual<T>(
   if (mode === "firebase-rtdb") {
     const adminDb = await getFirebaseAdminDatabase(getConfiguredFirebaseUrl());
     if (adminDb) {
-      const snap = await adminDb
-        .ref(nodePath)
-        .orderByChild(childKey)
-        .equalTo(value)
-        .get();
-      return snap.exists() ? ((snap.val() as Record<string, T>) || {}) : {};
+      try {
+        const snap = await adminDb
+          .ref(nodePath)
+          .orderByChild(childKey)
+          .equalTo(value)
+          .get();
+        return snap.exists() ? ((snap.val() as Record<string, T>) || {}) : {};
+      } catch (err) {
+        if (err instanceof Error && err.message.includes("Index not defined")) {
+          const all = await rtdbGet<Record<string, T>>(nodePath);
+          if (!all || typeof all !== "object") return {};
+          const matched: Record<string, T> = {};
+          for (const [key, item] of Object.entries(all)) {
+            if (
+              item &&
+              typeof item === "object" &&
+              (item as Record<string, unknown>)[childKey] === value
+            ) {
+              matched[key] = item;
+            }
+          }
+          return matched;
+        }
+        throw err;
+      }
     }
-    const res = await restRtdbFetch<Record<string, T>>(
-      "firebase-rtdb",
-      nodePath,
-      "GET",
-      undefined,
-      {
-        orderBy: JSON.stringify(childKey),
-        equalTo: JSON.stringify(value),
-      },
-    );
-    return res && typeof res === "object" ? res : {};
+    try {
+      const res = await restRtdbFetch<Record<string, T>>(
+        "firebase-rtdb",
+        nodePath,
+        "GET",
+        undefined,
+        {
+          orderBy: JSON.stringify(childKey),
+          equalTo: JSON.stringify(value),
+        },
+      );
+      return res && typeof res === "object" ? res : {};
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("Index not defined")) {
+        const all = await rtdbGet<Record<string, T>>(nodePath);
+        if (!all || typeof all !== "object") return {};
+        const matched: Record<string, T> = {};
+        for (const [key, item] of Object.entries(all)) {
+          if (
+            item &&
+            typeof item === "object" &&
+            (item as Record<string, unknown>)[childKey] === value
+          ) {
+            matched[key] = item;
+          }
+        }
+        return matched;
+      }
+      throw err;
+    }
   }
 
   if (mode === "firebase-rtdb-emulator") {
@@ -1234,25 +1294,61 @@ export async function rtdbQueryByChildRange<T>(
   if (mode === "firebase-rtdb") {
     const adminDb = await getFirebaseAdminDatabase(getConfiguredFirebaseUrl());
     if (adminDb) {
-      let query = adminDb.ref(nodePath).orderByChild(childKey);
-      if (hasStart) query = query.startAt(range.startAt!);
-      if (hasEnd) query = query.endAt(range.endAt!);
-      const snap = await query.get();
-      return snap.exists() ? ((snap.val() as Record<string, T>) || {}) : {};
+      try {
+        let query = adminDb.ref(nodePath).orderByChild(childKey);
+        if (hasStart) query = query.startAt(range.startAt!);
+        if (hasEnd) query = query.endAt(range.endAt!);
+        const snap = await query.get();
+        return snap.exists() ? ((snap.val() as Record<string, T>) || {}) : {};
+      } catch (err) {
+        if (err instanceof Error && err.message.includes("Index not defined")) {
+          const all = await rtdbGet<Record<string, T>>(nodePath);
+          if (!all || typeof all !== "object") return {};
+          const matched: Record<string, T> = {};
+          for (const [key, item] of Object.entries(all)) {
+            if (!item || typeof item !== "object") continue;
+            const v = (item as Record<string, unknown>)[childKey];
+            if (typeof v !== "string" && typeof v !== "number") continue;
+            if (hasStart && v < range.startAt!) continue;
+            if (hasEnd && v > range.endAt!) continue;
+            matched[key] = item;
+          }
+          return matched;
+        }
+        throw err;
+      }
     }
     const queryParams: Record<string, string> = {
       orderBy: JSON.stringify(childKey),
     };
     if (hasStart) queryParams.startAt = JSON.stringify(range.startAt);
     if (hasEnd) queryParams.endAt = JSON.stringify(range.endAt);
-    const res = await restRtdbFetch<Record<string, T>>(
-      "firebase-rtdb",
-      nodePath,
-      "GET",
-      undefined,
-      queryParams,
-    );
-    return res && typeof res === "object" ? res : {};
+    try {
+      const res = await restRtdbFetch<Record<string, T>>(
+        "firebase-rtdb",
+        nodePath,
+        "GET",
+        undefined,
+        queryParams,
+      );
+      return res && typeof res === "object" ? res : {};
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("Index not defined")) {
+        const all = await rtdbGet<Record<string, T>>(nodePath);
+        if (!all || typeof all !== "object") return {};
+        const matched: Record<string, T> = {};
+        for (const [key, item] of Object.entries(all)) {
+          if (!item || typeof item !== "object") continue;
+          const v = (item as Record<string, unknown>)[childKey];
+          if (typeof v !== "string" && typeof v !== "number") continue;
+          if (hasStart && v < range.startAt!) continue;
+          if (hasEnd && v > range.endAt!) continue;
+          matched[key] = item;
+        }
+        return matched;
+      }
+      throw err;
+    }
   }
 
   if (mode === "firebase-rtdb-emulator") {
@@ -1385,8 +1481,8 @@ function getCurrentStorageCacheKey(): string {
 }
 
 /**
- * Memastikan node dasar RTDB sudah terisi dan memigrasikan data legacy
- * (menghapus password teks polos pada `users` -> hash scrypt di `credentials` + `userIndex`).
+ * Memastikan konfigurasi SLA dasar tersedia dan merawat `userIndex` untuk akun eksisting.
+ * Tidak melakukan auto-seeding akun/data dummy ataupun menyisipkan kata sandi demo.
  */
 export async function ensureRtdbSeeded(): Promise<void> {
   const cacheKey = getCurrentStorageCacheKey();
@@ -1401,91 +1497,29 @@ export async function ensureRtdbSeeded(): Promise<void> {
     seededStorageKeys.delete(cacheKey);
   }
 
-  const existingUsers =
-    await rtdbGet<Record<string, Record<string, unknown>>>("users");
-  if (!existingUsers || Object.keys(existingUsers).length === 0) {
-    const seed = buildSeedRtdb();
-    await rtdbMultiUpdate({
-      users: seed.users,
-      userIndex: seed.userIndex,
-      credentials: seed.credentials,
-      sessions: seed.sessions,
-      attendance: seed.attendance,
-      activeShifts: seed.activeShifts,
-      slaConfig: seed.slaConfig,
-      dailySummary: seed.dailySummary,
-      shiftSchedules: seed.shiftSchedules ?? {},
-      scheduleIndex: seed.scheduleIndex ?? {},
-      leaveRequests: seed.leaveRequests ?? {},
-      leaveIndex: seed.leaveIndex ?? {},
-      courierSettings: seed.courierSettings ?? {},
-      shiftProfiles: seed.shiftProfiles ?? {},
-      passwordResets: seed.passwordResets ?? {},
-      auditLog: seed.auditLog,
-    });
-    seededStorageKeys.add(cacheKey);
-    return;
-  }
-
-  // Migrasi aman jika RTDB legacy sudah memiliki `users` tanpa `credentials` / `userIndex`
-  const [existingCreds, existingIndex, existingSla] = await Promise.all([
-    rtdbGet<Record<string, CredentialRecord>>("credentials"),
+  const [existingUsers, existingIndex] = await Promise.all([
+    rtdbGet<Record<string, Record<string, unknown>>>("users"),
     rtdbGet<Record<string, UserIndexEntry | string>>("userIndex"),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
   ]);
 
-  const migrationUpdates: Record<string, unknown> = {};
+  const updates: Record<string, unknown> = {};
   const nowIso = new Date().toISOString();
-  const fallbackPassword =
-    process.env.KURIR_OWNER_PASSWORD ||
-    process.env.KURIR_DEMO_PASSWORD ||
-    "password123";
 
-  for (const [uid, rawUser] of Object.entries(existingUsers)) {
-    if (!rawUser || typeof rawUser !== "object") continue;
-    const legacyPassword =
-      typeof rawUser.password === "string" && rawUser.password.length > 0
-        ? rawUser.password
-        : null;
-    const normalizedUser = normalizeUser(rawUser, uid);
-
-    if (
-      legacyPassword !== null ||
-      rawUser.tarifPerJam === undefined ||
-      rawUser.statusAktif === undefined
-    ) {
-      migrationUpdates[`users/${uid}`] = normalizedUser;
-    }
-
-    if (!existingCreds?.[uid]) {
-      const hashed = hashPasswordScrypt(legacyPassword || fallbackPassword);
-      migrationUpdates[`credentials/${uid}`] = {
-        userId: uid,
-        passwordHash: hashed.passwordHash,
-        salt: hashed.salt,
-        algoritma: hashed.algoritma,
-        diubahPada: nowIso,
-      } satisfies CredentialRecord;
-    }
-
-    const indexEntries = buildUserIndexEntries(normalizedUser, nowIso);
-    for (const [key, entry] of Object.entries(indexEntries)) {
-      if (!existingIndex?.[key]) {
-        migrationUpdates[`userIndex/${key}`] = entry;
+  if (existingUsers && typeof existingUsers === "object") {
+    for (const [uid, rawUser] of Object.entries(existingUsers)) {
+      if (!rawUser || typeof rawUser !== "object") continue;
+      const normalizedUser = normalizeUser(rawUser, uid);
+      const indexEntries = buildUserIndexEntries(normalizedUser, nowIso);
+      for (const [key, entry] of Object.entries(indexEntries)) {
+        if (!existingIndex?.[key]) {
+          updates[`userIndex/${key}`] = entry;
+        }
       }
     }
   }
 
-  if (
-    !existingSla ||
-    !existingSla.targetMasuk ||
-    existingSla.ambangKepatuhan === undefined
-  ) {
-    migrationUpdates["slaConfig"] = normalizeSlaConfig(existingSla);
-  }
-
-  if (Object.keys(migrationUpdates).length > 0) {
-    await rtdbMultiUpdate(migrationUpdates);
+  if (Object.keys(updates).length > 0) {
+    await rtdbMultiUpdate(updates);
   }
   seededStorageKeys.add(cacheKey);
 }

@@ -2,15 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   ensureRtdbSeeded,
   flattenAttendanceRecords,
-  normalizeSlaConfig,
+  normalizeAttendanceRecord,
+  normalizeCheckpointLogRecord,
   normalizeUser,
   rtdbGet,
+  rtdbQueryByChildEqual,
 } from "@/lib/firebase-rtdb";
+import { checkpointBelongsToShift } from "@/lib/geo-distance";
 import { requireKurirAuth, withPrivateNoStore } from "@/lib/kurir-auth";
 import { hasPermission } from "@/lib/permissions";
 import { buildDefaultWorkSettings } from "@/services/courier-settings.service";
+import { enrichAttendanceRecord } from "@/services/kurir.service";
 import type { CourierWorkSettings } from "@/types/courier-settings";
-import type { KurirUser, RtdbSchema, SlaConfig } from "@/types/kurir";
+import type { AttendanceRecord, KurirUser, RtdbSchema } from "@/types/kurir";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,22 +29,45 @@ export async function GET(
   const { attendanceId } = await context.params;
   await ensureRtdbSeeded();
 
-  const [rawAttendance, rawUsers, rawSla] = await Promise.all([
-    rtdbGet<RtdbSchema["attendance"]>("attendance"),
-    rtdbGet<Record<string, Record<string, unknown>>>("users"),
-    rtdbGet<Partial<SlaConfig>>("slaConfig"),
-  ]);
+  // O(1) direct lookup terlebih dahulu pada `attendance/{attendanceId}`
+  const directRaw = await rtdbGet<Record<string, unknown>>(
+    `attendance/${attendanceId}`,
+  );
 
-  const usersMap: Record<string, KurirUser> = {};
-  for (const [uid, raw] of Object.entries(rawUsers || {})) {
-    if (!raw || typeof raw !== "object") continue;
-    const u = normalizeUser(raw, uid);
-    usersMap[u.id] = u;
+  let record: AttendanceRecord | null = null;
+  let courier: KurirUser | null = null;
+
+  if (directRaw && typeof directRaw === "object" && typeof directRaw.userId === "string") {
+    const rawCourier = await rtdbGet<Record<string, unknown>>(
+      `users/${directRaw.userId}`,
+    );
+    const usersMap: Record<string, KurirUser> = {};
+    if (rawCourier && typeof rawCourier === "object") {
+      courier = normalizeUser(rawCourier, directRaw.userId);
+      usersMap[courier.id] = courier;
+    }
+    record = normalizeAttendanceRecord(
+      { id: attendanceId, ...directRaw },
+      usersMap,
+    );
+  } else {
+    // Fallback untuk data legacy nested `attendance/{YYYY-MM-DD}/{recordId}`
+    const [rawAttendance, rawUsers] = await Promise.all([
+      rtdbGet<RtdbSchema["attendance"]>("attendance"),
+      rtdbGet<Record<string, Record<string, unknown>>>("users"),
+    ]);
+    const usersMap: Record<string, KurirUser> = {};
+    for (const [uid, raw] of Object.entries(rawUsers || {})) {
+      if (!raw || typeof raw !== "object") continue;
+      const u = normalizeUser(raw, uid);
+      usersMap[u.id] = u;
+    }
+    const allRecords = flattenAttendanceRecords(rawAttendance, usersMap);
+    record = allRecords.find((r) => r.id === attendanceId) || null;
+    if (record) {
+      courier = usersMap[record.userId] || null;
+    }
   }
-
-  const slaConfig = normalizeSlaConfig(rawSla);
-  const allRecords = flattenAttendanceRecords(rawAttendance, usersMap, slaConfig);
-  const record = allRecords.find((r) => r.id === attendanceId);
 
   if (!record) {
     return withPrivateNoStore(
@@ -61,20 +88,33 @@ export async function GET(
     );
   }
 
-  const rawSettings = await rtdbGet<Partial<CourierWorkSettings>>(
-    `courierSettings/${record.userId}`,
-  );
-  const courier = usersMap[record.userId] || null;
-  const settings = buildDefaultWorkSettings(
-    record.userId,
-    slaConfig,
-    rawSettings,
-  );
+  const [rawSettings, rawCheckpoints] = await Promise.all([
+    rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${record.userId}`),
+    rtdbQueryByChildEqual<Record<string, unknown>>(
+      "checkpointLogs",
+      "userId",
+      record.userId,
+    ),
+  ]);
+
+  const settings = buildDefaultWorkSettings(record.userId, rawSettings);
+
+  const shiftCheckpoints = Object.entries(rawCheckpoints || {})
+    .filter(([, val]) => val && typeof val === "object")
+    .map(([k, val]) => normalizeCheckpointLogRecord(val, k))
+    .filter((cp) => checkpointBelongsToShift(cp, record))
+    .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0) || a.waktu.localeCompare(b.waktu));
+
+  const enrichedUsersMap: Record<string, KurirUser> = courier
+    ? { [courier.id]: courier }
+    : {};
+  const enrichedRecord = enrichAttendanceRecord(record, enrichedUsersMap);
 
   return withPrivateNoStore(
     NextResponse.json(
       {
-        record,
+        record: enrichedRecord,
+        checkpoints: shiftCheckpoints,
         courier: courier
           ? {
               id: courier.id,

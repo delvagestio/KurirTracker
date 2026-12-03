@@ -18,13 +18,14 @@ const courierService = await import(
 );
 const scheduleService = await import("../src/services/schedule.service.ts");
 const leaveService = await import("../src/services/leave.service.ts");
-const complianceService = await import("../src/services/compliance.service.ts");
+const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
 
 test.after(() => {
   rmSync(isolatedDir, { recursive: true, force: true });
 });
 
 test("scheduleService creates, detects conflicts, updates, and soft-cancels shifts atomically", async () => {
+  await seedTestRtdb(rtdb);
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
   const owner = users.find((u) => u.role === "administrator");
@@ -227,23 +228,7 @@ test("leaveService prevents overlapping pending/approved requests and allows re-
   assert.equal(foundApproved.decision.isLocked, true);
   assert.equal(foundApproved.decision.reviewNote, "Semoga lekas sembuh.");
 
-  // Even if c1 has a shift on 2026-07-10, approved leave excludes c1 from "absent" on compliance board
-  await scheduleService.createShiftSchedule(owner, {
-    courierId: c1.id,
-    date: "2026-07-10",
-    startTime: "08:00",
-    endTime: "17:00",
-  });
-  const boardRes = await complianceService.getComplianceBoard(owner, {
-    date: "2026-07-10",
-  });
-  assert.equal("board" in boardRes, true);
-  const c1Item = boardRes.board.items.find((i) => i.courierId === c1.id);
-  assert.ok(c1Item);
-  assert.equal(c1Item.status, "on_leave");
-  assert.notEqual(c1Item.status, "absent");
-
-  // Rejected leave releases the date: not on_leave on compliance board, and courier can re-apply
+  // Rejected leave releases the date so courier can re-apply
   const reqReject = await leaveService.createLeaveRequest(c2, {
     startDate: "2026-07-15",
     endDate: "2026-07-15",
@@ -268,20 +253,6 @@ test("leaveService prevents overlapping pending/approved requests and allows re-
   );
   assert.equal("request" in rejected, true);
   assert.equal(rejected.request.status, "rejected");
-
-  await scheduleService.createShiftSchedule(owner, {
-    courierId: c2.id,
-    date: "2026-07-15",
-    startTime: "08:00",
-    endTime: "17:00",
-  });
-  const boardAfterReject = await complianceService.getComplianceBoard(owner, {
-    date: "2026-07-15",
-  });
-  assert.equal("board" in boardAfterReject, true);
-  const c2Item = boardAfterReject.board.items.find((i) => i.courierId === c2.id);
-  assert.ok(c2Item);
-  assert.notEqual(c2Item.status, "on_leave");
 
   // Courier can re-apply on 2026-07-15 after rejection
   const reapplyAfterReject = await leaveService.createLeaveRequest(c2, {

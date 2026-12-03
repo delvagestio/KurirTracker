@@ -1,5 +1,10 @@
+import {
+  formatDistanceKm,
+  getWibDateYmd,
+  getWibDaysAgoYmd,
+  WIB_TIMEZONE,
+} from "@/lib/geo-distance";
 import { handleStaticApiRequest, StaticApiError } from "@/lib/static-rtdb-client";
-import type { ComplianceBoardResponse } from "@/types/compliance";
 import type {
   CourierCheckpoint,
   CourierWorkLocation,
@@ -10,11 +15,12 @@ import type {
   CheckpointLogRecord,
   ClockActionResponse,
   CouriersResponse,
+  EnrichedAttendanceRecord,
   HealthResponse,
+  InvoiceRecord,
   LeaveRequestType,
   LoginResponse,
   MeResponse,
-  SlaConfigResponse,
 } from "@/types/kurir";
 import type {
   MyScheduleOverviewResponse,
@@ -29,6 +35,12 @@ export interface AttendanceQueryParams {
   startDate?: string;
   endDate?: string;
   activity?: "all" | "clock_in" | "clock_out";
+  includePhotos?: "true" | "false";
+}
+
+export interface ExportCsvParams extends AttendanceQueryParams {
+  clientName?: string;
+  invoiceNumber?: string;
 }
 
 export interface ClockActionPayload {
@@ -38,18 +50,6 @@ export interface ClockActionPayload {
   accuracy?: number | null;
   addressLabel?: string | null;
   locationNote?: string | null;
-}
-
-export interface UpdateSlaConfigPayload {
-  clockInDeadline?: string;
-  targetMasuk?: string;
-  targetKeluar?: string;
-  lateToleranceMinutes?: number;
-  toleransiMenit?: number;
-  targetShiftHours?: number;
-  ambangKepatuhan?: number;
-  dailyRate?: number;
-  onTimeIncentive?: number;
 }
 
 export class KurirApiError extends Error {
@@ -434,9 +434,15 @@ export const kurirApi = {
 
   attendance: (params: AttendanceQueryParams = {}) =>
     apiRequest<AttendanceResponse>(
-      `/api/kurir/attendance${buildQueryString(params)}`,
+      `/api/kurir/attendance${buildQueryString(params as Record<string, string | undefined>)}`,
       { useEtag: true },
     ),
+
+  attendanceDetail: (attendanceId: string) =>
+    apiRequest<{
+      record: EnrichedAttendanceRecord;
+      checkpoints?: CheckpointLogRecord[];
+    }>(`/api/kurir/attendance/${encodeURIComponent(attendanceId)}`),
 
   clockIn: (payload: ClockActionPayload) =>
     apiRequest<ClockActionResponse>("/api/kurir/attendance/clock-in", {
@@ -450,7 +456,15 @@ export const kurirApi = {
       body: payload,
     }),
 
-  checkpointLogs: (params: { courierId?: string; date?: string } = {}) =>
+  checkpointLogs: (
+    params: {
+      courierId?: string;
+      date?: string;
+      startDate?: string;
+      endDate?: string;
+      attendanceId?: string;
+    } = {},
+  ) =>
     apiRequest<{ records: CheckpointLogRecord[] }>(
       `/api/kurir/checkpoints${buildQueryString(params)}`,
     ),
@@ -468,23 +482,22 @@ export const kurirApi = {
       body: payload,
     }),
 
-  getSlaConfig: () => apiRequest<SlaConfigResponse>("/api/kurir/sla-config"),
+  invoices: () =>
+    apiRequest<{ invoices: InvoiceRecord[] }>("/api/kurir/invoices"),
 
-  updateSlaConfig: (patch: UpdateSlaConfigPayload) =>
-    apiRequest<SlaConfigResponse>("/api/kurir/sla-config", {
-      method: "PATCH",
-      body: patch,
+  createInvoice: (payload: {
+    invoiceNumber: string;
+    clientName: string;
+    clientAddress?: string | null;
+    startDate: string;
+    endDate: string;
+    courierId?: string;
+    notes?: string | null;
+  }) =>
+    apiRequest<{ invoice: InvoiceRecord }>("/api/kurir/invoices", {
+      method: "POST",
+      body: payload,
     }),
-
-  compliance: (params: { date?: string; courierId?: string; status?: string } = {}) =>
-    apiRequest<ComplianceBoardResponse>(
-      `/api/kurir/compliance${buildQueryString(params)}`,
-    ),
-
-  complianceDetail: (courierId: string, date?: string) =>
-    apiRequest<Record<string, unknown>>(
-      `/api/kurir/compliance/${encodeURIComponent(courierId)}${buildQueryString({ date })}`,
-    ),
 
   schedules: (
     params: {
@@ -592,45 +605,98 @@ export const kurirApi = {
       { method: "POST" },
     ),
 
-  getExportCsvUrl: (params: AttendanceQueryParams = {}) =>
-    `/api/kurir/export/csv${buildQueryString(params)}`,
+  getExportCsvUrl: (params: ExportCsvParams = {}) =>
+    `/api/kurir/export/csv${buildQueryString(params as Record<string, string | undefined>)}`,
 
-  downloadCsv: async (params: AttendanceQueryParams = {}) => {
+  downloadCsv: async (params: ExportCsvParams = {}) => {
     if (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1") {
       const att = await handleStaticApiRequest<AttendanceResponse>(
-        `/api/kurir/attendance${buildQueryString(params)}`,
+        `/api/kurir/attendance${buildQueryString({
+          courierId: params.courierId,
+          startDate: params.startDate,
+          endDate: params.endDate,
+          activity: params.activity,
+          includePhotos: "false",
+        })}`,
         "GET",
       );
+      const escapeCell = (val: unknown) => {
+        const raw = val == null ? "" : String(val);
+        const safe = /^[=+@]/.test(raw) ? `'${raw}` : raw;
+        return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+      };
       const header = [
         "Tanggal",
-        "ID Karyawan",
+        "ID Kurir",
         "Nama Kurir",
-        "Area",
-        "Jam Masuk",
-        "Jam Keluar",
+        "Posisi",
+        "Clock-In",
+        "Clock-In Lat",
+        "Clock-In Lng",
+        "Clock-In Lokasi",
+        "Clock-Out",
+        "Clock-Out Lat",
+        "Clock-Out Lng",
+        "Clock-Out Lokasi",
         "Durasi (Jam)",
-        "Status SLA",
-        "Biaya Harian",
-      ].join(",");
-      const rows = att.records.map((r) =>
-        [
+        "Jumlah Checkpoint",
+        "Total Jarak (km)",
+        "Ringkasan Rute",
+        "SLA Status",
+        "Telat (Menit)",
+        "Status",
+        "Subtotal Invoicing (IDR)",
+        "Nama Klien",
+        "Nomor Invoice",
+      ]
+        .map(escapeCell)
+        .join(",");
+      const rows = att.records.map((r) => {
+        const routeText =
+          r.routeLegs && r.routeLegs.length > 0
+            ? r.routeLegs
+                .map((leg) =>
+                  leg.type === "clock_in"
+                    ? `IN: ${leg.label}`
+                    : leg.type === "clock_out"
+                      ? `OUT: ${leg.label} (+${formatDistanceKm(leg.distanceFromPrevMeters)} km)`
+                      : `CP${leg.sequence}: ${leg.label} (+${formatDistanceKm(leg.distanceFromPrevMeters)} km)`,
+                )
+                .join(" -> ")
+            : r.clockInAddress || "-";
+        return [
           r.date,
           r.employeeId,
-          `"${(r.courierName || "").replace(/"/g, '""')}"`,
-          `"${(r.area || "").replace(/"/g, '""')}"`,
+          r.courierName,
+          r.position,
           r.clockInAt || "",
+          r.clockInLat ?? "",
+          r.clockInLng ?? "",
+          r.clockInAddress || "",
           r.clockOutAt || "",
+          r.clockOutLat ?? "",
+          r.clockOutLng ?? "",
+          r.clockOutAddress || "",
           r.durationHours ?? "",
-          r.slaStatus,
+          r.checkpointCount ?? 0,
+          formatDistanceKm(r.totalDistanceMeters ?? 0),
+          routeText,
+          r.slaStatus === "on_time" ? "Tepat Waktu" : "Terlambat",
+          r.lateMinutes,
+          r.status,
           r.dailyFee,
-        ].join(","),
-      );
-      const csv = [header, ...rows].join("\n");
+          params.clientName || "",
+          params.invoiceNumber || "",
+        ]
+          .map(escapeCell)
+          .join(",");
+      });
+      const csv = "\uFEFF" + [header, ...rows].join("\r\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = objectUrl;
-      anchor.download = `kurirtracker-laporan-${params.startDate || "all"}-to-${params.endDate || "all"}.csv`;
+      anchor.download = `kurirtracker-invoice-${params.startDate || "all"}-to-${params.endDate || "all"}.csv`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -638,7 +704,7 @@ export const kurirApi = {
       return;
     }
 
-    const url = `/api/kurir/export/csv${buildQueryString(params)}`;
+    const url = `/api/kurir/export/csv${buildQueryString(params as Record<string, string | undefined>)}`;
     const res = await fetch(url, {
       method: "GET",
       credentials: "include",
@@ -660,7 +726,7 @@ export const kurirApi = {
     const match = disposition.match(/filename="?([^";]+)"?/i);
     const filename =
       match?.[1] ||
-      `kurirtracker-laporan-${params.startDate || "all"}-to-${params.endDate || "all"}.csv`;
+      `kurirtracker-invoice-${params.startDate || "all"}-to-${params.endDate || "all"}.csv`;
 
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -679,6 +745,7 @@ export function formatTimeWib(iso: string | null | undefined): string {
   if (Number.isNaN(dt.getTime())) return "-";
   return (
     dt.toLocaleTimeString("id-ID", {
+      timeZone: WIB_TIMEZONE,
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
@@ -688,9 +755,10 @@ export function formatTimeWib(iso: string | null | undefined): string {
 
 export function formatDateId(ymd: string): string {
   if (!ymd) return "-";
-  const dt = new Date(`${ymd}T00:00:00`);
+  const dt = new Date(`${ymd}T00:00:00+07:00`);
   if (Number.isNaN(dt.getTime())) return ymd;
   return dt.toLocaleDateString("id-ID", {
+    timeZone: WIB_TIMEZONE,
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -706,18 +774,9 @@ export function formatRupiah(amount: number): string {
 }
 
 export function getTodayYmdClient(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return getWibDateYmd();
 }
 
 export function getDaysAgoYmdClient(days: number): string {
-  const dt = new Date();
-  dt.setDate(dt.getDate() - days);
-  const y = dt.getFullYear();
-  const m = String(dt.getMonth() + 1).padStart(2, "0");
-  const d = String(dt.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return getWibDaysAgoYmd(days);
 }

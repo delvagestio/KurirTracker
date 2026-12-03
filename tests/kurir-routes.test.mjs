@@ -22,11 +22,13 @@ test("isRouteAllowedForRole enforces courier, owner, and shared route boundaries
 
   // Owner-only routes
   assert.equal(routes.isRouteAllowedForRole("/dashboard", "administrator"), true);
-  assert.equal(routes.isRouteAllowedForRole("/kesesuaian", "administrator"), true);
+  assert.equal(routes.isRouteAllowedForRole("/kesesuaian", "administrator"), false);
   assert.equal(routes.isRouteAllowedForRole("/kurir", "administrator"), true);
   assert.equal(routes.isRouteAllowedForRole("/ekspor", "administrator"), true);
+  assert.equal(routes.isRouteAllowedForRole("/rute", "administrator"), true);
   assert.equal(routes.isRouteAllowedForRole("/dashboard", "kurir"), false);
   assert.equal(routes.isRouteAllowedForRole("/ekspor", "kurir"), false);
+  assert.equal(routes.isRouteAllowedForRole("/rute", "kurir"), false);
 
   // Shared authenticated routes
   for (const shared of ["/profil", "/jadwal", "/timeoff"]) {

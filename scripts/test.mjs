@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { assertNode, root } from "./lib.mjs";
+import { seedTestRtdbFile } from "../tests/fixtures/seed-rtdb.mjs";
 
 const mode = process.argv[2];
 const extraArgs = process.argv.slice(3);
@@ -93,6 +94,8 @@ try {
 
     await run(process.execPath, nodeArgs, testEnv);
   } else {
+    // Isolasi seeding akun uji khusus untuk Playwright E2E di file RTDB sementara
+    seedTestRtdbFile(isolatedRtdbPath);
     await run(
       process.execPath,
       [

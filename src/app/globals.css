@@ -53,6 +53,17 @@
   --card-foreground: #191c1e;
   --primary: #005c55;
   --primary-foreground: #ffffff;
+  --target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+html {
+  scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 @layer base {
@@ -62,6 +73,17 @@
   body {
     @apply bg-surface text-on-surface font-sans antialiased;
     overscroll-behavior: none;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p,
+  li {
+    text-wrap: pretty;
   }
   button,
   a,
@@ -74,6 +96,45 @@
   a {
     cursor: pointer;
   }
+  :where(
+    button:not(.compact-chip),
+    select,
+    textarea,
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"])
+  ) {
+    min-block-size: var(--target-size);
+  }
+}
+
+/* Native <dialog> modal scroll containment & backdrop (Modern Web Guidance) */
+dialog.kurir-sheet {
+  margin: auto auto 0 auto;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  max-width: 430px;
+  max-height: min(92dvh, 780px);
+  background: transparent;
+  overflow: visible;
+}
+
+dialog.kurir-sheet:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.kurir-sheet::backdrop {
+  background-color: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.safe-top {
+  padding-top: max(1.25rem, env(safe-area-inset-top, 0px));
+}
+
+.safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -115,6 +176,11 @@
   }
   .no-print {
     display: none !important;
+  }
+  .print-full-width {
+    max-width: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
   }
   .print-break-avoid {
     break-inside: avoid;

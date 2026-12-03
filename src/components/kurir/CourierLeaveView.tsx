@@ -18,6 +18,7 @@ import {
   LeaveStatusBadge,
   LeaveTypeBadge,
 } from "@/components/kurir/LeaveStatusBadge";
+import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import {
   formatDateId,
   getTodayYmdClient,
@@ -377,50 +378,38 @@ export function CourierLeaveView({ user, onBack }: CourierLeaveViewProps) {
       )}
 
       {confirmCancelTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Konfirmasi Pembatalan Pengajuan Izin"
-          onClick={() => setConfirmCancelTarget(null)}
+        <MobileBottomSheet
+          open
+          title="Batalkan Pengajuan Izin?"
+          onClose={() => setConfirmCancelTarget(null)}
         >
-          <div
-            className="w-full max-w-sm bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-5 space-y-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="space-y-1">
-              <h3 className="font-headline font-bold text-base text-on-surface">
-                Batalkan Pengajuan Izin?
-              </h3>
-              <p className="text-xs text-secondary leading-relaxed">
-                Pengajuan{" "}
-                <strong>{LEAVE_TYPE_LABEL[confirmCancelTarget.type]}</strong>{" "}
-                untuk tanggal{" "}
-                <strong>{formatDateId(confirmCancelTarget.startDate)}</strong>
-                {confirmCancelTarget.endDate !== confirmCancelTarget.startDate
-                  ? ` – ${formatDateId(confirmCancelTarget.endDate)}`
-                  : ""}{" "}
-                akan berstatus dibatalkan dan tidak lagi ditinjau Owner.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmCancelTarget(null)}
-                className="flex-1 h-9 rounded-xl bg-surface-container-low text-secondary text-xs font-semibold"
-              >
-                Kembali
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCancelRequest(confirmCancelTarget.id)}
-                className="flex-1 h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors"
-              >
-                Ya, Batalkan
-              </button>
-            </div>
+          <p className="text-xs text-secondary leading-relaxed">
+            Pengajuan{" "}
+            <strong>{LEAVE_TYPE_LABEL[confirmCancelTarget.type]}</strong> untuk
+            tanggal{" "}
+            <strong>{formatDateId(confirmCancelTarget.startDate)}</strong>
+            {confirmCancelTarget.endDate !== confirmCancelTarget.startDate
+              ? ` – ${formatDateId(confirmCancelTarget.endDate)}`
+              : ""}{" "}
+            akan berstatus dibatalkan dan tidak lagi ditinjau Owner.
+          </p>
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setConfirmCancelTarget(null)}
+              className="flex-1 min-h-10 rounded-xl bg-surface-container-low text-secondary text-xs font-semibold"
+            >
+              Kembali
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCancelRequest(confirmCancelTarget.id)}
+              className="flex-1 min-h-10 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors"
+            >
+              Ya, Batalkan
+            </button>
           </div>
-        </div>
+        </MobileBottomSheet>
       )}
       </div>
     </div>

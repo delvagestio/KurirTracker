@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CalendarPlus, Save, Trash2, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, Save, Trash2 } from "lucide-react";
+import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import { validateShiftFormValues } from "@/lib/schedule-validation";
 import type {
   ScheduleCourierOption,
@@ -40,14 +41,6 @@ export function ScheduleShiftModal({
   const [note, setNote] = useState(initialValues.note);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const parsedTolerance = Number.parseInt(toleranceMinutes, 10);
   const validation = useMemo(
@@ -137,46 +130,17 @@ export function ScheduleShiftModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={mode === "create" ? "Tambah Jadwal Shift" : "Ubah Jadwal Shift"}
-      onClick={onClose}
+    <MobileBottomSheet
+      title={mode === "create" ? "Tambah Jadwal Shift" : "Ubah Jadwal Shift"}
+      subtitle={
+        mode === "create"
+          ? "Tetapkan shift kurir untuk tanggal tertentu."
+          : "Perbarui jam shift atau batalkan jadwal ini."
+      }
+      eyebrow="Jadwal Shift"
+      onClose={onClose}
     >
-      <div
-        className="w-full max-w-md bg-surface-container-lowest rounded-2xl border border-surface-variant/60 shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-surface-variant/60 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center">
-              <CalendarPlus className="w-4.5 h-4.5" />
-            </div>
-            <div>
-              <h3 className="font-headline font-bold text-base text-on-surface">
-                {mode === "create"
-                  ? "Tambah Jadwal Shift"
-                  : "Ubah Jadwal Shift"}
-              </h3>
-              <p className="text-[11px] text-secondary">
-                {mode === "create"
-                  ? "Tetapkan shift kurir untuk tanggal tertentu."
-                  : "Perbarui jam shift atau batalkan jadwal ini."}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup Form Jadwal"
-            className="w-8 h-8 rounded-lg bg-surface-container-low hover:bg-surface-container flex items-center justify-center text-secondary hover:text-on-surface"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4">
           {/* Courier Select */}
           <div className="space-y-1">
             <label
@@ -421,7 +385,6 @@ export function ScheduleShiftModal({
             </div>
           </div>
         </form>
-      </div>
-    </div>
+    </MobileBottomSheet>
   );
 }

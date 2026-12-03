@@ -95,12 +95,36 @@ export interface SessionRecord {
 
 export type SlaStatus = "on_time" | "late";
 
+export type LocationVerificationStatus =
+  | "valid"
+  | "outside_radius"
+  | "location_unavailable"
+  | "unconfigured";
+
 export type AttendanceType = "clock_in" | "clock_out";
 
 export interface AttendanceCoordinate {
   lat: number;
   lng: number;
   akurasi: number;
+}
+
+export type RouteDistanceMethod = "road" | "haversine" | "origin";
+
+/**
+ * Ringkasan segmen rute berantai dalam 1 shift (tanpa foto base64 agar ringan).
+ */
+export interface RouteLegSummary {
+  type: "clock_in" | "checkpoint" | "clock_out";
+  sequence: number;
+  checkpointLogId?: string | null;
+  label: string;
+  time: string; // ISO-8601
+  lat: number;
+  lng: number;
+  distanceFromPrevMeters: number;
+  cumulativeDistanceMeters: number;
+  distanceMethod: RouteDistanceMethod;
 }
 
 /**
@@ -160,6 +184,12 @@ export interface AttendanceRecord {
   locationNote?: string | null;
   matchedScheduleId?: string | null;
   isUnscheduled?: boolean;
+  // Ringkasan rute & jarak tempuh shift (Fase 4)
+  checkpointCount?: number;
+  returnLegDistanceMeters?: number;
+  returnLegMethod?: "road" | "haversine" | null;
+  totalDistanceMeters?: number;
+  routeLegs?: RouteLegSummary[];
 }
 
 export interface EnrichedAttendanceRecord extends AttendanceRecord {
@@ -195,24 +225,7 @@ export interface ActiveShiftRecord {
 }
 
 /**
- * Konfigurasi SLA armada pada `slaConfig`.
- */
-export interface SlaConfig {
-  clockInDeadline: string; // "08:00"
-  targetMasuk: string; // "08:00"
-  targetKeluar: string; // "17:00"
-  lateToleranceMinutes: number; // 15
-  toleransiMenit: number; // 15
-  targetShiftHours: number; // 8
-  ambangKepatuhan: number; // 90 (%)
-  dailyRate: number; // 150000
-  onTimeIncentive: number; // 25000
-  diperbaruiPada?: string;
-  diperbaruiOleh?: string;
-}
-
-/**
- * Ringkasan agregat harian seluruh armada (dipakai dashboard Owner).
+ * Ringkasan agregat harian seluruh armada.
  */
 export interface DailySummaryRecord {
   date: string;
@@ -221,6 +234,8 @@ export interface DailySummaryRecord {
   onTimeCount: number;
   lateCount: number;
   totalHours: number;
+  totalCheckpoints?: number;
+  totalDistanceMeters?: number;
   slaRate: number;
   updatedAt: string;
 }
@@ -236,6 +251,8 @@ export interface DailyUserSummaryRecord {
   terlambat: number;
   kepatuhan: number; // 0..100
   biayaEstimasi: number;
+  totalCheckpoints?: number;
+  totalDistanceMeters?: number;
   updatedAt: string;
 }
 
@@ -323,16 +340,20 @@ export type AuditAction =
   | "password_reset_complete"
   | "password_change"
   | "profile_update"
-  | "checkpoint_scan";
+  | "checkpoint_scan"
+  | "invoice_create";
 
 /**
- * Catatan hasil scan checkpoint foto & geo-tagging bebas pada `checkpointLogs/{logId}`.
+ * Catatan hasil scan checkpoint foto & geo-tagging terhubung ke shift aktif pada `checkpointLogs/{logId}`.
  */
 export interface CheckpointLogRecord {
   id: string;
   userId: string;
   courierName: string;
   employeeId: string;
+  attendanceId?: string | null;
+  shiftId?: string | null;
+  sequence?: number;
   date: string; // YYYY-MM-DD
   tanggal: string;
   waktu: string; // ISO-8601
@@ -342,6 +363,34 @@ export interface CheckpointLogRecord {
   locationLabel: string;
   note: string | null;
   photoDataUrl: string;
+  prevLat?: number | null;
+  prevLng?: number | null;
+  prevLabel?: string | null;
+  distanceFromPrevMeters?: number;
+  cumulativeDistanceMeters?: number;
+  distanceMethod?: "road" | "haversine";
+  createdAt: string;
+}
+
+/**
+ * Catatan riwayat/draf invoice penagihan ke perusahaan klien pada `invoices/{invoiceId}`.
+ */
+export interface InvoiceRecord {
+  id: string;
+  invoiceNumber: string;
+  clientName: string;
+  clientAddress?: string | null;
+  startDate: string;
+  endDate: string;
+  courierId: string;
+  courierName?: string | null;
+  totalShifts: number;
+  totalCheckpoints: number;
+  totalDistanceMeters: number;
+  totalHours: number;
+  totalAmount: number;
+  notes?: string | null;
+  createdBy: string;
   createdAt: string;
 }
 
@@ -381,7 +430,6 @@ export interface RtdbSchema {
     string,
     Record<string, ActiveShiftRecord> | ActiveShiftRecord
   >;
-  slaConfig: SlaConfig;
   dailySummary: Record<
     string,
     Record<string, DailyUserSummaryRecord> | DailySummaryRecord
@@ -393,6 +441,7 @@ export interface RtdbSchema {
   courierSettings?: Record<string, CourierWorkSettings>;
   shiftProfiles?: Record<string, ShiftProfileRecord>;
   checkpointLogs?: Record<string, CheckpointLogRecord>;
+  invoices?: Record<string, InvoiceRecord>;
   passwordResets?: Record<string, PasswordResetTokenRecord>;
   auditLog: Record<string, AuditLogRecord>;
 }
@@ -429,15 +478,12 @@ export interface CouriersResponse {
 
 export interface AttendanceResponse {
   records: EnrichedAttendanceRecord[];
-  slaConfig: SlaConfig;
   dailySummary: Record<string, DailySummaryRecord>;
   dailySummaryByUser: Record<string, Record<string, DailyUserSummaryRecord>>;
+  serverDate?: string;
+  currentShift?: EnrichedAttendanceRecord | null;
 }
 
 export interface ClockActionResponse {
   record: EnrichedAttendanceRecord;
-}
-
-export interface SlaConfigResponse {
-  slaConfig: SlaConfig;
 }

@@ -22,6 +22,7 @@ const courierService = await import(
 const kurirService = await import("../src/services/kurir.service.ts");
 const rateLimit = await import("../src/lib/rate-limit.ts");
 const validators = await import("../src/validators/kurir.ts");
+const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
 
 let createdCourier = null;
 
@@ -110,9 +111,15 @@ test("parseServiceAccountCredential supports raw JSON, base64 JSON, and split Ve
   assert.equal(rtdb.parseServiceAccountCredential({}), null);
 });
 
-test("seeded local RTDB bootstraps owner and delvagestio only without dummy operational data and populates scrypt credentials + userIndex", async () => {
+test("production local RTDB starts empty (zero auto-seeding) and isolated test fixture populates owner + delvagestio with scrypt credentials + userIndex", async () => {
+  // 1. Pastikan produksi tidak pernah melakukan auto-seeding akun/data dummy
   await rtdb.ensureRtdbSeeded();
   assert.equal(rtdb.getStorageMode(), "local-rtdb-json");
+  const usersBefore = await rtdb.rtdbGet("users");
+  assert.equal(Object.keys(usersBefore || {}).length, 0);
+
+  // 2. Muat akun uji terisolasi via fixture khusus tests/
+  await seedTestRtdb(rtdb);
 
   const users = await rtdb.rtdbGet("users");
   const credentials = await rtdb.rtdbGet("credentials");
@@ -292,7 +299,6 @@ test("RBAC permissions matrix enforces kurir vs owner boundaries", () => {
     permissions.hasPermission("kurir", "attendance", "read-own"),
     true,
   );
-  assert.equal(permissions.hasPermission("kurir", "slaConfig", "read"), true);
 
   assert.equal(
     permissions.hasPermission("kurir", "attendance", "read-any"),
@@ -300,10 +306,6 @@ test("RBAC permissions matrix enforces kurir vs owner boundaries", () => {
   );
   assert.equal(
     permissions.hasPermission("kurir", "couriers", "read-any"),
-    false,
-  );
-  assert.equal(
-    permissions.hasPermission("kurir", "slaConfig", "update"),
     false,
   );
   assert.equal(
@@ -318,7 +320,6 @@ test("RBAC permissions matrix enforces kurir vs owner boundaries", () => {
   assert.equal(
     permissions.hasPermissions("administrator", {
       couriers: ["read-any"],
-      slaConfig: ["read", "update"],
       reports: ["read-any", "export-csv"],
       auditLog: ["read-any"],
     }),
@@ -425,16 +426,12 @@ test("atomic multi-path clock-in & clock-out update attendance, activeShifts, da
   );
 });
 
-test("SLA calculation, owner-only slaConfig updates, attendance scoping, and CSV export", async () => {
-  const slaCfg = rtdb.DEFAULT_SLA_CONFIG;
-  const onTime = rtdb.computeSlaFromClockIn(
-    "2026-12-01T08:10:00+07:00",
-    slaCfg,
-  );
+test("late calculation, attendance scoping, and CSV export", async () => {
+  const onTime = rtdb.computeSlaFromClockIn("2026-12-01T08:10:00+07:00");
   assert.equal(onTime.slaStatus, "on_time");
   assert.equal(onTime.lateMinutes, 0);
 
-  const late = rtdb.computeSlaFromClockIn("2026-12-01T08:30:00+07:00", slaCfg);
+  const late = rtdb.computeSlaFromClockIn("2026-12-01T08:30:00+07:00");
   assert.equal(late.slaStatus, "late");
   assert.equal(late.lateMinutes, 15);
 
@@ -454,28 +451,6 @@ test("SLA calculation, owner-only slaConfig updates, attendance scoping, and CSV
   });
   assert.ok(kurirAtt.records.every((r) => r.userId === kurirLogin.user.id));
 
-  // Courier cannot update slaConfig
-  const kurirSlaAttempt = await kurirService.updateSlaConfig(kurirLogin.user, {
-    lateToleranceMinutes: 30,
-  });
-  assert.equal("error" in kurirSlaAttempt, true);
-  assert.equal(kurirSlaAttempt.status, 403);
-
-  // Owner updates slaConfig with audit metadata
-  const ownerSlaUpdate = await kurirService.updateSlaConfig(ownerLogin.user, {
-    clockInDeadline: "08:30",
-    lateToleranceMinutes: 20,
-    dailyRate: 175000,
-    onTimeIncentive: 30000,
-  });
-  assert.equal("slaConfig" in ownerSlaUpdate, true);
-  assert.equal(ownerSlaUpdate.slaConfig.clockInDeadline, "08:30");
-  assert.equal(ownerSlaUpdate.slaConfig.targetMasuk, "08:30");
-  assert.equal(ownerSlaUpdate.slaConfig.toleransiMenit, 20);
-  assert.equal(ownerSlaUpdate.slaConfig.dailyRate, 175000);
-  assert.equal(ownerSlaUpdate.slaConfig.diperbaruiOleh, ownerLogin.user.id);
-  assert.ok(ownerSlaUpdate.slaConfig.diperbaruiPada);
-
   // CSV export RBAC + UTF-8 BOM + formula-injection escaping
   const kurirCsvAttempt = await kurirService.exportAttendanceCsvForOwner(
     kurirLogin.user,
@@ -493,7 +468,6 @@ test("SLA calculation, owner-only slaConfig updates, attendance scoping, and CSV
   assert.equal(kurirService.csvEscape(-6.26152), "-6.26152");
 
   const auditEntries = Object.values((await rtdb.rtdbGet("auditLog")) || {});
-  assert.ok(auditEntries.some((e) => e.aksi === "sla_config_update"));
   assert.ok(auditEntries.some((e) => e.aksi === "export_csv"));
 });
 
@@ -521,12 +495,6 @@ test("Zod validators reject malformed inputs strictly", () => {
     }).success,
     false,
   );
-  assert.equal(validators.updateSlaConfigSchema.safeParse({}).success, false);
-  assert.equal(
-    validators.updateSlaConfigSchema.safeParse({ clockInDeadline: "25:99" })
-      .success,
-    false,
-  );
 });
 
 test("database.rules.json locks sensitive nodes, enforces server-only writes, and defines PRD 6.2 indexes", () => {
@@ -536,6 +504,7 @@ test("database.rules.json locks sensitive nodes, enforces server-only writes, an
   const rules = rulesDoc.rules;
   assert.equal(rules[".read"], false);
   assert.equal(rules[".write"], false);
+  assert.equal(rules.slaConfig, undefined, "slaConfig node must be removed");
 
   for (const locked of ["credentials", "sessions", "userIndex", "rateLimits"]) {
     assert.equal(
@@ -555,7 +524,6 @@ test("database.rules.json locks sensitive nodes, enforces server-only writes, an
     "attendance",
     "activeShifts",
     "dailySummary",
-    "slaConfig",
     "auditLog",
   ]) {
     assert.equal(

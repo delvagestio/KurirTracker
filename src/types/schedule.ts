@@ -88,7 +88,6 @@ export interface MyScheduleOverviewResponse {
   defaultShift?: CourierDefaultShiftInfo;
   workLocation?: CourierWorkLocation | null;
   checkpoints?: CourierCheckpoint[];
-  isMock: boolean;
 }
 
 export interface ShiftProfileRecord {

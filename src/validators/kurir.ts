@@ -87,6 +87,7 @@ export const attendanceQuerySchema = z
     locationStatus: z
       .enum(["all", "valid", "outside_radius", "location_unavailable", "unconfigured"])
       .optional(),
+    includePhotos: z.enum(["true", "false"]).optional(),
   })
   .strict()
   .refine(
@@ -97,83 +98,6 @@ export const attendanceQuerySchema = z
       path: ["startDate"],
     },
   );
-
-export const updateSlaConfigSchema = z
-  .object({
-    clockInDeadline: z
-      .string()
-      .regex(TIME_HHMM_REGEX, "Format batas masuk harus HH:MM (00:00–23:59).")
-      .optional(),
-    targetMasuk: z
-      .string()
-      .regex(TIME_HHMM_REGEX, "Format target masuk harus HH:MM (00:00–23:59).")
-      .optional(),
-    targetKeluar: z
-      .string()
-      .regex(TIME_HHMM_REGEX, "Format target keluar harus HH:MM (00:00–23:59).")
-      .optional(),
-    lateToleranceMinutes: z
-      .number()
-      .int("Toleransi keterlambatan harus bilangan bulat.")
-      .min(0, "Toleransi minimal 0 menit.")
-      .max(180, "Toleransi maksimal 180 menit.")
-      .optional(),
-    toleransiMenit: z
-      .number()
-      .int("Toleransi menit harus bilangan bulat.")
-      .min(0, "Toleransi minimal 0 menit.")
-      .max(180, "Toleransi maksimal 180 menit.")
-      .optional(),
-    targetShiftHours: z
-      .number()
-      .finite()
-      .min(1, "Target jam shift minimal 1 jam.")
-      .max(24, "Target jam shift maksimal 24 jam.")
-      .optional(),
-    ambangKepatuhan: z
-      .number()
-      .finite()
-      .min(0, "Ambang kepatuhan minimal 0%.")
-      .max(100, "Ambang kepatuhan maksimal 100%.")
-      .optional(),
-    dailyRate: z
-      .number()
-      .int("Tarif harian harus bilangan bulat.")
-      .min(0, "Tarif harian tidak boleh negatif.")
-      .max(10_000_000, "Tarif harian melebihi batas wajar.")
-      .optional(),
-    onTimeIncentive: z
-      .number()
-      .int("Insentif tepat waktu harus bilangan bulat.")
-      .min(0, "Insentif tidak boleh negatif.")
-      .max(5_000_000, "Insentif melebihi batas wajar.")
-      .optional(),
-  })
-  .strict()
-  .refine((data) => Object.values(data).some((v) => v !== undefined), {
-    message: "Minimal satu field konfigurasi SLA harus diisi.",
-  });
-
-export const complianceQuerySchema = z
-  .object({
-    date: z
-      .string()
-      .regex(DATE_YMD_REGEX, "Format tanggal harus YYYY-MM-DD.")
-      .optional(),
-    courierId: z.string().trim().min(1).max(64).optional(),
-    status: z
-      .enum([
-        "scheduled",
-        "present",
-        "late",
-        "not_clocked_in",
-        "absent",
-        "on_leave",
-        "unscheduled",
-      ])
-      .optional(),
-  })
-  .strict();
 
 export const shiftScheduleCreateSchema = z
   .object({
@@ -649,7 +573,7 @@ export const updateProfileSchema = z
       .trim()
       .max(
         MAX_PHOTO_DATA_URL_LENGTH,
-        "Ukuran foto profil terlalu besar (maksimal ~450 KB setelah kompresi).",
+        "Ukuran foto profil terlalu besar (maksimal ~195 KB setelah kompresi).",
       )
       .refine(
         (val) => val === "/logo-icon.png" || AVATAR_DATA_URL_REGEX.test(val),
@@ -692,8 +616,6 @@ export const changePasswordSchema = z
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ClockActionInput = z.infer<typeof clockActionSchema>;
 export type AttendanceQueryInput = z.infer<typeof attendanceQuerySchema>;
-export type UpdateSlaConfigInput = z.infer<typeof updateSlaConfigSchema>;
-export type ComplianceQueryInput = z.infer<typeof complianceQuerySchema>;
 export type ScheduleQueryInput = z.infer<typeof scheduleQuerySchema>;
 export type ShiftScheduleCreateInput = z.infer<
   typeof shiftScheduleCreateSchema
@@ -723,11 +645,11 @@ export const checkpointScanSchema = z
       .min(20, "Foto checkpoint wajib diambil.")
       .max(
         MAX_PHOTO_DATA_URL_LENGTH,
-        "Ukuran foto checkpoint terlalu besar (maksimal ~450 KB).",
+        "Ukuran foto checkpoint terlalu besar (maksimal ~195 KB).",
       )
       .regex(
         PHOTO_DATA_URL_REGEX,
-        "Format foto checkpoint tidak valid (gunakan PNG/JPEG/WebP/SVG data URL).",
+        "Format foto checkpoint tidak valid (gunakan PNG/JPEG/WebP data URL).",
       ),
     lat: z
       .number()
@@ -745,6 +667,23 @@ export const checkpointScanSchema = z
   })
   .strict();
 
+export const createInvoiceSchema = z
+  .object({
+    invoiceNumber: z.string().trim().min(3, "Nomor invoice minimal 3 karakter.").max(64),
+    clientName: z.string().trim().min(2, "Nama perusahaan klien minimal 2 karakter.").max(160),
+    clientAddress: z.string().trim().max(300).optional().nullable(),
+    startDate: z.string().regex(DATE_YMD_REGEX, "Format tanggal awal harus YYYY-MM-DD."),
+    endDate: z.string().regex(DATE_YMD_REGEX, "Format tanggal akhir harus YYYY-MM-DD."),
+    courierId: z.string().trim().min(1).max(64).default("all"),
+    notes: z.string().trim().max(500).optional().nullable(),
+  })
+  .strict()
+  .refine((d) => d.startDate <= d.endDate, {
+    message: "Tanggal awal tidak boleh lebih besar dari tanggal akhir.",
+    path: ["startDate"],
+  });
+
 export type CheckpointScanInput = z.infer<typeof checkpointScanSchema>;
+export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

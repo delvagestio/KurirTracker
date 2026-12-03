@@ -20,8 +20,20 @@ export async function GET(request: NextRequest) {
   const courierId =
     request.nextUrl.searchParams.get("courierId")?.trim() || undefined;
   const date = request.nextUrl.searchParams.get("date")?.trim() || undefined;
+  const startDate =
+    request.nextUrl.searchParams.get("startDate")?.trim() || undefined;
+  const endDate =
+    request.nextUrl.searchParams.get("endDate")?.trim() || undefined;
+  const attendanceId =
+    request.nextUrl.searchParams.get("attendanceId")?.trim() || undefined;
 
-  const result = await listCheckpointScans(auth.user, { courierId, date });
+  const result = await listCheckpointScans(auth.user, {
+    courierId,
+    date,
+    startDate,
+    endDate,
+    attendanceId,
+  });
   if ("error" in result) {
     return withPrivateNoStore(
       NextResponse.json({ error: result.error }, { status: result.status }),

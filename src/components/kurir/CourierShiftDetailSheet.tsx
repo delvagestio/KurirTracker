@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import {
   CalendarClock,
   CalendarOff,
@@ -8,8 +7,8 @@ import {
   FileCheck2,
   MapPin,
   MessageSquareText,
-  X,
 } from "lucide-react";
+import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import { formatDateId } from "@/lib/kurir-client-api";
 import type {
   CourierDayStatus,
@@ -68,58 +67,49 @@ export function CourierShiftDetailSheet({
   const badge = STATUS_BADGE[day.status];
   const BadgeIcon = badge.Icon;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px] p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Detail jadwal ${formatDateId(day.date)}`}
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-[430px] bg-surface-container-lowest rounded-t-3xl sm:rounded-2xl border border-surface-variant/60 p-5 space-y-4 shadow-2xl max-h-[85dvh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
-                Detail Shift
-              </p>
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${badge.className}`}
-              >
-                <BadgeIcon className="w-3 h-3" />
-                {badge.label}
-              </span>
-            </div>
-            <h3 className="font-headline font-bold text-base text-on-surface">
-              {formatDateId(day.date)}
-              {isToday && (
-                <span className="ml-1.5 text-xs font-semibold text-primary">
-                  · Hari Ini
-                </span>
-              )}
-            </h3>
-          </div>
+    <MobileBottomSheet
+      title={`${formatDateId(day.date)}${isToday ? " · Hari Ini" : ""}`}
+      eyebrow="Detail Shift"
+      onClose={onClose}
+      headerExtra={
+        <span
+          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${badge.className}`}
+        >
+          <BadgeIcon className="w-3 h-3" />
+          {badge.label}
+        </span>
+      }
+      footer={
+        <div className="flex items-center gap-2">
+          {isToday && (onStartClockIn || onStartClockOut) && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (hasOpenShift) {
+                  onStartClockOut?.();
+                } else {
+                  onStartClockIn?.();
+                }
+              }}
+              className="flex-1 min-h-11 rounded-xl bg-primary-container text-white text-xs font-semibold hover:opacity-95 transition-opacity"
+            >
+              {hasOpenShift ? "Lanjut Clock-Out" : "Clock-In Sekarang"}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup Detail Shift"
-            className="w-8 h-8 rounded-lg bg-surface-container-low hover:bg-surface-container flex items-center justify-center text-secondary shrink-0"
+            className={`${
+              isToday ? "px-4" : "w-full"
+            } min-h-11 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold transition-colors`}
           >
-            <X className="w-4 h-4" />
+            Tutup
           </button>
         </div>
+      }
+    >
 
         {/* Body */}
         {day.shift ? (
@@ -194,35 +184,6 @@ export function CourierShiftDetailSheet({
           </div>
         )}
 
-        {/* Footer Actions */}
-        <div className="flex items-center gap-2 pt-1">
-          {isToday && (onStartClockIn || onStartClockOut) && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                if (hasOpenShift) {
-                  onStartClockOut?.();
-                } else {
-                  onStartClockIn?.();
-                }
-              }}
-              className="flex-1 h-10 rounded-xl bg-primary-container text-white text-xs font-semibold hover:opacity-95 transition-opacity"
-            >
-              {hasOpenShift ? "Lanjut Clock-Out" : "Clock-In Sekarang"}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className={`${
-              isToday ? "px-4" : "w-full"
-            } h-10 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold transition-colors`}
-          >
-            Tutup
-          </button>
-        </div>
-      </div>
-    </div>
+    </MobileBottomSheet>
   );
 }

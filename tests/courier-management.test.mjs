@@ -17,12 +17,14 @@ const authService = await import("../src/services/auth.service.ts");
 const courierService = await import(
   "../src/services/courier-settings.service.ts"
 );
+const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
 
 test.after(() => {
   rmSync(isolatedDir, { recursive: true, force: true });
 });
 
 test("courier management enforces owner guard, saves settings/locations/checkpoints, and blocks deactivated courier login", async () => {
+  await seedTestRtdb(rtdb);
   await rtdb.ensureRtdbSeeded();
   const users = Object.values(await rtdb.rtdbGet("users"));
   const owner = users.find((u) => u.role === "administrator");

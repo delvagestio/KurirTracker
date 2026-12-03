@@ -1,3 +1,5 @@
+import type { ActiveShiftRecord } from "@/types/kurir";
+
 export type CheckpointPurpose = "clock-in" | "clock-out" | "both";
 
 export interface CourierCheckpoint {
@@ -51,4 +53,5 @@ export interface ManagedCourierAccount {
   dailyRate: number;
   mustChangePassword?: boolean;
   settings: CourierWorkSettings;
+  activeShift?: ActiveShiftRecord | null;
 }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   Calendar,
   CalendarClock,
   CheckCircle2,
@@ -24,11 +25,13 @@ import type { LeaveRequestStatus, LeaveRequestType } from "@/types/kurir";
 import type { WeeklyLeaveOverlay } from "@/types/schedule";
 
 interface OwnerLeaveApprovalViewProps {
+  onBack?: () => void;
   onLeaveApproved?: (leave: WeeklyLeaveOverlay) => void;
   onLeaveRejected?: (leaveId: string) => void;
 }
 
 export function OwnerLeaveApprovalView({
+  onBack,
   onLeaveApproved,
   onLeaveRejected,
 }: OwnerLeaveApprovalViewProps) {
@@ -139,7 +142,7 @@ export function OwnerLeaveApprovalView({
       }
       setFeedback(
         decision === "approved"
-          ? `Pengajuan izin ${selectedRequest.courierName} disetujui dan langsung tercatat pada jadwal & papan kesesuaian.`
+          ? `Pengajuan izin ${selectedRequest.courierName} disetujui dan langsung tercatat pada jadwal.`
           : `Pengajuan izin ${selectedRequest.courierName} ditolak. Jadwal shift tetap berlaku normal.`,
       );
       setSelectedId(null);
@@ -151,9 +154,34 @@ export function OwnerLeaveApprovalView({
   }
 
   return (
-    <div className="w-full px-4 lg:px-6 py-4 lg:py-6 space-y-5">
+    <div className="flex flex-col w-full pb-8">
+      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white safe-top pb-10 rounded-b-[28px] shadow-md">
+        <div className="relative z-10 px-4 flex items-center gap-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Kembali ke Dashboard"
+              data-testid="page-back-btn"
+              className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
+              Persetujuan Izin &amp; Cuti
+            </p>
+            <h1 className="font-headline font-bold text-lg text-white truncate">
+              Time Off Kurir
+            </h1>
+          </div>
+        </div>
+      </section>
+
+      <div className="w-full px-4 -mt-5 relative z-20 space-y-4">
       {/* Header Banner */}
-      <section className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-surface-container-lowest p-4 lg:p-5 rounded-2xl shadow-sm border border-surface-variant/60">
+      <section className="flex flex-col gap-3 bg-surface-container-lowest p-4 rounded-2xl shadow-sm border border-surface-variant/60">
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center shrink-0">
             <FileCheck2 className="w-5 h-5" />
@@ -171,7 +199,7 @@ export function OwnerLeaveApprovalView({
             </h2>
             <p className="text-xs text-secondary mt-0.5">
               Izin yang disetujui otomatis tampil pada jadwal mingguan dan tidak
-              dihitung sebagai tidak hadir di papan kesesuaian.
+              dihitung sebagai tidak hadir pada jadwal shift.
             </p>
           </div>
         </div>
@@ -224,7 +252,7 @@ export function OwnerLeaveApprovalView({
       )}
 
       {/* Filter & Search Toolbar */}
-      <section className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-surface-container-lowest p-3.5 rounded-2xl border border-surface-variant/60">
+      <section className="flex flex-col gap-3 bg-surface-container-lowest p-3.5 rounded-2xl border border-surface-variant/60">
         <div className="inline-flex rounded-xl bg-surface-container-low p-1 gap-1 self-start">
           {(
             [
@@ -253,7 +281,7 @@ export function OwnerLeaveApprovalView({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 flex-1 md:justify-end">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
           <select
             aria-label="Urutkan pengajuan izin"
             value={sortOrder}
@@ -325,7 +353,7 @@ export function OwnerLeaveApprovalView({
           )}
         </section>
       ) : (
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <section className="grid grid-cols-1 gap-3.5">
           {filteredRequests.map((req) => {
             const days = countDaysInclusive(req.startDate, req.endDate);
             return (
@@ -405,6 +433,7 @@ export function OwnerLeaveApprovalView({
           onClose={() => setSelectedId(null)}
         />
       )}
+      </div>
     </div>
   );
 }

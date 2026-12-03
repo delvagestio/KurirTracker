@@ -16,78 +16,74 @@
       ".indexOn": ["userId", "tokenHash"]
     },
     "users": {
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false,
       "$userId": {
-        ".read": "auth != null && (auth.uid == $userId || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+        ".read": "auth != null && (auth.uid == $userId || auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
         ".write": false
       }
     },
     "attendance": {
       ".indexOn": ["userId", "tanggal", "waktu", "date"],
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false,
       "$attendanceId": {
-        ".read": "auth != null && (data.child('userId').val() == auth.uid || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+        ".read": "auth != null && (data.child('userId').val() == auth.uid || auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
         ".write": false
       }
     },
     "activeShifts": {
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false,
       "$tanggal": {
         ".indexOn": ["userId", "status"],
         "$userId": {
-          ".read": "auth != null && (auth.uid == $userId || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+          ".read": "auth != null && (auth.uid == $userId || auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
           ".write": false
         }
       }
     },
     "dailySummary": {
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false,
       "$tanggal": {
         ".indexOn": ["userId"],
         "$userId": {
-          ".read": "auth != null && (auth.uid == $userId || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+          ".read": "auth != null && (auth.uid == $userId || auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
           ".write": false
         }
       }
     },
-    "slaConfig": {
-      ".read": "auth != null",
-      ".write": false
-    },
     "shiftSchedules": {
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false,
       "$tanggal": {
         ".indexOn": ["courierId", "status"],
         "$shiftId": {
-          ".read": "auth != null && (data.child('courierId').val() == auth.uid || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+          ".read": "auth != null && (data.child('courierId').val() == auth.uid || auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
           ".write": false
         }
       }
     },
     "scheduleIndex": {
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false,
       "$courierId": {
-        ".read": "auth != null && (auth.uid == $courierId || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+        ".read": "auth != null && (auth.uid == $courierId || auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
         ".write": false
       }
     },
     "leaveRequests": {
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false,
       "$courierId": {
         ".indexOn": ["status", "startDate", "endDate"],
-        ".read": "auth != null && (auth.uid == $courierId || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+        ".read": "auth != null && (auth.uid == $courierId || auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
         ".write": false
       }
     },
     "leaveIndex": {
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false,
       "$tanggal": {
         ".indexOn": ["courierId", "status"],
@@ -95,10 +91,10 @@
       }
     },
     "courierSettings": {
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false,
       "$courierId": {
-        ".read": "auth != null && (auth.uid == $courierId || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+        ".read": "auth != null && (auth.uid == $courierId || auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
         ".write": false
       }
     },
@@ -107,13 +103,18 @@
       ".write": false
     },
     "checkpointLogs": {
-      ".indexOn": ["userId", "tanggal", "waktu"],
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".indexOn": ["userId", "tanggal", "waktu", "attendanceId", "shiftId"],
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false,
       "$logId": {
-        ".read": "auth != null && (data.child('userId').val() == auth.uid || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+        ".read": "auth != null && (data.child('userId').val() == auth.uid || auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
         ".write": false
       }
+    },
+    "invoices": {
+      ".indexOn": ["createdAt", "startDate", "endDate", "clientName"],
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".write": false
     },
     "passwordResets": {
       ".read": false,
@@ -126,7 +127,7 @@
     },
     "auditLog": {
       ".indexOn": ["userId", "waktu"],
-      ".read": "auth != null && (auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
+      ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",
       ".write": false
     }
   }

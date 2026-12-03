@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   AlertTriangle,
   Clock,
@@ -10,9 +10,10 @@ import {
   Save,
   Trash2,
   UserCog,
-  X,
 } from "lucide-react";
+import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import { WorkLocationMapPicker } from "@/components/kurir/WorkLocationMapPicker";
+import { formatCoordPair } from "@/lib/geo-distance";
 import { WORK_DAY_OPTIONS } from "@/lib/schedule-helpers";
 import { VEHICLE_OPTIONS } from "@/types/kurir";
 import type {
@@ -56,7 +57,6 @@ interface CourierSettingsDrawerProps {
     tempPassword: string,
   ) => Promise<void> | void;
   onOpenSchedule?: (courierId: string) => void;
-  onOpenCompliance?: (courierId: string) => void;
   onClose: () => void;
 }
 
@@ -68,7 +68,6 @@ export function CourierSettingsDrawer({
   onSaveSettings,
   onResetPassword,
   onOpenSchedule,
-  onOpenCompliance,
   onClose,
 }: CourierSettingsDrawerProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("schedule");
@@ -120,12 +119,12 @@ export function CourierSettingsDrawer({
   const [locLat, setLocLat] = useState(
     courier.settings.workLocation
       ? String(courier.settings.workLocation.lat)
-      : "-6.2088",
+      : "",
   );
   const [locLng, setLocLng] = useState(
     courier.settings.workLocation
       ? String(courier.settings.workLocation.lng)
-      : "106.8456",
+      : "",
   );
   const [locRadius, setLocRadius] = useState(
     courier.settings.workLocation
@@ -133,7 +132,7 @@ export function CourierSettingsDrawer({
       : "150",
   );
 
-  // Checkpoints state
+  // Geofence absensi state
   const [checkpoints, setCheckpoints] = useState<CourierCheckpoint[]>(
     courier.settings.checkpoints,
   );
@@ -147,14 +146,6 @@ export function CourierSettingsDrawer({
   // Temporary password reset state
   const [tempPassword, setTempPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   function toggleWorkDay(dayVal: number) {
     setWorkDays((prev) =>
@@ -397,64 +388,24 @@ export function CourierSettingsDrawer({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Pengaturan kerja ${courier.name}`}
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-lg bg-surface-container-lowest h-full overflow-y-auto shadow-2xl border-l border-surface-variant/60 flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="sticky top-0 z-10 bg-surface-container-lowest/95 backdrop-blur-md px-5 pt-4 pb-3 border-b border-surface-variant/60 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
-                Pengaturan Kerja Kurir
-              </p>
-              <h3 className="font-headline font-bold text-base text-on-surface truncate">
-                {courier.name} ({courier.employeeId})
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup Pengaturan Kerja"
-              className="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-secondary shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {(onOpenSchedule || onOpenCompliance) && (
+    <MobileBottomSheet
+      title={`${courier.name} (${courier.employeeId})`}
+      eyebrow="Pengaturan Kerja Kurir"
+      onClose={onClose}
+      headerExtra={
+        <div className="space-y-2.5">
+          {onOpenSchedule && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              {onOpenSchedule && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenSchedule(courier.id);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-primary-fixed/40 hover:bg-primary-fixed/70 text-on-primary-fixed-variant font-semibold transition-colors"
-                >
-                  Buka Jadwal Shift →
-                </button>
-              )}
-              {onOpenCompliance && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenCompliance(courier.id);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-semibold transition-colors"
-                >
-                  Buka Papan Kesesuaian →
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSchedule(courier.id);
+                }}
+                className="compact-chip px-2.5 py-1 rounded-lg bg-primary-fixed/40 hover:bg-primary-fixed/70 text-on-primary-fixed-variant font-semibold transition-colors"
+              >
+                Buka Jadwal Shift →
+              </button>
             </div>
           )}
 
@@ -479,7 +430,7 @@ export function CourierSettingsDrawer({
                   setActiveTab(id);
                   setError(null);
                 }}
-                className={`flex items-center justify-center gap-1 py-1.5 rounded-lg font-semibold transition-all ${
+                className={`compact-chip flex items-center justify-center gap-1 py-1.5 rounded-lg font-semibold transition-all ${
                   activeTab === id
                     ? "bg-primary-container text-white shadow-xs"
                     : "text-secondary hover:text-on-surface"
@@ -491,9 +442,34 @@ export function CourierSettingsDrawer({
             ))}
           </div>
         </div>
-
-        {/* Body */}
-        <div className="p-5 space-y-4 flex-1 text-xs">
+      }
+      footer={
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-10 px-4 rounded-xl bg-surface-container-low text-secondary text-xs font-semibold"
+          >
+            Tutup
+          </button>
+          {(activeTab === "schedule" || activeTab === "location") && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSaveAll()}
+              data-testid="save-courier-settings-btn"
+              className="flex-1 min-h-10 rounded-xl bg-primary-container text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>
+                {saving ? "Menyimpan..." : "Simpan Pengaturan"}
+              </span>
+            </button>
+          )}
+        </div>
+      }
+    >
+      <div className="space-y-4 text-xs">
           {error && (
             <div
               role="alert"
@@ -802,7 +778,7 @@ export function CourierSettingsDrawer({
                     onChange={(e) => setUseGlobalTolerance(e.target.checked)}
                     className="rounded border-surface-variant"
                   />
-                  <span>Gunakan toleransi global (slaConfig)</span>
+                  <span>Gunakan toleransi default (15 menit)</span>
                 </label>
 
                 {!useGlobalTolerance && (
@@ -928,7 +904,7 @@ export function CourierSettingsDrawer({
                             {cp.name}
                           </p>
                           <p className="text-[11px] text-secondary font-mono">
-                            {cp.lat.toFixed(4)}, {cp.lng.toFixed(4)} · radius{" "}
+                            {formatCoordPair(cp.lat, cp.lng, 4)} · radius{" "}
                             {cp.radiusMeters}m · {cp.purpose}
                           </p>
                         </div>
@@ -1099,33 +1075,7 @@ export function CourierSettingsDrawer({
               </button>
             </form>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="p-4 border-t border-surface-variant/60 bg-surface-container-lowest flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-10 px-4 rounded-xl bg-surface-container-low text-secondary text-xs font-semibold"
-          >
-            Tutup
-          </button>
-          {(activeTab === "schedule" || activeTab === "location") && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSaveAll()}
-              data-testid="save-courier-settings-btn"
-              className="flex-1 h-10 rounded-xl bg-primary-container text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>
-                {saving ? "Menyimpan..." : "Simpan Pengaturan Kerja & Lokasi"}
-              </span>
-            </button>
-          )}
-        </div>
       </div>
-    </div>
+    </MobileBottomSheet>
   );
 }
