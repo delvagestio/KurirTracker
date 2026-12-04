@@ -55,6 +55,7 @@ import type {
   SafeKurirUser,
   ShiftScheduleRecord,
 } from "@/types/kurir";
+import type { ShiftProfileRecord } from "@/types/schedule";
 import type {
   AttendanceQueryInput,
   ClockActionInput,
@@ -350,13 +351,21 @@ export async function performClockIn(
       ? user.tarifPerJam
       : Math.round(dailyRate / DEFAULT_SHIFT_RULES.targetShiftHours);
 
-  const allAreaMode = await isCourierAllAreaMode(rawSettings);
+  const [allAreaMode, shiftProfile] = await Promise.all([
+    isCourierAllAreaMode(rawSettings),
+    rawSettings?.shiftProfileId
+      ? rtdbGet<ShiftProfileRecord | null>(
+          `shiftProfiles/${rawSettings.shiftProfileId}`,
+        )
+      : Promise.resolve(null),
+  ]);
   const locationCheck = verifyAttendanceLocation({
     lat,
     lng,
     accuracy,
     purpose: "clock-in",
     checkpoints: rawSettings?.checkpoints || [],
+    shiftLocations: shiftProfile?.locations ?? [],
     workLocation: rawSettings?.workLocation ?? null,
     allArea: allAreaMode,
     locationUnavailable: Boolean(payload.locationUnavailable),
@@ -558,13 +567,21 @@ export async function performClockOut(
     payload.addressLabel || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
   const totalMenit = computeShiftMinutes(openShift.clockInAt, nowIso);
 
-  const allAreaMode = await isCourierAllAreaMode(rawSettings);
+  const [allAreaMode, shiftProfile] = await Promise.all([
+    isCourierAllAreaMode(rawSettings),
+    rawSettings?.shiftProfileId
+      ? rtdbGet<ShiftProfileRecord | null>(
+          `shiftProfiles/${rawSettings.shiftProfileId}`,
+        )
+      : Promise.resolve(null),
+  ]);
   const locationCheck = verifyAttendanceLocation({
     lat,
     lng,
     accuracy,
     purpose: "clock-out",
     checkpoints: rawSettings?.checkpoints || [],
+    shiftLocations: shiftProfile?.locations ?? [],
     workLocation: rawSettings?.workLocation ?? null,
     allArea: allAreaMode,
     locationUnavailable: Boolean(payload.locationUnavailable),

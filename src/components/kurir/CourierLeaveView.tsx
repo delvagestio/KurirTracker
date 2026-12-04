@@ -19,9 +19,9 @@ import {
 } from "@/lib/kurir-client-api";
 import {
   addDaysYmd,
-  buildMonthOptions,
+  buildLeaveMonthOptions,
   countDaysInclusive,
-  shiftMonthYm,
+  leaveOverlapsMonth,
   type LeaveItem,
 } from "@/lib/schedule-helpers";
 import type {
@@ -35,40 +35,6 @@ const LEAVE_TYPE_LABEL: Record<LeaveRequestType, string> = {
   sakit: "Sakit",
   cuti: "Cuti",
 };
-
-function leaveOverlapsMonth(item: LeaveItem, monthYm: string): boolean {
-  const startYm = item.startDate.slice(0, 7);
-  const endYm = item.endDate.slice(0, 7);
-  return startYm <= monthYm && endYm >= monthYm;
-}
-
-function buildLeaveMonthOptions(
-  todayYmd: string,
-  items: LeaveItem[],
-): Array<{ value: string; label: string }> {
-  const extraMonths: string[] = [];
-  for (const item of items) {
-    const startYm = item.startDate.slice(0, 7);
-    const endYm = item.endDate.slice(0, 7);
-    if (!/^\d{4}-\d{2}$/.test(startYm) || !/^\d{4}-\d{2}$/.test(endYm)) {
-      continue;
-    }
-    let cursor = startYm;
-    let guard = 0;
-    while (cursor <= endYm && guard < 24) {
-      extraMonths.push(cursor);
-      cursor = shiftMonthYm(cursor, 1);
-      guard += 1;
-    }
-  }
-  return buildMonthOptions({
-    baseYm: todayYmd.slice(0, 7),
-    minOffset: -5,
-    maxOffset: 0,
-    extraMonths,
-    descending: true,
-  });
-}
 
 interface CourierLeaveViewProps {
   user: SafeKurirUser;

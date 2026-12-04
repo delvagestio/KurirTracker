@@ -18,7 +18,10 @@ import { resolveAllAreaMode } from "@/lib/domain/user-domain";
 import { hasPermission } from "@/lib/permissions";
 import { createAuditLogEntry } from "@/services/auth.service";
 import {
+  ALL_AREA_CHECKPOINT_PROFILE_ID,
   ALL_AREA_WORK_LOCATION_PROFILE_ID,
+  DEFAULT_ALL_AREA_CHECKPOINT_PROFILE,
+  type CheckpointAreaProfileRecord,
   type CourierWorkSettings,
   type WorkLocationProfileRecord,
 } from "@/types/courier-settings";
@@ -28,7 +31,11 @@ import type {
   SafeKurirUser,
   ShiftScheduleRecord,
 } from "@/types/kurir";
-import type { WeeklyLeaveOverlay, WeeklyShiftItem } from "@/types/schedule";
+import type {
+  ShiftProfileRecord,
+  WeeklyLeaveOverlay,
+  WeeklyShiftItem,
+} from "@/types/schedule";
 import type {
   ScheduleQueryInput,
   ShiftScheduleCreateInput,
@@ -574,13 +581,36 @@ export async function getMyScheduleOverview(
     rawSettings?.workLocationProfileName ??
     (workLocation ? null : "All Area");
 
-  const workLocationIsAllArea = await resolveAllAreaMode(
-    { workLocation, workLocationProfileId },
-    (profileId) =>
-      rtdbGet<WorkLocationProfileRecord | null>(
-        `workLocationProfiles/${profileId}`,
+  const [workLocationIsAllArea, shiftProfile, rawCheckpointAreaProfiles] =
+    await Promise.all([
+      resolveAllAreaMode({ workLocation, workLocationProfileId }, (profileId) =>
+        rtdbGet<WorkLocationProfileRecord | null>(
+          `workLocationProfiles/${profileId}`,
+        ),
       ),
-  );
+      rawSettings?.shiftProfileId
+        ? rtdbGet<ShiftProfileRecord | null>(
+            `shiftProfiles/${rawSettings.shiftProfileId}`,
+          )
+        : Promise.resolve(null),
+      rawSettings?.checkpointAreaProfileIds &&
+      rawSettings.checkpointAreaProfileIds.length > 0
+        ? rtdbGet<Record<string, CheckpointAreaProfileRecord>>(
+            "checkpointAreaProfiles",
+          )
+        : Promise.resolve(null),
+    ]);
+
+  const checkpointAreaIds = rawSettings?.checkpointAreaProfileIds ?? [];
+  const checkpointAreaProfiles: CheckpointAreaProfileRecord[] =
+    checkpointAreaIds
+      .map((id) =>
+        id === ALL_AREA_CHECKPOINT_PROFILE_ID
+          ? rawCheckpointAreaProfiles?.[id] ||
+            DEFAULT_ALL_AREA_CHECKPOINT_PROFILE
+          : rawCheckpointAreaProfiles?.[id],
+      )
+      .filter((p): p is CheckpointAreaProfileRecord => Boolean(p && p.id));
 
   return {
     today: todayItem,
@@ -595,6 +625,8 @@ export async function getMyScheduleOverview(
     workLocationIsAllArea,
     workLocation,
     checkpoints: rawSettings?.checkpoints ?? [],
+    shiftLocations: shiftProfile?.locations ?? [],
+    checkpointAreaProfiles,
   };
 }
 

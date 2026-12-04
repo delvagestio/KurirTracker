@@ -3,13 +3,13 @@
 import { useState } from "react";
 import {
   AlertTriangle,
+  CheckSquare,
   Clock,
   Globe,
   KeyRound,
   MapPin,
-  Plus,
   Save,
-  Trash2,
+  Square,
   UserCog,
 } from "lucide-react";
 import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
@@ -20,8 +20,7 @@ import { VEHICLE_OPTIONS } from "@/types/kurir";
 import {
   ALL_AREA_WORK_LOCATION_PROFILE_ID,
   DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE,
-  type CheckpointPurpose,
-  type CourierCheckpoint,
+  type CheckpointAreaProfileRecord,
   type CourierWorkSettings,
   type ManagedCourierAccount,
   type WorkLocationProfileRecord,
@@ -39,6 +38,7 @@ export interface EditCourierAccountValues {
   role: "kurir" | "administrator";
   birthDate?: string | null;
   area: string;
+  workLocationProfileId?: string | null;
   vehicle: string;
   vehiclePlate?: string | null;
   dailyRate: number;
@@ -49,6 +49,7 @@ interface CourierSettingsDrawerProps {
   courier: ManagedCourierAccount;
   shiftProfiles?: ShiftProfileRecord[];
   workLocationProfiles?: WorkLocationProfileRecord[];
+  checkpointAreaProfiles?: CheckpointAreaProfileRecord[];
   saving?: boolean;
   onSaveProfile?: (
     courierId: string,
@@ -62,7 +63,6 @@ interface CourierSettingsDrawerProps {
     courierId: string,
     tempPassword: string,
   ) => Promise<void> | void;
-  onOpenSchedule?: (courierId: string) => void;
   onClose: () => void;
 }
 
@@ -70,11 +70,11 @@ export function CourierSettingsDrawer({
   courier,
   shiftProfiles = [],
   workLocationProfiles = [DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE],
+  checkpointAreaProfiles = [],
   saving = false,
   onSaveProfile,
   onSaveSettings,
   onResetPassword,
-  onOpenSchedule,
   onClose,
 }: CourierSettingsDrawerProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("schedule");
@@ -165,16 +165,10 @@ export function CourierSettingsDrawer({
       : "150",
   );
 
-  // Geofence absensi state
-  const [checkpoints, setCheckpoints] = useState<CourierCheckpoint[]>(
-    courier.settings.checkpoints,
-  );
-  const [editingCpId, setEditingCpId] = useState<string | null>(null);
-  const [newCpName, setNewCpName] = useState("");
-  const [newCpLat, setNewCpLat] = useState(locLat);
-  const [newCpLng, setNewCpLng] = useState(locLng);
-  const [newCpRadius, setNewCpRadius] = useState("100");
-  const [newCpPurpose, setNewCpPurpose] = useState<CheckpointPurpose>("both");
+  // Area checkpoint profiles assigned to this courier
+  const [checkpointAreaProfileIds, setCheckpointAreaProfileIds] = useState<
+    string[]
+  >(courier.settings.checkpointAreaProfileIds ?? []);
 
   // Temporary password reset state
   const [tempPassword, setTempPassword] = useState("");
@@ -188,70 +182,12 @@ export function CourierSettingsDrawer({
     );
   }
 
-  function handleAddCheckpoint() {
-    setError(null);
-    const parsedLat = Number.parseFloat(newCpLat);
-    const parsedLng = Number.parseFloat(newCpLng);
-    const parsedRad = Number.parseInt(newCpRadius, 10);
-    if (newCpName.trim().length < 2) {
-      setError("Nama checkpoint minimal 2 karakter.");
-      return;
-    }
-    if (
-      !Number.isFinite(parsedLat) ||
-      parsedLat < -90 ||
-      parsedLat > 90 ||
-      !Number.isFinite(parsedLng) ||
-      parsedLng < -180 ||
-      parsedLng > 180
-    ) {
-      setError("Koordinat checkpoint tidak valid.");
-      return;
-    }
-    if (!Number.isFinite(parsedRad) || parsedRad < 20 || parsedRad > 5000) {
-      setError("Radius checkpoint harus antara 20 hingga 5000 meter.");
-      return;
-    }
-
-    if (editingCpId) {
-      setCheckpoints((prev) =>
-        prev.map((item) =>
-          item.id === editingCpId
-            ? {
-                ...item,
-                name: newCpName.trim(),
-                lat: Number(parsedLat.toFixed(6)),
-                lng: Number(parsedLng.toFixed(6)),
-                radiusMeters: parsedRad,
-                purpose: newCpPurpose,
-              }
-            : item,
-        ),
-      );
-      setEditingCpId(null);
-    } else {
-      const cp: CourierCheckpoint = {
-        id: `cp-${Date.now()}`,
-        name: newCpName.trim(),
-        lat: Number(parsedLat.toFixed(6)),
-        lng: Number(parsedLng.toFixed(6)),
-        radiusMeters: parsedRad,
-        purpose: newCpPurpose,
-        active: true,
-      };
-      setCheckpoints((prev) => [...prev, cp]);
-    }
-    setNewCpName("");
-  }
-
-  function handleStartEditCheckpoint(cp: CourierCheckpoint) {
-    setEditingCpId(cp.id);
-    setNewCpName(cp.name);
-    setNewCpLat(String(cp.lat));
-    setNewCpLng(String(cp.lng));
-    setNewCpRadius(String(cp.radiusMeters));
-    setNewCpPurpose(cp.purpose);
-    setError(null);
+  function toggleCheckpointAreaProfile(profileId: string) {
+    setCheckpointAreaProfileIds((prev) =>
+      prev.includes(profileId)
+        ? prev.filter((id) => id !== profileId)
+        : [...prev, profileId],
+    );
   }
 
   async function handleSaveAll() {
@@ -335,7 +271,8 @@ export function CourierSettingsDrawer({
       defaultEndTime,
       lateToleranceMinutes: parsedTol,
       workLocation,
-      checkpoints,
+      checkpoints: courier.settings.checkpoints,
+      checkpointAreaProfileIds,
       updatedBy: "owner",
       updatedAt: new Date().toISOString(),
     });
@@ -406,6 +343,7 @@ export function CourierSettingsDrawer({
       role: accRole,
       birthDate: accBirthDate.trim() || null,
       area: cleanArea,
+      workLocationProfileId: workLocationProfileId || null,
       vehicle: accVehicle.trim(),
       vehiclePlate: accVehicle.trim() ? accVehiclePlate.trim().toUpperCase() : null,
       dailyRate: parsedRate,
@@ -479,83 +417,78 @@ export function CourierSettingsDrawer({
   return (
     <MobileBottomSheet
       title={`${courier.name} (${courier.employeeId})`}
-      eyebrow="Pengaturan Kerja Kurir"
+      eyebrow="Edit & Assign"
       onClose={onClose}
       headerExtra={
-        <div className="space-y-2.5">
-          {onOpenSchedule && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenSchedule(courier.id);
-                }}
-                className="compact-chip px-2.5 py-1 rounded-lg bg-primary-fixed/40 hover:bg-primary-fixed/70 text-on-primary-fixed-variant font-semibold transition-colors"
-              >
-                Buka Jadwal Shift →
-              </button>
-            </div>
-          )}
-
-          <div
-            role="tablist"
-            className="grid grid-cols-4 gap-1 bg-surface-container-low p-1 rounded-xl text-[11px]"
-          >
-            {(
-              [
-                { id: "account", label: "Akun", Icon: UserCog },
-                { id: "schedule", label: "Shift & Jam", Icon: Clock },
-                { id: "location", label: "Lokasi", Icon: MapPin },
-                { id: "password", label: "Sandi", Icon: KeyRound },
-              ] as const
-            ).map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === id}
-                onClick={() => {
-                  setActiveTab(id);
-                  setError(null);
-                }}
-                className={`compact-chip flex items-center justify-center gap-1 py-1.5 rounded-lg font-semibold transition-all ${
-                  activeTab === id
-                    ? "bg-primary-container text-white shadow-xs"
-                    : "text-secondary hover:text-on-surface"
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
+        <div
+          role="tablist"
+          className="grid grid-cols-4 gap-1 bg-surface-container-low p-1 rounded-xl text-[11px]"
+        >
+          {(
+            [
+              { id: "account", label: "Akun", Icon: UserCog },
+              { id: "schedule", label: "Shift & Jam", Icon: Clock },
+              { id: "location", label: "Lokasi", Icon: MapPin },
+              { id: "password", label: "Sandi", Icon: KeyRound },
+            ] as const
+          ).map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              onClick={() => {
+                setActiveTab(id);
+                setError(null);
+              }}
+              className={`compact-chip flex items-center justify-center gap-1 px-1 py-2 rounded-lg font-semibold whitespace-nowrap transition-all ${
+                activeTab === id
+                  ? "bg-primary-container text-white shadow-xs"
+                  : "text-secondary hover:text-on-surface"
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{label}</span>
+            </button>
+          ))}
         </div>
       }
       footer={
-        <div className="flex items-center gap-2">
+        activeTab === "account" ? (
+          <button
+            type="submit"
+            form="courier-account-form"
+            disabled={saving}
+            data-testid="save-courier-account-btn"
+            className="w-full min-h-10 rounded-xl bg-primary-container text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{saving ? "Menyimpan..." : "Simpan Data Akun Kurir"}</span>
+          </button>
+        ) : activeTab === "password" ? (
+          <button
+            type="submit"
+            form="courier-password-form"
+            disabled={saving}
+            className="w-full min-h-10 rounded-xl bg-primary-container text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>
+              {saving ? "Menyimpan..." : "Tetapkan Kata Sandi Sementara"}
+            </span>
+          </button>
+        ) : (
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-10 px-4 rounded-xl bg-surface-container-low text-secondary text-xs font-semibold"
+            disabled={saving}
+            onClick={() => void handleSaveAll()}
+            data-testid="save-courier-settings-btn"
+            className="w-full min-h-10 rounded-xl bg-primary-container text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60"
           >
-            Tutup
+            <Save className="w-3.5 h-3.5" />
+            <span>{saving ? "Menyimpan..." : "Simpan Pengaturan"}</span>
           </button>
-          {(activeTab === "schedule" || activeTab === "location") && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSaveAll()}
-              data-testid="save-courier-settings-btn"
-              className="flex-1 min-h-10 rounded-xl bg-primary-container text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>
-                {saving ? "Menyimpan..." : "Simpan Pengaturan"}
-              </span>
-            </button>
-          )}
-        </div>
+        )
       }
     >
       <div className="space-y-4 text-xs">
@@ -570,7 +503,11 @@ export function CourierSettingsDrawer({
           )}
 
           {activeTab === "account" && (
-            <form onSubmit={handleSaveAccount} className="space-y-3">
+            <form
+              id="courier-account-form"
+              onSubmit={handleSaveAccount}
+              className="space-y-3"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
                   <label htmlFor="acc-employee-id" className="font-semibold">
@@ -678,16 +615,56 @@ export function CourierSettingsDrawer({
               </div>
               <div className="space-y-1">
                 <label htmlFor="acc-area" className="font-semibold">
-                  Area Operasional
+                  Area Operasional (Profil Lokasi Kerja)
                 </label>
-                <input
-                  id="acc-area"
-                  type="text"
-                  required
-                  value={accArea}
-                  onChange={(e) => setAccArea(e.target.value)}
-                  className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
-                />
+                {(() => {
+                  const matchedProfile =
+                    workLocationProfiles.find(
+                      (wp) => wp.id === workLocationProfileId,
+                    ) ||
+                    workLocationProfiles.find(
+                      (wp) =>
+                        wp.name.trim().toLowerCase() ===
+                        accArea.trim().toLowerCase(),
+                    );
+                  const selectValue = matchedProfile
+                    ? matchedProfile.id
+                    : accArea.trim()
+                      ? "__legacy_manual__"
+                      : "";
+                  return (
+                    <select
+                      id="acc-area"
+                      value={selectValue}
+                      onChange={(e) => {
+                        const chosenId = e.target.value;
+                        if (chosenId === "__legacy_manual__" || !chosenId) {
+                          return;
+                        }
+                        const found = workLocationProfiles.find(
+                          (wp) => wp.id === chosenId,
+                        );
+                        if (!found) return;
+                        setAccArea(found.name);
+                        handleSelectWorkLocationProfile(found.id);
+                      }}
+                      className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                    >
+                      {!matchedProfile && accArea.trim() && (
+                        <option value="__legacy_manual__">
+                          {accArea} (Area Saat Ini)
+                        </option>
+                      )}
+                      {workLocationProfiles.map((wp) => (
+                        <option key={wp.id} value={wp.id}>
+                          {wp.isAllArea
+                            ? `${wp.name} (Bebas di mana saja)`
+                            : `${wp.name} (Radius ${wp.radiusMeters ?? 150}m)`}
+                        </option>
+                      ))}
+                    </select>
+                  );
+                })()}
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
@@ -757,15 +734,6 @@ export function CourierSettingsDrawer({
                   />
                 </div>
               </div>
-              <button
-                type="submit"
-                disabled={saving}
-                data-testid="save-courier-account-btn"
-                className="w-full h-10 rounded-xl bg-primary-container text-white font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>{saving ? "Menyimpan..." : "Simpan Data Akun Kurir"}</span>
-              </button>
             </form>
           )}
 
@@ -1027,178 +995,106 @@ export function CourierSettingsDrawer({
               </div>
               )}
 
-              {/* Checkpoints List */}
+              {/* Assigned Area Checkpoint Profiles */}
               <div className="space-y-2.5">
-                <p className="font-bold text-on-surface">
-                  Daftar Checkpoint Absensi ({checkpoints.length})
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-on-surface">
+                    Area Checkpoint ({checkpointAreaProfileIds.length} dipilih)
+                  </p>
+                  <span className="text-[10px] text-secondary">
+                    Kelola profil baru di tab Checkpoint
+                  </span>
+                </div>
 
-                {checkpoints.length === 0 ? (
-                  <p className="text-secondary p-3 rounded-xl bg-surface-container-low">
-                    Belum ada checkpoint. Absensi berjalan tanpa verifikasi
-                    radius sampai checkpoint ditambahkan.
+                {checkpointAreaProfiles.length === 0 ? (
+                  <p className="text-secondary p-3 rounded-xl bg-surface-container-low text-[11px] leading-relaxed">
+                    Belum ada Profil Area Checkpoint. Tambahkan terlebih dahulu
+                    di tab <strong>Checkpoint</strong> bila kurir perlu
+                    dibatasi zona checkpoint-nya.
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {checkpoints.map((cp) => (
-                      <div
-                        key={cp.id}
-                        className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
-                          cp.active
-                            ? "bg-surface-container-lowest border-surface-variant/70"
-                            : "bg-surface-container-low/50 border-dashed border-surface-variant opacity-70"
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <p className="font-semibold text-on-surface truncate">
-                            {cp.name}
-                          </p>
-                          <p className="text-[11px] text-secondary font-mono">
-                            {formatCoordPair(cp.lat, cp.lng, 4)} · radius{" "}
-                            {cp.radiusMeters}m · {cp.purpose}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleStartEditCheckpoint(cp)}
-                            className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-surface-container-low hover:bg-surface-container text-on-surface border border-surface-variant"
-                          >
-                            Ubah
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCheckpoints((prev) =>
-                                prev.map((item) =>
-                                  item.id === cp.id
-                                    ? { ...item, active: !item.active }
-                                    : item,
-                                ),
-                              )
-                            }
-                            className={`px-2 py-1 rounded-lg text-[10px] font-semibold border ${
-                              cp.active
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                : "bg-slate-100 text-slate-600 border-slate-200"
-                            }`}
-                          >
-                            {cp.active ? "Aktif" : "Nonaktif"}
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Hapus checkpoint ${cp.name}`}
-                            onClick={() =>
-                              setCheckpoints((prev) =>
-                                prev.filter((item) => item.id !== cp.id),
-                              )
-                            }
-                            className="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 flex items-center justify-center"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                    {checkpointAreaProfiles.map((areaProfile) => {
+                      const checked = checkpointAreaProfileIds.includes(
+                        areaProfile.id,
+                      );
+                      return (
+                        <button
+                          key={areaProfile.id}
+                          type="button"
+                          role="checkbox"
+                          aria-checked={checked}
+                          onClick={() =>
+                            toggleCheckpointAreaProfile(areaProfile.id)
+                          }
+                          className={`w-full text-left p-3 rounded-xl border flex items-start gap-2.5 transition-colors ${
+                            checked
+                              ? "bg-primary-fixed/35 border-primary/40"
+                              : "bg-surface-container-lowest border-surface-variant/70 hover:bg-surface-container-low"
+                          }`}
+                        >
+                          {checked ? (
+                            <CheckSquare className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                          ) : (
+                            <Square className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-semibold text-on-surface truncate">
+                                {areaProfile.name}
+                              </p>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                  areaProfile.isAllArea
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-surface-container text-secondary"
+                                }`}
+                              >
+                                {areaProfile.isAllArea
+                                  ? "All Area"
+                                  : `${areaProfile.radiusMeters ?? 0}m`}
+                              </span>
+                            </div>
+                            {!areaProfile.isAllArea &&
+                              areaProfile.lat != null &&
+                              areaProfile.lng != null && (
+                                <p className="text-[11px] text-secondary font-mono mt-0.5">
+                                  {formatCoordPair(
+                                    areaProfile.lat,
+                                    areaProfile.lng,
+                                    4,
+                                  )}
+                                </p>
+                              )}
+                            {areaProfile.description && (
+                              <p className="text-[11px] text-secondary mt-0.5 line-clamp-1">
+                                {areaProfile.description}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
-                {/* Add / Edit Checkpoint Form */}
-                <div className="p-3.5 rounded-xl bg-surface-container-low border border-surface-variant/60 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-semibold text-on-surface">
-                      {editingCpId
-                        ? "Ubah Checkpoint"
-                        : "Tambah Checkpoint Baru"}
+                {checkpointAreaProfileIds.length === 0 &&
+                  checkpointAreaProfiles.length > 0 && (
+                    <p className="text-[11px] text-secondary px-1">
+                      Tidak ada area yang dipilih = kurir bebas merekam
+                      checkpoint di lokasi mana saja.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNewCpLat(locLat);
-                        setNewCpLng(locLng);
-                        setNewCpRadius(locRadius);
-                      }}
-                      className="text-[10px] font-semibold text-primary hover:underline"
-                    >
-                      Salin dari Lokasi Utama
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={newCpName}
-                    onChange={(e) => setNewCpName(e.target.value)}
-                    placeholder="Nama checkpoint (mis. Gerbang Gudang Utara)"
-                    className="w-full h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant"
-                  />
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      aria-label="Latitude checkpoint baru"
-                      value={newCpLat}
-                      onChange={(e) => setNewCpLat(e.target.value)}
-                      placeholder="Lat"
-                      className="h-9 px-2.5 rounded-xl bg-surface-container-lowest border border-surface-variant font-mono"
-                    />
-                    <input
-                      type="text"
-                      aria-label="Longitude checkpoint baru"
-                      value={newCpLng}
-                      onChange={(e) => setNewCpLng(e.target.value)}
-                      placeholder="Lng"
-                      className="h-9 px-2.5 rounded-xl bg-surface-container-lowest border border-surface-variant font-mono"
-                    />
-                    <input
-                      type="number"
-                      aria-label="Radius checkpoint baru"
-                      min={20}
-                      max={5000}
-                      value={newCpRadius}
-                      onChange={(e) => setNewCpRadius(e.target.value)}
-                      placeholder="Radius m"
-                      className="h-9 px-2.5 rounded-xl bg-surface-container-lowest border border-surface-variant"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <select
-                      aria-label="Keperluan checkpoint"
-                      value={newCpPurpose}
-                      onChange={(e) =>
-                        setNewCpPurpose(e.target.value as CheckpointPurpose)
-                      }
-                      className="flex-1 h-9 px-2.5 rounded-xl bg-surface-container-lowest border border-surface-variant font-semibold"
-                    >
-                      <option value="both">Clock-In &amp; Clock-Out</option>
-                      <option value="clock-in">Khusus Clock-In</option>
-                      <option value="clock-out">Khusus Clock-Out</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={handleAddCheckpoint}
-                      className="inline-flex items-center gap-1 h-9 px-3 rounded-xl bg-primary-container text-white font-semibold"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      {editingCpId ? "Perbarui" : "Tambah"}
-                    </button>
-                    {editingCpId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingCpId(null);
-                          setNewCpName("");
-                        }}
-                        className="h-9 px-2.5 rounded-xl bg-surface-container-lowest border border-surface-variant text-secondary font-semibold"
-                      >
-                        Batal
-                      </button>
-                    )}
-                  </div>
-                </div>
+                  )}
               </div>
             </div>
           )}
 
           {activeTab === "password" && (
-            <form onSubmit={handleApplyTempPassword} className="space-y-3">
+            <form
+              id="courier-password-form"
+              onSubmit={handleApplyTempPassword}
+              className="space-y-3"
+            >
               <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 leading-relaxed">
                 Gunakan fitur ini bila kurir lupa kata sandi dan tidak memiliki
                 email aktif. Kurir akan diminta mengganti kata sandi setelah
@@ -1217,12 +1113,6 @@ export function CourierSettingsDrawer({
                   className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
                 />
               </div>
-              <button
-                type="submit"
-                className="w-full h-10 rounded-xl bg-primary-container text-white font-semibold hover:opacity-95"
-              >
-                Tetapkan Kata Sandi Sementara
-              </button>
             </form>
           )}
       </div>

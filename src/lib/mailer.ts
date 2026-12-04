@@ -54,7 +54,7 @@ function buildResetEmailContent(input: SendPasswordResetEmailInput): {
     .replace(/>/g, "&gt;");
 
   const html = `
-    <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f172a">
+    <div style="font-family:'Google Sans',Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f172a">
       <h2 style="margin:0 0 12px;color:#0f766e">Reset Kata Sandi KurirTracker</h2>
       <p style="margin:0 0 12px;line-height:1.5">Halo <strong>${safeName}</strong>,</p>
       <p style="margin:0 0 16px;line-height:1.5">Gunakan kode berikut untuk mengatur ulang kata sandi akun Anda:</p>

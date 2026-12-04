@@ -7,12 +7,31 @@ import {
 } from "@/lib/firebase-rtdb";
 import { hasPermission } from "@/lib/permissions";
 import { createAuditLogEntry } from "@/services/auth.service";
+import type { ShiftLocationRule } from "@/types/courier-settings";
 import type { SafeKurirUser } from "@/types/kurir";
 import type { ShiftProfileRecord } from "@/types/schedule";
 import type {
   CreateShiftProfileInput,
   UpdateShiftProfileInput,
 } from "@/validators/kurir";
+
+function normalizeShiftLocations(
+  rawLocations: CreateShiftProfileInput["locations"] | ShiftLocationRule[] | undefined,
+): ShiftLocationRule[] {
+  if (!Array.isArray(rawLocations)) return [];
+  return rawLocations.map((loc, idx) => ({
+    id:
+      loc.id && loc.id.trim().length > 0
+        ? loc.id.trim()
+        : `sloc_${Date.now().toString(36)}_${idx + 1}`,
+    name: loc.name.trim(),
+    lat: Number(Number(loc.lat).toFixed(6)),
+    lng: Number(Number(loc.lng).toFixed(6)),
+    radiusMeters: Math.round(Number(loc.radiusMeters) || 150),
+    purpose: loc.purpose || "both",
+    workLocationProfileId: loc.workLocationProfileId ?? null,
+  }));
+}
 
 export async function listShiftProfiles(
   actor: SafeKurirUser,
@@ -65,6 +84,7 @@ export async function createShiftProfile(
         : [1, 2, 3, 4, 5, 6],
     description: input.description?.trim() || null,
     workLocation: input.workLocation ?? null,
+    locations: normalizeShiftLocations(input.locations),
     createdBy: actor.id,
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -143,6 +163,10 @@ export async function updateShiftProfile(
       input.workLocation !== undefined
         ? input.workLocation
         : (existing.workLocation ?? null),
+    locations:
+      input.locations !== undefined
+        ? normalizeShiftLocations(input.locations)
+        : (existing.locations ?? []),
     updatedAt: nowIso,
   };
 

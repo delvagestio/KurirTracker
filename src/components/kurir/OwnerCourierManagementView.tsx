@@ -8,6 +8,7 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  Flag,
   Loader2,
   MapPin,
   Pencil,
@@ -21,6 +22,10 @@ import {
   UserX,
 } from "lucide-react";
 import {
+  CheckpointAreaProfilesTab,
+  type CheckpointAreaFormPayload,
+} from "@/components/kurir/CheckpointAreaProfilesTab";
+import {
   CourierSettingsDrawer,
   type EditCourierAccountValues,
 } from "@/components/kurir/CourierSettingsDrawer";
@@ -29,6 +34,7 @@ import {
   OwnerCreateCourierModal,
   type CreateCourierFormValues,
 } from "@/components/kurir/OwnerCreateCourierModal";
+import { WorkLocationMapPicker } from "@/components/kurir/WorkLocationMapPicker";
 import {
   WorkLocationProfilesTab,
   type WorkLocationProfileFormPayload,
@@ -41,12 +47,27 @@ import {
 } from "@/lib/kurir-client-api";
 import { WORK_DAY_OPTIONS } from "@/lib/schedule-helpers";
 import {
+  DEFAULT_ALL_AREA_CHECKPOINT_PROFILE,
   DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE,
+  type CheckpointAreaProfileRecord,
+  type CheckpointPurpose,
   type CourierWorkSettings,
   type ManagedCourierAccount,
+  type ShiftLocationRule,
   type WorkLocationProfileRecord,
 } from "@/types/courier-settings";
 import type { ShiftProfileRecord } from "@/types/schedule";
+
+interface ShiftLocationDraft {
+  id: string;
+  name: string;
+  lat: string;
+  lng: string;
+  radiusMeters: string;
+  purpose: CheckpointPurpose;
+  workLocationProfileId?: string | null;
+  showMap?: boolean;
+}
 
 function formatWorkDaysShort(days: number[]): string {
   if (days.length === 0) return "Belum diatur";
@@ -57,21 +78,22 @@ function formatWorkDaysShort(days: number[]): string {
 
 interface OwnerCourierManagementViewProps {
   onBack?: () => void;
-  onOpenCourierSchedule?: (courierId: string) => void;
 }
 
 export function OwnerCourierManagementView({
   onBack,
-  onOpenCourierSchedule,
 }: OwnerCourierManagementViewProps) {
   const [sectionTab, setSectionTab] = useState<
-    "couriers" | "shift-profiles" | "work-locations"
+    "couriers" | "shift-profiles" | "work-locations" | "checkpoint-areas"
   >("couriers");
   const [couriers, setCouriers] = useState<ManagedCourierAccount[]>([]);
   const [shiftProfiles, setShiftProfiles] = useState<ShiftProfileRecord[]>([]);
   const [workLocationProfiles, setWorkLocationProfiles] = useState<
     WorkLocationProfileRecord[]
   >([DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE]);
+  const [checkpointAreaProfiles, setCheckpointAreaProfiles] = useState<
+    CheckpointAreaProfileRecord[]
+  >([DEFAULT_ALL_AREA_CHECKPOINT_PROFILE]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -97,10 +119,7 @@ export function OwnerCourierManagementView({
   const [spTolerance, setSpTolerance] = useState("15");
   const [spWorkDays, setSpWorkDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
   const [spDesc, setSpDesc] = useState("");
-  const [spLocName, setSpLocName] = useState("");
-  const [spLocLat, setSpLocLat] = useState("");
-  const [spLocLng, setSpLocLng] = useState("");
-  const [spLocRadius, setSpLocRadius] = useState("200");
+  const [spLocations, setSpLocations] = useState<ShiftLocationDraft[]>([]);
 
   const loadAll = useCallback(async (silent = false) => {
     if (!silent) {
@@ -108,10 +127,11 @@ export function OwnerCourierManagementView({
       setErrorMsg(null);
     }
     try {
-      const [courierRes, profileRes, workLocRes] = await Promise.all([
+      const [courierRes, profileRes, workLocRes, cpAreaRes] = await Promise.all([
         kurirApi.managedCouriers(true),
         kurirApi.shiftProfiles(),
         kurirApi.workLocationProfiles(),
+        kurirApi.checkpointAreaProfiles(),
       ]);
       setCouriers(courierRes.couriers);
       setShiftProfiles(profileRes.profiles);
@@ -119,6 +139,11 @@ export function OwnerCourierManagementView({
         workLocRes.profiles.length > 0
           ? workLocRes.profiles
           : [DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE],
+      );
+      setCheckpointAreaProfiles(
+        cpAreaRes.profiles && cpAreaRes.profiles.length > 0
+          ? cpAreaRes.profiles
+          : [DEFAULT_ALL_AREA_CHECKPOINT_PROFILE],
       );
     } catch (err) {
       if (!silent) {
@@ -139,11 +164,13 @@ export function OwnerCourierManagementView({
     let active = true;
     async function init() {
       try {
-        const [courierRes, profileRes, workLocRes] = await Promise.all([
-          kurirApi.managedCouriers(true),
-          kurirApi.shiftProfiles(),
-          kurirApi.workLocationProfiles(),
-        ]);
+        const [courierRes, profileRes, workLocRes, cpAreaRes] =
+          await Promise.all([
+            kurirApi.managedCouriers(true),
+            kurirApi.shiftProfiles(),
+            kurirApi.workLocationProfiles(),
+            kurirApi.checkpointAreaProfiles(),
+          ]);
         if (!active) return;
         setCouriers(courierRes.couriers);
         setShiftProfiles(profileRes.profiles);
@@ -152,6 +179,11 @@ export function OwnerCourierManagementView({
             ? workLocRes.profiles
             : [DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE],
         );
+        setCheckpointAreaProfiles(
+        cpAreaRes.profiles && cpAreaRes.profiles.length > 0
+          ? cpAreaRes.profiles
+          : [DEFAULT_ALL_AREA_CHECKPOINT_PROFILE],
+      );
       } catch (err) {
         if (!active) return;
         setErrorMsg(
@@ -193,6 +225,9 @@ export function OwnerCourierManagementView({
         email: values.email,
         phone: values.phone,
         area: values.area,
+        workLocationProfileId: values.workLocationProfileId ?? null,
+        workLocationProfileName: values.workLocationProfileName ?? null,
+        workLocation: values.workLocation ?? null,
         vehicle: values.vehicle,
         dailyRate: values.dailyRate,
         invoicingRate: values.invoicingRate ?? null,
@@ -219,15 +254,50 @@ export function OwnerCourierManagementView({
     setSaving(true);
     setErrorMsg(null);
     try {
-      const res = await kurirApi.updateCourierProfile(courierId, values);
+      const { workLocationProfileId, ...profilePayload } = values;
+      let updatedCourier = (
+        await kurirApi.updateCourierProfile(courierId, profilePayload)
+      ).courier;
+
+      const selectedWorkProfile = workLocationProfileId
+        ? workLocationProfiles.find((wp) => wp.id === workLocationProfileId)
+        : undefined;
+      if (
+        selectedWorkProfile &&
+        updatedCourier.settings.workLocationProfileId !== selectedWorkProfile.id
+      ) {
+        const syncedLocation =
+          !selectedWorkProfile.isAllArea &&
+          typeof selectedWorkProfile.lat === "number" &&
+          typeof selectedWorkProfile.lng === "number" &&
+          typeof selectedWorkProfile.radiusMeters === "number"
+            ? {
+                name: selectedWorkProfile.name,
+                lat: selectedWorkProfile.lat,
+                lng: selectedWorkProfile.lng,
+                radiusMeters: selectedWorkProfile.radiusMeters,
+              }
+            : null;
+        updatedCourier = (
+          await kurirApi.updateCourierSettings(courierId, {
+            workLocationProfileId: selectedWorkProfile.id,
+            workLocationProfileName: selectedWorkProfile.name,
+            workLocation: syncedLocation,
+          })
+        ).courier;
+      }
+
       setCouriers((prev) =>
         prev.map((c) =>
           c.id === courierId
-            ? { ...res.courier, activeShift: res.courier.activeShift ?? c.activeShift }
+            ? {
+                ...updatedCourier,
+                activeShift: updatedCourier.activeShift ?? c.activeShift,
+              }
             : c,
         ),
       );
-      setFeedback(`Data akun ${res.courier.name} berhasil diperbarui.`);
+      setFeedback(`Data akun ${updatedCourier.name} berhasil diperbarui.`);
       setEditingCourierId(null);
     } catch (err) {
       setErrorMsg(
@@ -256,6 +326,7 @@ export function OwnerCourierManagementView({
         lateToleranceMinutes: nextSettings.lateToleranceMinutes,
         workLocation: nextSettings.workLocation,
         checkpoints: nextSettings.checkpoints,
+        checkpointAreaProfileIds: nextSettings.checkpointAreaProfileIds ?? [],
       });
       setCouriers((prev) =>
         prev.map((c) =>
@@ -360,10 +431,7 @@ export function OwnerCourierManagementView({
     setSpTolerance("15");
     setSpWorkDays([1, 2, 3, 4, 5, 6]);
     setSpDesc("");
-    setSpLocName("");
-    setSpLocLat("");
-    setSpLocLng("");
-    setSpLocRadius("200");
+    setSpLocations([]);
   }
 
   function openCreateShiftProfile() {
@@ -379,18 +447,52 @@ export function OwnerCourierManagementView({
     setSpTolerance(String(sp.toleranceMinutes));
     setSpWorkDays(sp.workDays);
     setSpDesc(sp.description || "");
-    if (sp.workLocation) {
-      setSpLocName(sp.workLocation.name);
-      setSpLocLat(String(sp.workLocation.lat));
-      setSpLocLng(String(sp.workLocation.lng));
-      setSpLocRadius(String(sp.workLocation.radiusMeters));
+    if (sp.locations && sp.locations.length > 0) {
+      setSpLocations(
+        sp.locations.map((loc) => ({
+          id: loc.id,
+          name: loc.name,
+          lat: String(loc.lat),
+          lng: String(loc.lng),
+          radiusMeters: String(loc.radiusMeters),
+          purpose: loc.purpose,
+          workLocationProfileId: loc.workLocationProfileId ?? null,
+          showMap: false,
+        })),
+      );
+    } else if (sp.workLocation) {
+      setSpLocations([
+        {
+          id: `loc-${sp.id}-default`,
+          name: sp.workLocation.name,
+          lat: String(sp.workLocation.lat),
+          lng: String(sp.workLocation.lng),
+          radiusMeters: String(sp.workLocation.radiusMeters),
+          purpose: "both",
+          workLocationProfileId: null,
+          showMap: false,
+        },
+      ]);
     } else {
-      setSpLocName("");
-      setSpLocLat("");
-      setSpLocLng("");
-      setSpLocRadius("200");
+      setSpLocations([]);
     }
     setShowShiftForm(true);
+  }
+
+  function handleAddShiftLocation() {
+    setSpLocations((prev) => [
+      ...prev,
+      {
+        id: `shloc-${Date.now()}-${prev.length + 1}`,
+        name: "",
+        lat: "-6.2088",
+        lng: "106.8456",
+        radiusMeters: "200",
+        purpose: "both",
+        workLocationProfileId: null,
+        showMap: false,
+      },
+    ]);
   }
 
   async function handleSaveShiftProfile(e: React.FormEvent) {
@@ -415,11 +517,19 @@ export function OwnerCourierManagementView({
       return;
     }
 
-    let workLocation: ShiftProfileRecord["workLocation"] = null;
-    if (spLocName.trim()) {
-      const lat = Number.parseFloat(spLocLat);
-      const lng = Number.parseFloat(spLocLng);
-      const radiusMeters = Number.parseInt(spLocRadius, 10);
+    const validatedLocations: ShiftLocationRule[] = [];
+    for (let idx = 0; idx < spLocations.length; idx += 1) {
+      const item = spLocations[idx];
+      const trimmedName = item.name.trim();
+      if (trimmedName.length < 2) {
+        setErrorMsg(
+          `Nama lokasi ke-${idx + 1} pada Profil Shift minimal 2 karakter.`,
+        );
+        return;
+      }
+      const lat = Number.parseFloat(item.lat);
+      const lng = Number.parseFloat(item.lng);
+      const radiusMeters = Number.parseInt(item.radiusMeters, 10);
       if (
         !Number.isFinite(lat) ||
         lat < -90 ||
@@ -431,15 +541,20 @@ export function OwnerCourierManagementView({
         radiusMeters < 20 ||
         radiusMeters > 5000
       ) {
-        setErrorMsg("Koordinat atau radius lokasi profil shift tidak valid.");
+        setErrorMsg(
+          `Koordinat atau radius lokasi "${trimmedName}" tidak valid (radius 20-5000m).`,
+        );
         return;
       }
-      workLocation = {
-        name: spLocName.trim(),
+      validatedLocations.push({
+        id: item.id,
+        name: trimmedName,
         lat: Number(lat.toFixed(6)),
         lng: Number(lng.toFixed(6)),
         radiusMeters,
-      };
+        purpose: item.purpose,
+        workLocationProfileId: item.workLocationProfileId ?? null,
+      });
     }
 
     const payload = {
@@ -449,7 +564,8 @@ export function OwnerCourierManagementView({
       toleranceMinutes: tol,
       workDays: spWorkDays,
       description: spDesc.trim() || null,
-      workLocation,
+      workLocation: null,
+      locations: validatedLocations,
     };
 
     setSaving(true);
@@ -567,6 +683,93 @@ export function OwnerCourierManagementView({
     }
   }
 
+  async function handleCreateCheckpointAreaProfile(
+    payload: CheckpointAreaFormPayload,
+  ): Promise<boolean> {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const res = await kurirApi.createCheckpointAreaProfile(payload);
+      setCheckpointAreaProfiles((prev) => [...prev, res.profile]);
+      setFeedback(
+        `Area Checkpoint "${res.profile.name}" berhasil ditambahkan.`,
+      );
+      return true;
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Gagal menambahkan area checkpoint.",
+      );
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUpdateCheckpointAreaProfile(
+    profileId: string,
+    payload: CheckpointAreaFormPayload,
+  ): Promise<boolean> {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const res = await kurirApi.updateCheckpointAreaProfile(
+        profileId,
+        payload,
+      );
+      setCheckpointAreaProfiles((prev) =>
+        prev.map((item) => (item.id === profileId ? res.profile : item)),
+      );
+      setFeedback(
+        `Area Checkpoint "${res.profile.name}" berhasil diperbarui.`,
+      );
+      return true;
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Gagal memperbarui area checkpoint.",
+      );
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteCheckpointAreaProfile(
+    profile: CheckpointAreaProfileRecord,
+  ): Promise<void> {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await kurirApi.deleteCheckpointAreaProfile(profile.id);
+      setCheckpointAreaProfiles((prev) =>
+        prev.filter((item) => item.id !== profile.id),
+      );
+      setCouriers((prev) =>
+        prev.map((c) => ({
+          ...c,
+          settings: {
+            ...c.settings,
+            checkpointAreaProfileIds: (
+              c.settings.checkpointAreaProfileIds ?? []
+            ).filter((id) => id !== profile.id),
+          },
+        })),
+      );
+      setFeedback(`Area Checkpoint "${profile.name}" berhasil dihapus.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Gagal menghapus area checkpoint.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const counts = useMemo(
     () => ({
       all: couriers.length,
@@ -619,46 +822,59 @@ export function OwnerCourierManagementView({
       </section>
 
       <div className="w-full px-4 -mt-5 relative z-20 space-y-4">
-      {/* Section Switcher: Akun Kurir vs Profil Shift vs Lokasi Kerja */}
-      <div className="grid grid-cols-3 rounded-2xl bg-surface-container-lowest border border-surface-variant/60 p-1.5 gap-1 shadow-sm">
+      {/* Section Switcher: 4 Tab Sejajar 1 Baris (Akun Kurir | Profil Shift | Lokasi Kerja | Area Checkpoint) */}
+      <div className="grid grid-cols-4 rounded-2xl bg-surface-container-lowest border border-surface-variant/60 p-1 gap-1 shadow-sm">
         <button
           type="button"
           data-testid="owner-tab-couriers"
           onClick={() => setSectionTab("couriers")}
-          className={`flex items-center justify-center gap-1 px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all ${
+          className={`flex flex-col items-center justify-center gap-1 px-1 py-2 rounded-xl text-[10px] sm:text-xs font-semibold leading-tight text-center transition-all ${
             sectionTab === "couriers"
               ? "bg-primary-container text-white shadow-xs"
               : "text-secondary hover:text-on-surface"
           }`}
         >
-          <UserCog className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span className="truncate">Akun Kurir</span>
+          <UserCog className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full">Akun Kurir</span>
         </button>
         <button
           type="button"
           data-testid="owner-tab-shift-profiles"
           onClick={() => setSectionTab("shift-profiles")}
-          className={`flex items-center justify-center gap-1 px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all ${
+          className={`flex flex-col items-center justify-center gap-1 px-1 py-2 rounded-xl text-[10px] sm:text-xs font-semibold leading-tight text-center transition-all ${
             sectionTab === "shift-profiles"
               ? "bg-primary-container text-white shadow-xs"
               : "text-secondary hover:text-on-surface"
           }`}
         >
-          <CalendarClock className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span className="truncate">Profil Shift ({shiftProfiles.length})</span>
+          <CalendarClock className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full">Profil Shift</span>
         </button>
         <button
           type="button"
           data-testid="owner-tab-work-locations"
           onClick={() => setSectionTab("work-locations")}
-          className={`flex items-center justify-center gap-1 px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all ${
+          className={`flex flex-col items-center justify-center gap-1 px-1 py-2 rounded-xl text-[10px] sm:text-xs font-semibold leading-tight text-center transition-all ${
             sectionTab === "work-locations"
               ? "bg-primary-container text-white shadow-xs"
               : "text-secondary hover:text-on-surface"
           }`}
         >
-          <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span className="truncate">Lokasi Kerja</span>
+          <MapPin className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full">Lokasi Kerja</span>
+        </button>
+        <button
+          type="button"
+          data-testid="owner-tab-checkpoint-areas"
+          onClick={() => setSectionTab("checkpoint-areas")}
+          className={`flex flex-col items-center justify-center gap-1 px-1 py-2 rounded-xl text-[10px] sm:text-xs font-semibold leading-tight text-center transition-all ${
+            sectionTab === "checkpoint-areas"
+              ? "bg-primary-container text-white shadow-xs"
+              : "text-secondary hover:text-on-surface"
+          }`}
+        >
+          <Flag className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full">Checkpoint</span>
         </button>
       </div>
 
@@ -755,8 +971,8 @@ export function OwnerCourierManagementView({
           ) : (
             <section className="grid grid-cols-1 gap-3.5">
               {filteredCouriers.map((courier) => {
-                const activeCheckpoints = courier.settings.checkpoints.filter(
-                  (cp) => cp.active,
+                const assignedCheckpointAreasCount = (
+                  courier.settings.checkpointAreaProfileIds ?? []
                 ).length;
                 const todayYmd = getTodayYmdClient();
                 const shift = courier.activeShift ?? null;
@@ -907,15 +1123,18 @@ export function OwnerCourierManagementView({
                       <div className="space-y-0.5">
                         <p className="text-secondary flex items-center gap-1">
                           <MapPin className="w-3 h-3 text-primary" />
-                          Lokasi &amp; Checkpoint
+                          Lokasi &amp; Area Checkpoint
                         </p>
                         <p className="font-semibold text-on-surface truncate">
                           {courier.settings.workLocation?.name ||
                             courier.settings.workLocationProfileName ||
+                            courier.area ||
                             "All Area"}
                         </p>
                         <p className="text-[10px] text-secondary">
-                          {activeCheckpoints} checkpoint aktif
+                          {assignedCheckpointAreasCount > 0
+                            ? `${assignedCheckpointAreasCount} area checkpoint`
+                            : "Semua area checkpoint"}
                         </p>
                       </div>
                     </div>
@@ -960,7 +1179,7 @@ export function OwnerCourierManagementView({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container-low hover:bg-primary-container hover:text-white text-primary text-xs font-semibold transition-colors"
                       >
                         <Settings2 className="w-3.5 h-3.5" />
-                        Edit &amp; Lokasi
+                        Edit &amp; Assign
                       </button>
                     </div>
                   </article>
@@ -1113,47 +1332,259 @@ export function OwnerCourierManagementView({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-surface-container-low border border-surface-variant/60 space-y-2.5">
-                <p className="font-semibold text-on-surface flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-primary" />
-                  Area Penempatan Geo-Tagging Bawaan (Opsional)
-                </p>
-                <div className="grid grid-cols-1 gap-2">
-                  <input
-                    id="sp-loc-name"
-                    type="text"
-                    value={spLocName}
-                    onChange={(e) => setSpLocName(e.target.value)}
-                    placeholder="Nama Hub (mis. Hub Tendean)"
-                    className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant"
-                  />
-                  <input
-                    id="sp-loc-lat"
-                    type="text"
-                    value={spLocLat}
-                    onChange={(e) => setSpLocLat(e.target.value)}
-                    placeholder="Latitude"
-                    className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant font-mono"
-                  />
-                  <input
-                    id="sp-loc-lng"
-                    type="text"
-                    value={spLocLng}
-                    onChange={(e) => setSpLocLng(e.target.value)}
-                    placeholder="Longitude"
-                    className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant font-mono"
-                  />
-                  <input
-                    id="sp-loc-rad"
-                    type="number"
-                    min={20}
-                    max={5000}
-                    value={spLocRadius}
-                    onChange={(e) => setSpLocRadius(e.target.value)}
-                    placeholder="Radius (m)"
-                    className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant font-semibold"
-                  />
+              <div className="p-3.5 rounded-xl bg-surface-container-low border border-surface-variant/60 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-on-surface flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-primary" />
+                      Lokasi Clock-In &amp; Clock-Out (Opsional)
+                    </p>
+                    <p className="text-[11px] text-secondary mt-0.5">
+                      Tambahkan titik lokasi berbeda untuk Clock-In dan Clock-Out
+                      tanpa batasan jumlah.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddShiftLocation}
+                    data-testid="add-shift-location-btn"
+                    className="h-9 px-3 rounded-xl bg-primary-container text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambahkan Lokasi</span>
+                  </button>
                 </div>
+
+                {spLocations.length === 0 ? (
+                  <p className="text-[11px] text-secondary bg-surface-container-lowest rounded-xl px-3 py-2.5 border border-dashed border-surface-variant">
+                    Belum ada lokasi khusus di shift ini. Kurir akan mengikuti
+                    Lokasi Kerja / Area Operasional masing-masing.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {spLocations.map((loc, idx) => (
+                      <div
+                        key={loc.id}
+                        className="rounded-xl bg-surface-container-lowest border border-surface-variant/70 p-3 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-primary">
+                            Lokasi #{idx + 1}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSpLocations((prev) =>
+                                  prev.map((row) =>
+                                    row.id === loc.id
+                                      ? { ...row, showMap: !row.showMap }
+                                      : row,
+                                  ),
+                                )
+                              }
+                              className="px-2 py-1 rounded-lg bg-surface-container-low text-[10px] font-semibold text-primary border border-surface-variant"
+                            >
+                              {loc.showMap ? "Tutup Peta" : "Pilih di Peta"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSpLocations((prev) =>
+                                  prev.filter((row) => row.id !== loc.id),
+                                )
+                              }
+                              className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 text-[10px] font-semibold border border-rose-200"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <select
+                            aria-label={`Ambil dari Lokasi Kerja untuk lokasi #${idx + 1}`}
+                            value={loc.workLocationProfileId || ""}
+                            onChange={(e) => {
+                              const pickedId = e.target.value;
+                              if (!pickedId) {
+                                setSpLocations((prev) =>
+                                  prev.map((row) =>
+                                    row.id === loc.id
+                                      ? { ...row, workLocationProfileId: null }
+                                      : row,
+                                  ),
+                                );
+                                return;
+                              }
+                              const profile = workLocationProfiles.find(
+                                (wp) => wp.id === pickedId,
+                              );
+                              if (!profile) return;
+                              setSpLocations((prev) =>
+                                prev.map((row) =>
+                                  row.id === loc.id
+                                    ? {
+                                        ...row,
+                                        workLocationProfileId: profile.id,
+                                        name: profile.name,
+                                        lat:
+                                          typeof profile.lat === "number"
+                                            ? String(profile.lat)
+                                            : row.lat,
+                                        lng:
+                                          typeof profile.lng === "number"
+                                            ? String(profile.lng)
+                                            : row.lng,
+                                        radiusMeters:
+                                          typeof profile.radiusMeters === "number"
+                                            ? String(profile.radiusMeters)
+                                            : row.radiusMeters,
+                                      }
+                                    : row,
+                                ),
+                              );
+                            }}
+                            className="h-9 px-2.5 rounded-xl bg-surface-container-low border border-surface-variant text-xs font-medium"
+                          >
+                            <option value="">
+                              -- Isi Manual / Pilih Profil Lokasi --
+                            </option>
+                            {workLocationProfiles
+                              .filter(
+                                (wp) =>
+                                  !wp.isAllArea &&
+                                  typeof wp.lat === "number" &&
+                                  typeof wp.lng === "number",
+                              )
+                              .map((wp) => (
+                                <option key={wp.id} value={wp.id}>
+                                  {wp.name} ({wp.radiusMeters ?? 150}m)
+                                </option>
+                              ))}
+                          </select>
+
+                          <select
+                            aria-label={`Keperluan lokasi #${idx + 1}`}
+                            value={loc.purpose}
+                            onChange={(e) =>
+                              setSpLocations((prev) =>
+                                prev.map((row) =>
+                                  row.id === loc.id
+                                    ? {
+                                        ...row,
+                                        purpose: e.target
+                                          .value as CheckpointPurpose,
+                                      }
+                                    : row,
+                                ),
+                              )
+                            }
+                            className="h-9 px-2.5 rounded-xl bg-surface-container-low border border-surface-variant text-xs font-semibold"
+                          >
+                            <option value="both">Clock-In &amp; Clock-Out</option>
+                            <option value="clock-in">Khusus Clock-In</option>
+                            <option value="clock-out">Khusus Clock-Out</option>
+                          </select>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={loc.name}
+                          onChange={(e) =>
+                            setSpLocations((prev) =>
+                              prev.map((row) =>
+                                row.id === loc.id
+                                  ? { ...row, name: e.target.value }
+                                  : row,
+                              ),
+                            )
+                          }
+                          placeholder="Nama Hub / Titik (mis. Hub Tendean)"
+                          className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                        />
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <input
+                            type="text"
+                            aria-label={`Latitude lokasi #${idx + 1}`}
+                            value={loc.lat}
+                            onChange={(e) =>
+                              setSpLocations((prev) =>
+                                prev.map((row) =>
+                                  row.id === loc.id
+                                    ? { ...row, lat: e.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                            placeholder="Latitude"
+                            className="h-9 px-2.5 rounded-xl bg-surface-container-low border border-surface-variant font-mono"
+                          />
+                          <input
+                            type="text"
+                            aria-label={`Longitude lokasi #${idx + 1}`}
+                            value={loc.lng}
+                            onChange={(e) =>
+                              setSpLocations((prev) =>
+                                prev.map((row) =>
+                                  row.id === loc.id
+                                    ? { ...row, lng: e.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                            placeholder="Longitude"
+                            className="h-9 px-2.5 rounded-xl bg-surface-container-low border border-surface-variant font-mono"
+                          />
+                          <input
+                            type="number"
+                            aria-label={`Radius lokasi #${idx + 1}`}
+                            min={20}
+                            max={5000}
+                            value={loc.radiusMeters}
+                            onChange={(e) =>
+                              setSpLocations((prev) =>
+                                prev.map((row) =>
+                                  row.id === loc.id
+                                    ? { ...row, radiusMeters: e.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                            placeholder="Radius (m)"
+                            className="h-9 px-2.5 rounded-xl bg-surface-container-low border border-surface-variant font-semibold"
+                          />
+                        </div>
+
+                        {loc.showMap && (
+                          <WorkLocationMapPicker
+                            name={loc.name.trim() || `Lokasi Shift #${idx + 1}`}
+                            lat={Number.parseFloat(loc.lat)}
+                            lng={Number.parseFloat(loc.lng)}
+                            radiusMeters={
+                              Number.parseInt(loc.radiusMeters, 10) || 200
+                            }
+                            onChange={(next) =>
+                              setSpLocations((prev) =>
+                                prev.map((row) =>
+                                  row.id === loc.id
+                                    ? {
+                                        ...row,
+                                        lat: next.lat.toFixed(6),
+                                        lng: next.lng.toFixed(6),
+                                        radiusMeters: String(next.radiusMeters),
+                                      }
+                                    : row,
+                                ),
+                              )
+                            }
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end gap-2">
@@ -1217,12 +1648,19 @@ export function OwnerCourierManagementView({
                         {formatWorkDaysShort(sp.workDays)}
                       </span>
                     </p>
-                    <p className="text-secondary truncate">
-                      Geo-Tagging:{" "}
+                    <p className="text-secondary">
+                      Lokasi Absensi:{" "}
                       <span className="font-semibold text-on-surface">
-                        {sp.workLocation
-                          ? `${sp.workLocation.name} (${sp.workLocation.radiusMeters}m)`
-                          : "Mengikuti lokasi masing-masing kurir"}
+                        {sp.locations && sp.locations.length > 0
+                          ? sp.locations
+                              .map(
+                                (loc) =>
+                                  `${loc.name} (${loc.purpose === "both" ? "In/Out" : loc.purpose === "clock-in" ? "Clock-In" : "Clock-Out"}, ${loc.radiusMeters}m)`,
+                              )
+                              .join(" · ")
+                          : sp.workLocation
+                            ? `${sp.workLocation.name} (${sp.workLocation.radiusMeters}m)`
+                            : "Mengikuti lokasi kerja masing-masing kurir"}
                       </span>
                     </p>
                   </div>
@@ -1250,7 +1688,7 @@ export function OwnerCourierManagementView({
             </div>
           )}
         </section>
-      ) : (
+      ) : sectionTab === "work-locations" ? (
         <WorkLocationProfilesTab
           profiles={workLocationProfiles}
           saving={saving}
@@ -1259,11 +1697,21 @@ export function OwnerCourierManagementView({
           onUpdate={handleUpdateWorkLocationProfile}
           onDelete={handleDeleteWorkLocationProfile}
         />
+      ) : (
+        <CheckpointAreaProfilesTab
+          profiles={checkpointAreaProfiles}
+          saving={saving}
+          onError={setErrorMsg}
+          onCreate={handleCreateCheckpointAreaProfile}
+          onUpdate={handleUpdateCheckpointAreaProfile}
+          onDelete={handleDeleteCheckpointAreaProfile}
+        />
       )}
 
       {showCreateModal && (
         <OwnerCreateCourierModal
           existingCouriers={couriers}
+          workLocationProfiles={workLocationProfiles}
           onCreate={(values) => void handleCreateCourier(values)}
           onClose={() => setShowCreateModal(false)}
         />
@@ -1275,11 +1723,11 @@ export function OwnerCourierManagementView({
           courier={editingCourier}
           shiftProfiles={shiftProfiles}
           workLocationProfiles={workLocationProfiles}
+          checkpointAreaProfiles={checkpointAreaProfiles}
           saving={saving}
           onSaveProfile={handleSaveProfile}
           onSaveSettings={handleSaveSettings}
           onResetPassword={handleResetPassword}
-          onOpenSchedule={onOpenCourierSchedule}
           onClose={() => setEditingCourierId(null)}
         />
       )}

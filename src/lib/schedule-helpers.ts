@@ -278,6 +278,43 @@ export function clampDateInMonth(dateYmd: string, targetYm: string): string {
   return dateYmd;
 }
 
+export function leaveOverlapsMonth(
+  item: Pick<LeaveItem, "startDate" | "endDate">,
+  monthYm: string,
+): boolean {
+  const startYm = item.startDate.slice(0, 7);
+  const endYm = item.endDate.slice(0, 7);
+  return startYm <= monthYm && endYm >= monthYm;
+}
+
+export function buildLeaveMonthOptions(
+  todayYmd: string,
+  items: Array<Pick<LeaveItem, "startDate" | "endDate">>,
+): Array<{ value: string; label: string }> {
+  const extraMonths: string[] = [];
+  for (const item of items) {
+    const startYm = item.startDate.slice(0, 7);
+    const endYm = item.endDate.slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(startYm) || !/^\d{4}-\d{2}$/.test(endYm)) {
+      continue;
+    }
+    let cursor = startYm;
+    let guard = 0;
+    while (cursor <= endYm && guard < 24) {
+      extraMonths.push(cursor);
+      cursor = shiftMonthYm(cursor, 1);
+      guard += 1;
+    }
+  }
+  return buildMonthOptions({
+    baseYm: todayYmd.slice(0, 7),
+    minOffset: -5,
+    maxOffset: 0,
+    extraMonths,
+    descending: true,
+  });
+}
+
 const YMD_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const YM_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 

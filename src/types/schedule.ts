@@ -1,6 +1,8 @@
 import type {
+  CheckpointAreaProfileRecord,
   CourierCheckpoint,
   CourierWorkLocation,
+  ShiftLocationRule,
 } from "@/types/courier-settings";
 import type { LeaveRequestType, ShiftScheduleStatus } from "@/types/kurir";
 
@@ -95,6 +97,8 @@ export interface MyScheduleOverviewResponse {
   workLocationIsAllArea?: boolean;
   workLocation?: CourierWorkLocation | null;
   checkpoints?: CourierCheckpoint[];
+  shiftLocations?: ShiftLocationRule[];
+  checkpointAreaProfiles?: CheckpointAreaProfileRecord[];
 }
 
 export interface ShiftProfileRecord {
@@ -106,6 +110,7 @@ export interface ShiftProfileRecord {
   workDays: number[];
   description?: string | null;
   workLocation?: CourierWorkLocation | null;
+  locations?: ShiftLocationRule[];
   createdBy: string;
   createdAt: string;
   updatedAt: string;

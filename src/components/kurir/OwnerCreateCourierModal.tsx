@@ -4,7 +4,13 @@ import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import { VEHICLE_OPTIONS } from "@/types/kurir";
-import type { ManagedCourierAccount } from "@/types/courier-settings";
+import {
+  ALL_AREA_WORK_LOCATION_PROFILE_ID,
+  DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE,
+  type CourierWorkLocation,
+  type ManagedCourierAccount,
+  type WorkLocationProfileRecord,
+} from "@/types/courier-settings";
 
 export interface CreateCourierFormValues {
   firstName: string;
@@ -17,6 +23,9 @@ export interface CreateCourierFormValues {
   role: "kurir" | "administrator";
   birthDate: string;
   area: string;
+  workLocationProfileId?: string | null;
+  workLocationProfileName?: string | null;
+  workLocation?: CourierWorkLocation | null;
   vehicle: string;
   vehiclePlate?: string | null;
   address?: string | null;
@@ -27,15 +36,21 @@ export interface CreateCourierFormValues {
 
 interface OwnerCreateCourierModalProps {
   existingCouriers: ManagedCourierAccount[];
+  workLocationProfiles?: WorkLocationProfileRecord[];
   onCreate: (values: CreateCourierFormValues) => void;
   onClose: () => void;
 }
 
 export function OwnerCreateCourierModal({
   existingCouriers,
+  workLocationProfiles = [DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE],
   onCreate,
   onClose,
 }: OwnerCreateCourierModalProps) {
+  const defaultAreaProfile =
+    workLocationProfiles.find(
+      (wp) => wp.id === ALL_AREA_WORK_LOCATION_PROFILE_ID || wp.isAllArea,
+    ) ?? workLocationProfiles[0];
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -44,7 +59,10 @@ export function OwnerCreateCourierModal({
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<"kurir" | "administrator">("kurir");
   const [birthDate, setBirthDate] = useState("");
-  const [area, setArea] = useState("");
+  const [selectedWorkLocationId, setSelectedWorkLocationId] = useState<string>(
+    defaultAreaProfile?.id ?? "",
+  );
+  const [area, setArea] = useState(defaultAreaProfile?.name ?? "All Area");
   const [vehicle, setVehicle] = useState("");
   const [vehiclePlate, setVehiclePlate] = useState("");
   const [address, setAddress] = useState("");
@@ -143,6 +161,23 @@ export function OwnerCreateCourierModal({
       return;
     }
 
+    const selectedProfile = workLocationProfiles.find(
+      (wp) => wp.id === selectedWorkLocationId,
+    );
+    const resolvedWorkLocation: CourierWorkLocation | null =
+      selectedProfile &&
+      !selectedProfile.isAllArea &&
+      typeof selectedProfile.lat === "number" &&
+      typeof selectedProfile.lng === "number" &&
+      typeof selectedProfile.radiusMeters === "number"
+        ? {
+            name: selectedProfile.name,
+            lat: selectedProfile.lat,
+            lng: selectedProfile.lng,
+            radiusMeters: selectedProfile.radiusMeters,
+          }
+        : null;
+
     onCreate({
       firstName: cleanFirst,
       middleName: cleanMid || null,
@@ -153,7 +188,10 @@ export function OwnerCreateCourierModal({
       phone: phone.trim(),
       role,
       birthDate,
-      area: area.trim() || "Area Operasional",
+      area: selectedProfile?.name || area.trim() || "All Area",
+      workLocationProfileId: selectedProfile?.id ?? null,
+      workLocationProfileName: selectedProfile?.name ?? null,
+      workLocation: resolvedWorkLocation,
       vehicle,
       vehiclePlate: vehicle ? vehiclePlate.trim().toUpperCase() : null,
       address: address.trim() || null,
@@ -303,16 +341,31 @@ export function OwnerCreateCourierModal({
 
             <div className="space-y-1">
               <label htmlFor="new-courier-area" className="font-semibold">
-                Area / Hub
+                Area Operasional
               </label>
-              <input
+              <select
                 id="new-courier-area"
-                type="text"
-                value={area}
-                onChange={(e) => setArea(e.target.value)}
-                placeholder="Jakarta Selatan"
+                value={selectedWorkLocationId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedWorkLocationId(nextId);
+                  const found = workLocationProfiles.find(
+                    (wp) => wp.id === nextId,
+                  );
+                  if (found) {
+                    setArea(found.name);
+                  }
+                }}
                 className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-on-surface"
-              />
+              >
+                {workLocationProfiles.map((wp) => (
+                  <option key={wp.id} value={wp.id}>
+                    {wp.isAllArea
+                      ? `${wp.name} (All Area)`
+                      : `${wp.name} (Radius ${wp.radiusMeters ?? 150}m)`}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

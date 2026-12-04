@@ -14,6 +14,7 @@ import {
   checkpointBelongsToShift,
   isActiveOpenShiftOnWibDate,
 } from "@/lib/geo-distance";
+import { verifyCheckpointAreaLocation } from "@/lib/location-verification";
 import { hasPermission } from "@/lib/permissions";
 import {
   appendCheckpointToRoute,
@@ -21,6 +22,12 @@ import {
 } from "@/lib/route-chain";
 import { createAuditLogEntry } from "@/services/auth.service";
 import { enrichAttendanceRecord } from "@/services/kurir.service";
+import {
+  ALL_AREA_CHECKPOINT_PROFILE_ID,
+  DEFAULT_ALL_AREA_CHECKPOINT_PROFILE,
+  type CheckpointAreaProfileRecord,
+  type CourierWorkSettings,
+} from "@/types/courier-settings";
 import type {
   ActiveShiftRecord,
   AttendanceRecord,
@@ -53,13 +60,14 @@ export async function createCheckpointScan(
   const todayStr = formatDateYmd(now);
 
   // Wajib sudah Clock-In pada tanggal WIB aktif (tidak mengaitkan ke shift hari sebelumnya yang lupa Clock-Out)
-  const [rawUserAttendance, rawUserLogs] = await Promise.all([
+  const [rawUserAttendance, rawUserLogs, rawSettings] = await Promise.all([
     rtdbQueryByChildEqual<AttendanceRecord>("attendance", "userId", actor.id),
     rtdbQueryByChildEqual<Record<string, unknown>>(
       "checkpointLogs",
       "userId",
       actor.id,
     ),
+    rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${actor.id}`),
   ]);
 
   const usersMap: Record<string, KurirUser> = { [actor.id]: actor };
@@ -92,6 +100,32 @@ export async function createCheckpointScan(
   const locationLabel = input.locationLabel?.trim();
   if (!locationLabel) {
     return { error: "Lokasi Checkpoint wajib diisi.", status: 422 };
+  }
+
+  // Validasi radius terhadap Profil Area Checkpoint yang di-assign ke kurir
+  const assignedAreaIds = Array.isArray(rawSettings?.checkpointAreaProfileIds)
+    ? rawSettings.checkpointAreaProfileIds
+    : [];
+  if (assignedAreaIds.length > 0) {
+    const rawAreaProfiles = await rtdbGet<
+      Record<string, CheckpointAreaProfileRecord>
+    >("checkpointAreaProfiles");
+    const assignedProfiles = assignedAreaIds
+      .map((profileId) =>
+        profileId === ALL_AREA_CHECKPOINT_PROFILE_ID
+          ? rawAreaProfiles?.[profileId] || DEFAULT_ALL_AREA_CHECKPOINT_PROFILE
+          : rawAreaProfiles?.[profileId],
+      )
+      .filter((p): p is CheckpointAreaProfileRecord => Boolean(p && p.id));
+    const areaCheck = verifyCheckpointAreaLocation({
+      lat,
+      lng,
+      accuracy,
+      areaProfiles: assignedProfiles,
+    });
+    if (!areaCheck.allowed) {
+      return { error: areaCheck.reason, status: 422 };
+    }
   }
 
   // Ambil checkpoint sebelumnya dalam shift aktif ini

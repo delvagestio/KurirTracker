@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle,
@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import { PhotoCaptureCard } from "@/components/kurir/PhotoCaptureCard";
+import { PhotoPreviewModal } from "@/components/kurir/PhotoPreviewModal";
+import type { GeoMapTarget } from "@/components/kurir/RealtimeGeoMap";
 import {
   formatCoordPair,
   formatDistanceMeters,
@@ -32,12 +34,15 @@ import {
   isUnauthorizedError,
   kurirApi,
 } from "@/lib/kurir-client-api";
+import { verifyCheckpointAreaLocation } from "@/lib/location-verification";
 import { useGpsWatch } from "@/lib/use-gps-watch";
+import type { CourierCheckpoint } from "@/types/courier-settings";
 import type {
   CheckpointLogRecord,
   EnrichedAttendanceRecord,
   SafeKurirUser,
 } from "@/types/kurir";
+import type { MyScheduleOverviewResponse } from "@/types/schedule";
 
 const RealtimeGeoMap = dynamic(
   () => import("@/components/kurir/RealtimeGeoMap"),
@@ -54,6 +59,7 @@ const RealtimeGeoMap = dynamic(
 interface CheckpointScanViewProps {
   user: SafeKurirUser;
   openShift: EnrichedAttendanceRecord | null;
+  mySchedule?: MyScheduleOverviewResponse | null;
   onBack: () => void;
   onGoClockIn: () => void;
   onCheckpointSaved?: () => Promise<void> | void;
@@ -66,6 +72,7 @@ interface CheckpointScanViewProps {
 export function CheckpointScanView({
   user,
   openShift,
+  mySchedule,
   onBack,
   onGoClockIn,
   onCheckpointSaved,
@@ -114,6 +121,11 @@ export function CheckpointScanView({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null);
+  const [historyPhotoPreview, setHistoryPhotoPreview] = useState<{
+    src: string;
+    title: string;
+    subtitle: string;
+  } | null>(null);
 
   const effectiveHistoryMode = openShift ? historyMode : "range";
   const historyRequestKey =
@@ -161,6 +173,68 @@ export function CheckpointScanView({
     };
   }, [historyRequestKey, buildHistoryParams]);
 
+  const assignedAreaProfiles = useMemo(
+    () => mySchedule?.checkpointAreaProfiles ?? [],
+    [mySchedule?.checkpointAreaProfiles],
+  );
+  const areaCheck = useMemo(() => {
+    if (!coords) return null;
+    return verifyCheckpointAreaLocation({
+      lat: coords.lat,
+      lng: coords.lng,
+      accuracy: coords.accuracy,
+      areaProfiles: assignedAreaProfiles,
+    });
+  }, [coords, assignedAreaProfiles]);
+
+  const areaMapCheckpoints = useMemo<CourierCheckpoint[]>(
+    () =>
+      assignedAreaProfiles
+        .filter(
+          (p) =>
+            !p.isAllArea &&
+            typeof p.lat === "number" &&
+            typeof p.lng === "number" &&
+            typeof p.radiusMeters === "number",
+        )
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          lat: p.lat!,
+          lng: p.lng!,
+          radiusMeters: p.radiusMeters!,
+          purpose: "both",
+          active: true,
+        })),
+    [assignedAreaProfiles],
+  );
+
+  const areaNearestTarget = useMemo<GeoMapTarget | null>(() => {
+    if (assignedAreaProfiles.some((p) => p.isAllArea)) return null;
+    if (areaCheck?.matchedProfileId) {
+      const matched = areaMapCheckpoints.find(
+        (cp) => cp.id === areaCheck.matchedProfileId,
+      );
+      if (matched) {
+        return {
+          lat: matched.lat,
+          lng: matched.lng,
+          name: matched.name,
+          radiusMeters: matched.radiusMeters,
+        };
+      }
+    }
+    const first = areaMapCheckpoints[0];
+    return first
+      ? {
+          lat: first.lat,
+          lng: first.lng,
+          name: first.name,
+          radiusMeters: first.radiusMeters,
+        }
+      : null;
+  }, [assignedAreaProfiles, areaCheck, areaMapCheckpoints]);
+
   async function handleSubmit() {
     if (!openShift) {
       setSubmitError(
@@ -170,6 +244,10 @@ export function CheckpointScanView({
     }
     if (!coords) {
       setSubmitError("Lokasi GPS belum terdeteksi. Silakan muat ulang GPS.");
+      return;
+    }
+    if (areaCheck && !areaCheck.allowed) {
+      setSubmitError(areaCheck.reason);
       return;
     }
     if (!photoDataUrl) {
@@ -251,11 +329,12 @@ export function CheckpointScanView({
   const trimmedLocationLabel = locationLabel.trim();
   const isLocationMissingAfterPhoto =
     Boolean(photoDataUrl) && trimmedLocationLabel.length === 0;
+  const isAreaAllowed =
+    gpsStatus === "ready" && coords !== null && (areaCheck?.allowed ?? true);
   const canSubmit =
     Boolean(openShift) &&
     !submitting &&
-    gpsStatus === "ready" &&
-    Boolean(coords) &&
+    isAreaAllowed &&
     Boolean(photoDataUrl) &&
     trimmedLocationLabel.length > 0;
 
@@ -418,20 +497,27 @@ export function CheckpointScanView({
                   lng={coords?.lng ?? null}
                   accuracy={coords?.accuracy ?? null}
                   status={
-                    gpsStatus === "ready"
-                      ? "valid"
-                      : gpsStatus === "loading"
+                    gpsStatus !== "ready"
+                      ? gpsStatus === "loading"
                         ? "loading"
                         : "location_unavailable"
+                      : (areaCheck?.status ?? "valid")
                   }
                   workLocation={null}
-                  checkpoints={[]}
+                  checkpoints={areaMapCheckpoints}
+                  nearestTarget={areaNearestTarget}
                   className="w-full h-52"
                 />
 
                 <div className="absolute top-2.5 left-2.5 right-2.5 z-20 rounded-xl bg-white/95 backdrop-blur-sm border border-primary/30 px-3 py-2 shadow-sm flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
-                    <MapPin className="w-4 h-4 text-primary-container shrink-0" />
+                    <MapPin
+                      className={`w-4 h-4 shrink-0 ${
+                        areaCheck && !areaCheck.allowed
+                          ? "text-red-600"
+                          : "text-primary-container"
+                      }`}
+                    />
                     <div className="min-w-0">
                       <p className="font-semibold text-on-surface leading-tight truncate font-mono text-[11px]">
                         {gpsStatus === "ready" && coords
@@ -440,8 +526,16 @@ export function CheckpointScanView({
                             ? "Mendeteksi lokasi GPS..."
                             : "GPS belum tersedia"}
                       </p>
-                      <p className="text-[10px] text-secondary truncate">
-                        Jarak otomatis dihitung dari titik sebelumnya
+                      <p
+                        className={`text-[10px] truncate ${
+                          areaCheck && !areaCheck.allowed
+                            ? "text-red-700 font-semibold"
+                            : "text-secondary"
+                        }`}
+                      >
+                        {assignedAreaProfiles.length > 0 && areaCheck
+                          ? areaCheck.reason
+                          : "Jarak otomatis dihitung dari titik sebelumnya"}
                       </p>
                     </div>
                   </div>
@@ -475,6 +569,16 @@ export function CheckpointScanView({
                 >
                   <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                   <span>{gpsMessage}</span>
+                </div>
+              )}
+              {gpsStatus === "ready" && areaCheck && !areaCheck.allowed && (
+                <div
+                  role="alert"
+                  data-testid="checkpoint-area-blocked-alert"
+                  className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-800 flex items-start gap-2 font-medium"
+                >
+                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{areaCheck.reason}</span>
                 </div>
               )}
             </section>
@@ -762,12 +866,25 @@ export function CheckpointScanView({
                   className="py-2.5 flex items-start gap-3"
                 >
                   {log.photoDataUrl ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={log.photoDataUrl}
-                      alt={log.locationLabel}
-                      className="w-14 h-14 rounded-xl object-cover border border-surface-variant shrink-0 bg-slate-100"
-                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setHistoryPhotoPreview({
+                          src: log.photoDataUrl!,
+                          title: `Foto Checkpoint ${log.sequence ? `#${log.sequence} ` : ""}${log.locationLabel}`,
+                          subtitle: `${formatDateId(log.date)} · ${formatTimeWib(log.waktu)}`,
+                        })
+                      }
+                      aria-label={`Perbesar foto ${log.locationLabel}`}
+                      className="w-14 h-14 rounded-xl overflow-hidden border border-surface-variant hover:border-primary/60 shrink-0 bg-slate-100 transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={log.photoDataUrl}
+                        alt={log.locationLabel}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
                   ) : (
                     <div className="w-14 h-14 rounded-xl bg-surface-container-low border border-surface-variant flex items-center justify-center text-secondary shrink-0">
                       <MapPinCheck className="w-5 h-5" />
@@ -914,6 +1031,14 @@ export function CheckpointScanView({
           </div>
         </MobileBottomSheet>
       )}
+
+      <PhotoPreviewModal
+        open={Boolean(historyPhotoPreview)}
+        src={historyPhotoPreview?.src ?? null}
+        title={historyPhotoPreview?.title ?? "Foto Checkpoint"}
+        subtitle={historyPhotoPreview?.subtitle ?? null}
+        onClose={() => setHistoryPhotoPreview(null)}
+      />
     </div>
   );
 }

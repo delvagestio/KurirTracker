@@ -88,6 +88,15 @@ export function buildDefaultWorkSettings(
     lateToleranceMinutes: defaultTol,
     workLocation: raw?.workLocation ?? null,
     checkpoints,
+    checkpointAreaProfileIds: Array.isArray(raw?.checkpointAreaProfileIds)
+      ? Array.from(
+          new Set(
+            raw.checkpointAreaProfileIds.filter(
+              (id): id is string => typeof id === "string" && id.trim().length > 0,
+            ),
+          ),
+        )
+      : [],
     updatedBy: raw?.updatedBy || "system",
     updatedAt: raw?.updatedAt || new Date().toISOString(),
   };
@@ -395,6 +404,9 @@ export async function createManagedCourier(
       input.lateToleranceMinutes ?? DEFAULT_SHIFT_RULES.lateToleranceMinutes,
     workLocation: initialWorkLocation,
     checkpoints,
+    checkpointAreaProfileIds: Array.isArray(input.checkpointAreaProfileIds)
+      ? Array.from(new Set(input.checkpointAreaProfileIds.map((id) => id.trim()).filter(Boolean)))
+      : [],
     updatedBy: actor.id,
     updatedAt: nowIso,
   };
@@ -571,6 +583,14 @@ export async function updateManagedCourierSettings(
         : currentSettings.lateToleranceMinutes,
     workLocation: nextWorkLocation,
     checkpoints: nextCheckpoints,
+    checkpointAreaProfileIds:
+      input.checkpointAreaProfileIds !== undefined
+        ? Array.from(
+            new Set(
+              input.checkpointAreaProfileIds.map((id) => id.trim()).filter(Boolean),
+            ),
+          )
+        : currentSettings.checkpointAreaProfileIds ?? [],
     updatedBy: actor.id,
     updatedAt: nowIso,
   };

@@ -71,21 +71,43 @@ export function ClockActionView({
   const isOut = mode === "clock-out";
   const todayStr = getTodayYmdClient();
 
+  const shiftLocations = useMemo(
+    () => mySchedule?.shiftLocations ?? [],
+    [mySchedule?.shiftLocations],
+  );
+  const matchingShiftCheckpoints = useMemo(
+    () =>
+      shiftLocations
+        .filter((loc) => loc.purpose === "both" || loc.purpose === mode)
+        .map((loc) => ({
+          id: loc.id,
+          name: loc.name,
+          lat: loc.lat,
+          lng: loc.lng,
+          radiusMeters: loc.radiusMeters,
+          purpose: loc.purpose,
+          active: true,
+        })),
+    [shiftLocations, mode],
+  );
   const checkpoints = useMemo(
     () => mySchedule?.checkpoints ?? [],
     [mySchedule?.checkpoints],
   );
   const purposeCheckpoints = useMemo(
     () =>
-      checkpoints.filter(
-        (cp) => cp.active && (cp.purpose === "both" || cp.purpose === mode),
-      ),
-    [checkpoints, mode],
+      matchingShiftCheckpoints.length > 0
+        ? matchingShiftCheckpoints
+        : checkpoints.filter(
+            (cp) => cp.active && (cp.purpose === "both" || cp.purpose === mode),
+          ),
+    [matchingShiftCheckpoints, checkpoints, mode],
   );
   const workLocation = mySchedule?.workLocation ?? null;
   const isAllArea =
-    Boolean(mySchedule?.workLocationIsAllArea) ||
-    (mySchedule?.workLocationProfileId === "all-area" && !workLocation);
+    matchingShiftCheckpoints.length === 0 &&
+    (Boolean(mySchedule?.workLocationIsAllArea) ||
+      (mySchedule?.workLocationProfileId === "all-area" && !workLocation));
 
   const handlePosition = useCallback(
     (resolved: { lat: number; lng: number; accuracy: number }) => {
@@ -95,6 +117,7 @@ export function ClockActionView({
         accuracy: resolved.accuracy,
         purpose: mode,
         checkpoints,
+        shiftLocations,
         workLocation,
         allArea: isAllArea,
       });
@@ -105,7 +128,7 @@ export function ClockActionView({
         setPhotoDataUrl(null);
       }
     },
-    [checkpoints, isAllArea, mode, workLocation],
+    [checkpoints, isAllArea, mode, shiftLocations, workLocation],
   );
 
   const handleGpsUnavailable = useCallback(() => {
@@ -131,10 +154,11 @@ export function ClockActionView({
       accuracy: coords.accuracy,
       purpose: mode,
       checkpoints,
+      shiftLocations,
       workLocation,
       allArea: isAllArea,
     });
-  }, [coords, mode, checkpoints, workLocation, isAllArea]);
+  }, [coords, mode, checkpoints, shiftLocations, workLocation, isAllArea]);
 
   const nearestTarget = useMemo<GeoMapTarget | null>(() => {
     if (isAllArea) return null;

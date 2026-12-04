@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { LocationStatusBadge } from "@/components/kurir/LocationStatusBadge";
 import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
+import { PhotoPreviewModal } from "@/components/kurir/PhotoPreviewModal";
 import {
   formatCoordPair,
   formatDistanceMeters,
@@ -71,6 +72,11 @@ export function CourierAttendanceHistoryView({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<{
+    src: string | null;
+    title: string;
+    subtitle: string;
+  } | null>(null);
 
   const requestKey = `${user.id}:${startDate}:${endDate}:${refreshTick}`;
   const loading = loadedKey !== requestKey;
@@ -549,12 +555,25 @@ export function CourierAttendanceHistoryView({
                               <p className="text-[10px] font-semibold text-secondary">
                                 Foto Clock-In
                               </p>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={rec.clockInPhoto}
-                                alt="Foto Verifikasi Clock-In"
-                                className="w-full h-24 rounded-xl object-cover border border-surface-variant"
-                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPhotoPreview({
+                                    src: rec.clockInPhoto || null,
+                                    title: "Foto Verifikasi Clock-In",
+                                    subtitle: `${formatDateId(rec.date)} · ${formatTimeWib(rec.clockInAt)}`,
+                                  })
+                                }
+                                aria-label="Perbesar Foto Clock-In"
+                                className="w-full block rounded-xl overflow-hidden border border-surface-variant hover:border-primary/60 transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={rec.clockInPhoto}
+                                  alt="Foto Verifikasi Clock-In"
+                                  className="w-full h-24 object-cover"
+                                />
+                              </button>
                             </div>
                           )}
                           {rec.clockOutPhoto && (
@@ -562,12 +581,25 @@ export function CourierAttendanceHistoryView({
                               <p className="text-[10px] font-semibold text-secondary">
                                 Foto Clock-Out
                               </p>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={rec.clockOutPhoto}
-                                alt="Foto Verifikasi Clock-Out"
-                                className="w-full h-24 rounded-xl object-cover border border-surface-variant"
-                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPhotoPreview({
+                                    src: rec.clockOutPhoto || null,
+                                    title: "Foto Verifikasi Clock-Out",
+                                    subtitle: `${formatDateId(rec.date)} · ${formatTimeWib(rec.clockOutAt)}`,
+                                  })
+                                }
+                                aria-label="Perbesar Foto Clock-Out"
+                                className="w-full block rounded-xl overflow-hidden border border-surface-variant hover:border-primary/60 transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={rec.clockOutPhoto}
+                                  alt="Foto Verifikasi Clock-Out"
+                                  className="w-full h-24 object-cover"
+                                />
+                              </button>
                             </div>
                           )}
                         </div>
@@ -652,6 +684,14 @@ export function CourierAttendanceHistoryView({
           </div>
         </MobileBottomSheet>
       )}
+
+      <PhotoPreviewModal
+        open={Boolean(photoPreview)}
+        src={photoPreview?.src ?? null}
+        title={photoPreview?.title ?? "Preview Foto"}
+        subtitle={photoPreview?.subtitle ?? null}
+        onClose={() => setPhotoPreview(null)}
+      />
     </div>
   );
 }

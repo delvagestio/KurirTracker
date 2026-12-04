@@ -23,6 +23,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { PhotoPreviewModal } from "@/components/kurir/PhotoPreviewModal";
 import { getProfileCompleteness } from "@/lib/domain/user-domain";
 import { compressImageFileToJpeg } from "@/lib/image-compression";
 import { formatDateId, formatRupiah, kurirApi } from "@/lib/kurir-client-api";
@@ -64,6 +65,7 @@ export function ProfileView({
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [avatarPreviewOpen, setAvatarPreviewOpen] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   // Form state
@@ -233,7 +235,7 @@ export function ProfileView({
               )}
               <div className="min-w-0">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
-                  {isCourier ? "ACCOUNT" : "Akun Administrator"}
+                  {isCourier ? "ACCOUNT KURIR" : "ACCOUNT OWNER"}
                 </p>
                 <h1 className="font-headline font-bold text-lg text-white leading-tight truncate">
                   Profil Saya
@@ -268,13 +270,21 @@ export function ProfileView({
           {/* Identity Card Strip */}
           <div className="flex items-center gap-3.5">
             <div className="relative shrink-0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={profile.avatarUrl || "/logo-icon.png"}
-                alt={profile.name}
-                data-testid="profile-avatar-img"
-                className="w-16 h-16 rounded-2xl object-cover shadow-sm border-2 border-white/35 bg-white/10"
-              />
+              <button
+                type="button"
+                onClick={() => setAvatarPreviewOpen(true)}
+                aria-label="Preview Foto Profil"
+                data-testid="preview-avatar-btn"
+                className="block rounded-2xl focus-visible:outline-2 focus-visible:outline-white"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={profile.avatarUrl || "/logo-icon.png"}
+                  alt={profile.name}
+                  data-testid="profile-avatar-img"
+                  className="w-16 h-16 rounded-2xl object-cover shadow-sm border-2 border-white/35 bg-white/10 hover:opacity-95 transition-opacity"
+                />
+              </button>
               <button
                 type="button"
                 onClick={() => avatarInputRef.current?.click()}
@@ -652,7 +662,7 @@ export function ProfileView({
             <p className="text-sm font-medium text-on-surface">{profile.area}</p>
           </div>
         </div>
-        {(!isCourier || showAccountDetail) && (
+        {showAccountDetail && (
           <div
             id="courier-account-extra-details"
             className="divide-y divide-surface-variant/60"
@@ -746,27 +756,25 @@ export function ProfileView({
             </div>
           </div>
         )}
-        {isCourier && (
-          <div className="pt-3">
-            <button
-              type="button"
-              aria-expanded={showAccountDetail}
-              aria-controls="courier-account-extra-details"
-              onClick={() => setShowAccountDetail((prev) => !prev)}
-              data-testid="toggle-profile-detail-btn"
-              className="w-full min-h-10 rounded-xl bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <span>
-                {showAccountDetail ? "Sembunyikan Detail" : "Lihat Detail Akun"}
-              </span>
-              {showAccountDetail ? (
-                <ChevronUp className="w-4 h-4" />
-              ) : (
-                <ChevronDown className="w-4 h-4" />
-              )}
-            </button>
-          </div>
-        )}
+        <div className="pt-3">
+          <button
+            type="button"
+            aria-expanded={showAccountDetail}
+            aria-controls="courier-account-extra-details"
+            onClick={() => setShowAccountDetail((prev) => !prev)}
+            data-testid="toggle-profile-detail-btn"
+            className="w-full min-h-10 rounded-xl bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <span>
+              {showAccountDetail ? "Sembunyikan Detail" : "Lihat Detail Akun"}
+            </span>
+            {showAccountDetail ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
+          </button>
+        </div>
       </section>
 
       <ChangePasswordCard
@@ -789,6 +797,14 @@ export function ProfileView({
         <span>{loggingOut ? "Keluar..." : "Keluar dari Akun"}</span>
       </button>
       </div>
+
+      <PhotoPreviewModal
+        open={avatarPreviewOpen}
+        src={profile.avatarUrl || "/logo-icon.png"}
+        title={`Foto Profil — ${profile.name}`}
+        subtitle={isCourier ? "Akun Kurir" : "Akun Owner"}
+        onClose={() => setAvatarPreviewOpen(false)}
+      />
     </div>
   );
 }

@@ -140,6 +140,7 @@ function CheckpointContent() {
   const {
     user,
     openShift,
+    mySchedule,
     upsertAttendanceRecord,
     loadData,
     handleSessionExpired,
@@ -151,6 +152,7 @@ function CheckpointContent() {
     <CheckpointScanView
       user={user}
       openShift={openShift}
+      mySchedule={mySchedule}
       onBack={() => router.push(KURIR_ROUTES.beranda)}
       onGoClockIn={() => router.push(KURIR_ROUTES.clockIn)}
       onCheckpointSaved={async () => {
@@ -419,7 +421,6 @@ function KurirManagementContent() {
   return (
     <OwnerCourierManagementView
       onBack={() => router.push(KURIR_ROUTES.dashboard)}
-      onOpenCourierSchedule={() => router.push(KURIR_ROUTES.jadwal)}
     />
   );
 }

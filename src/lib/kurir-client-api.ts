@@ -6,9 +6,11 @@ import {
 } from "@/lib/geo-distance";
 import { handleStaticApiRequest, StaticApiError } from "@/lib/static-rtdb-client";
 import type {
+  CheckpointAreaProfileRecord,
   CourierCheckpoint,
   CourierWorkLocation,
   ManagedCourierAccount,
+  ShiftLocationRule,
   WorkLocationProfileRecord,
 } from "@/types/courier-settings";
 import type {
@@ -297,7 +299,11 @@ export const kurirApi = {
     defaultStartTime?: string;
     defaultEndTime?: string;
     lateToleranceMinutes?: number | null;
+    workLocationProfileId?: string | null;
+    workLocationProfileName?: string | null;
     workLocation?: CourierWorkLocation | null;
+    checkpoints?: CourierCheckpoint[];
+    checkpointAreaProfileIds?: string[];
   }) =>
     apiRequest<{ courier: ManagedCourierAccount }>("/api/kurir/couriers", {
       method: "POST",
@@ -345,6 +351,7 @@ export const kurirApi = {
       lateToleranceMinutes?: number | null;
       workLocation?: CourierWorkLocation | null;
       checkpoints?: CourierCheckpoint[];
+      checkpointAreaProfileIds?: string[];
     },
   ) =>
     apiRequest<{ courier: ManagedCourierAccount }>(
@@ -404,6 +411,7 @@ export const kurirApi = {
     workDays: number[];
     description?: string | null;
     workLocation?: CourierWorkLocation | null;
+    locations?: ShiftLocationRule[];
   }) =>
     apiRequest<{ profile: ShiftProfileRecord }>("/api/kurir/shift-profiles", {
       method: "POST",
@@ -420,6 +428,7 @@ export const kurirApi = {
       workDays?: number[];
       description?: string | null;
       workLocation?: CourierWorkLocation | null;
+      locations?: ShiftLocationRule[];
     },
   ) =>
     apiRequest<{ profile: ShiftProfileRecord }>(
@@ -481,6 +490,54 @@ export const kurirApi = {
   deleteWorkLocationProfile: (profileId: string) =>
     apiRequest<{ ok: boolean; deletedProfileId: string }>(
       `/api/kurir/work-location-profiles/${encodeURIComponent(profileId)}`,
+      {
+        method: "DELETE",
+      },
+    ),
+
+  checkpointAreaProfiles: () =>
+    apiRequest<{ profiles: CheckpointAreaProfileRecord[] }>(
+      "/api/kurir/checkpoint-area-profiles",
+    ),
+
+  createCheckpointAreaProfile: (payload: {
+    name: string;
+    isAllArea?: boolean;
+    lat?: number | null;
+    lng?: number | null;
+    radiusMeters?: number | null;
+    description?: string | null;
+  }) =>
+    apiRequest<{ profile: CheckpointAreaProfileRecord }>(
+      "/api/kurir/checkpoint-area-profiles",
+      {
+        method: "POST",
+        body: payload,
+      },
+    ),
+
+  updateCheckpointAreaProfile: (
+    profileId: string,
+    payload: {
+      name?: string;
+      isAllArea?: boolean;
+      lat?: number | null;
+      lng?: number | null;
+      radiusMeters?: number | null;
+      description?: string | null;
+    },
+  ) =>
+    apiRequest<{ profile: CheckpointAreaProfileRecord }>(
+      `/api/kurir/checkpoint-area-profiles/${encodeURIComponent(profileId)}`,
+      {
+        method: "PATCH",
+        body: payload,
+      },
+    ),
+
+  deleteCheckpointAreaProfile: (profileId: string) =>
+    apiRequest<{ ok: boolean; deletedProfileId: string }>(
+      `/api/kurir/checkpoint-area-profiles/${encodeURIComponent(profileId)}`,
       {
         method: "DELETE",
       },

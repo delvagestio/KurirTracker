@@ -14,7 +14,10 @@ import {
   isShiftOnWibDate,
   WIB_TIMEZONE,
 } from "@/lib/geo-distance";
-import { verifyAttendanceLocation } from "@/lib/location-verification";
+import {
+  verifyAttendanceLocation,
+  verifyCheckpointAreaLocation,
+} from "@/lib/location-verification";
 import {
   hasPermission,
   isOwnerRole,
@@ -33,12 +36,16 @@ import {
   type LeaveItem,
 } from "@/lib/schedule-helpers";
 import {
+  ALL_AREA_CHECKPOINT_PROFILE_ID,
   ALL_AREA_WORK_LOCATION_PROFILE_ID,
+  DEFAULT_ALL_AREA_CHECKPOINT_PROFILE,
   DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE,
+  type CheckpointAreaProfileRecord,
   type CourierCheckpoint,
   type CourierWorkLocation,
   type CourierWorkSettings,
   type ManagedCourierAccount,
+  type ShiftLocationRule,
   type WorkLocationProfileRecord,
 } from "@/types/courier-settings";
 import type {
@@ -701,6 +708,15 @@ function buildSettings(
       raw?.workLocationProfileName ?? (raw?.workLocation ? null : "All Area"),
     workLocation: raw?.workLocation ?? null,
     checkpoints: Array.isArray(raw?.checkpoints) ? raw.checkpoints : [],
+    checkpointAreaProfileIds: Array.isArray(raw?.checkpointAreaProfileIds)
+      ? Array.from(
+          new Set(
+            raw.checkpointAreaProfileIds.filter(
+              (id): id is string => typeof id === "string" && id.trim().length > 0,
+            ),
+          ),
+        )
+      : [],
     updatedBy: raw?.updatedBy || "system",
     updatedAt: raw?.updatedAt || new Date().toISOString(),
   };
@@ -1226,15 +1242,23 @@ export async function handleStaticApiRequest<T>(
           : Promise.resolve(null),
       ]);
     const settings = buildSettings(actor.id, rawSettings);
-    const isAllAreaMode = await resolveAllAreaMode(settings, (profileId) =>
-      rtdbGet<WorkLocationProfileRecord>(`workLocationProfiles/${profileId}`),
-    );
+    const [isAllAreaMode, shiftProfile] = await Promise.all([
+      resolveAllAreaMode(settings, (profileId) =>
+        rtdbGet<WorkLocationProfileRecord>(`workLocationProfiles/${profileId}`),
+      ),
+      settings.shiftProfileId
+        ? rtdbGet<ShiftProfileRecord>(
+            `shiftProfiles/${settings.shiftProfileId}`,
+          )
+        : Promise.resolve(null),
+    ]);
     const locCheck = verifyAttendanceLocation({
       lat,
       lng,
       accuracy,
       purpose: isOut ? "clock-out" : "clock-in",
       checkpoints: settings.checkpoints,
+      shiftLocations: shiftProfile?.locations ?? [],
       workLocation: settings.workLocation,
       allArea: isAllAreaMode,
     });
@@ -1548,6 +1572,34 @@ export async function handleStaticApiRequest<T>(
         );
       }
 
+      const rawSettings = await rtdbGet<Partial<CourierWorkSettings>>(
+        `courierSettings/${actor.id}`,
+      );
+      const settings = buildSettings(actor.id, rawSettings);
+      const areaIds = settings.checkpointAreaProfileIds ?? [];
+      if (areaIds.length > 0) {
+        const rawAreas =
+          (await rtdbGet<Record<string, CheckpointAreaProfileRecord>>(
+            "checkpointAreaProfiles",
+          )) || {};
+        const assignedProfiles = areaIds
+          .map((pid) =>
+            pid === ALL_AREA_CHECKPOINT_PROFILE_ID
+              ? rawAreas[pid] || DEFAULT_ALL_AREA_CHECKPOINT_PROFILE
+              : rawAreas[pid],
+          )
+          .filter((p): p is CheckpointAreaProfileRecord => Boolean(p && p.id));
+        const areaCheck = verifyCheckpointAreaLocation({
+          lat,
+          lng,
+          accuracy,
+          areaProfiles: assignedProfiles,
+        });
+        if (!areaCheck.allowed) {
+          throw new StaticApiError(areaCheck.reason, 422);
+        }
+      }
+
       const nowIso = new Date().toISOString();
       const id = `chk_${Date.now()}_${randomHexSuffix(3)}`;
 
@@ -1840,11 +1892,34 @@ export async function handleStaticApiRequest<T>(
       fallbackArea: actor.area,
     });
 
-    const workLocationIsAllArea = await resolveAllAreaMode(
-      settings,
-      (profileId) =>
-        rtdbGet<WorkLocationProfileRecord>(`workLocationProfiles/${profileId}`),
-    );
+    const [workLocationIsAllArea, shiftProfile, rawCheckpointAreaProfiles] =
+      await Promise.all([
+        resolveAllAreaMode(settings, (profileId) =>
+          rtdbGet<WorkLocationProfileRecord>(`workLocationProfiles/${profileId}`),
+        ),
+        settings.shiftProfileId
+          ? rtdbGet<ShiftProfileRecord>(
+              `shiftProfiles/${settings.shiftProfileId}`,
+            )
+          : Promise.resolve(null),
+        settings.checkpointAreaProfileIds &&
+        settings.checkpointAreaProfileIds.length > 0
+          ? rtdbGet<Record<string, CheckpointAreaProfileRecord>>(
+              "checkpointAreaProfiles",
+            )
+          : Promise.resolve(null),
+      ]);
+
+    const checkpointAreaProfiles: CheckpointAreaProfileRecord[] = (
+      settings.checkpointAreaProfileIds ?? []
+    )
+      .map((id) =>
+        id === ALL_AREA_CHECKPOINT_PROFILE_ID
+          ? rawCheckpointAreaProfiles?.[id] ||
+            DEFAULT_ALL_AREA_CHECKPOINT_PROFILE
+          : rawCheckpointAreaProfiles?.[id],
+      )
+      .filter((p): p is CheckpointAreaProfileRecord => Boolean(p && p.id));
 
     return {
       defaultShift: {
@@ -1864,6 +1939,8 @@ export async function handleStaticApiRequest<T>(
       workLocationIsAllArea,
       workLocation: settings.workLocation,
       checkpoints: settings.checkpoints,
+      shiftLocations: shiftProfile?.locations ?? [],
+      checkpointAreaProfiles,
     } as T;
   }
 
@@ -2404,6 +2481,17 @@ export async function handleStaticApiRequest<T>(
     }
     if (!profileId && method === "POST") {
       const id = `sp-${Date.now().toString(36)}-${randomHexSuffix(3)}`;
+      const rawLocations = Array.isArray(body?.locations)
+        ? (body.locations as ShiftLocationRule[]).map((loc, idx) => ({
+            id: loc.id || `sloc_${Date.now().toString(36)}_${idx + 1}`,
+            name: String(loc.name || "").trim(),
+            lat: Number(Number(loc.lat).toFixed(6)),
+            lng: Number(Number(loc.lng).toFixed(6)),
+            radiusMeters: Math.round(Number(loc.radiusMeters) || 150),
+            purpose: loc.purpose || "both",
+            workLocationProfileId: loc.workLocationProfileId ?? null,
+          }))
+        : [];
       const profile: ShiftProfileRecord = {
         id,
         name: String(body?.name || "Shift"),
@@ -2416,6 +2504,7 @@ export async function handleStaticApiRequest<T>(
         description:
           typeof body?.description === "string" ? body.description : null,
         workLocation: (body?.workLocation as CourierWorkLocation | null) ?? null,
+        locations: rawLocations,
         createdBy: actor.id,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -2427,9 +2516,22 @@ export async function handleStaticApiRequest<T>(
       const existing = raw[profileId];
       if (!existing)
         throw new StaticApiError("Profil shift tidak ditemukan.", 404);
+      const patch = body as Partial<ShiftProfileRecord>;
+      const nextLocations = Array.isArray(patch?.locations)
+        ? patch.locations.map((loc, idx) => ({
+            id: loc.id || `sloc_${Date.now().toString(36)}_${idx + 1}`,
+            name: String(loc.name || "").trim(),
+            lat: Number(Number(loc.lat).toFixed(6)),
+            lng: Number(Number(loc.lng).toFixed(6)),
+            radiusMeters: Math.round(Number(loc.radiusMeters) || 150),
+            purpose: loc.purpose || "both",
+            workLocationProfileId: loc.workLocationProfileId ?? null,
+          }))
+        : (existing.locations ?? []);
       const updated: ShiftProfileRecord = {
         ...existing,
-        ...(body as Partial<ShiftProfileRecord>),
+        ...patch,
+        locations: nextLocations,
         id: profileId,
         updatedAt: new Date().toISOString(),
       };
@@ -2640,6 +2742,225 @@ export async function handleStaticApiRequest<T>(
         throw new StaticApiError("Profil lokasi kerja tidak ditemukan.", 404);
       }
       await rtdbDelete(`workLocationProfiles/${profileId}`);
+      return { ok: true, deletedProfileId: profileId } as T;
+    }
+  }
+
+  // Checkpoint area profiles
+  if (
+    pathOnly === "/api/kurir/checkpoint-area-profiles" ||
+    pathOnly.startsWith("/api/kurir/checkpoint-area-profiles/")
+  ) {
+    const parts = pathOnly.split("/");
+    const profileId = parts[4] ? decodeURIComponent(parts[4]) : null;
+    const raw =
+      (await rtdbGet<Record<string, CheckpointAreaProfileRecord>>(
+        "checkpointAreaProfiles",
+      )) || {};
+
+    if (!profileId && method === "GET") {
+      const customProfiles = Object.values(raw)
+        .filter(
+          (item) =>
+            item &&
+            typeof item === "object" &&
+            item.id &&
+            item.id !== ALL_AREA_CHECKPOINT_PROFILE_ID,
+        )
+        .sort((a, b) => a.name.localeCompare(b.name, "id"));
+      const defaultProfile =
+        raw[ALL_AREA_CHECKPOINT_PROFILE_ID] ||
+        DEFAULT_ALL_AREA_CHECKPOINT_PROFILE;
+      return { profiles: [defaultProfile, ...customProfiles] } as T;
+    }
+
+    if (!isAdmin) throw new StaticApiError("Akses ditolak.", 403);
+
+    if (!profileId && method === "POST") {
+      const name = String(body?.name || "").trim();
+      if (name.length < 2) {
+        throw new StaticApiError(
+          "Nama profil area checkpoint minimal 2 karakter.",
+          422,
+        );
+      }
+      const isAllArea = Boolean(body?.isAllArea);
+      const lat = isAllArea ? null : Number(body?.lat);
+      const lng = isAllArea ? null : Number(body?.lng);
+      const radiusMeters = isAllArea ? null : Number(body?.radiusMeters);
+      if (
+        !isAllArea &&
+        (!Number.isFinite(lat) ||
+          (lat as number) < -90 ||
+          (lat as number) > 90 ||
+          !Number.isFinite(lng) ||
+          (lng as number) < -180 ||
+          (lng as number) > 180 ||
+          !Number.isFinite(radiusMeters) ||
+          (radiusMeters as number) < 20 ||
+          (radiusMeters as number) > 5000)
+      ) {
+        throw new StaticApiError(
+          "Koordinat dan radius geofence (20–5000m) tidak valid.",
+          422,
+        );
+      }
+      const nowIso = new Date().toISOString();
+      const id = `cap-${Date.now().toString(36)}-${randomHexSuffix(3)}`;
+      const profile: CheckpointAreaProfileRecord = {
+        id,
+        name,
+        isAllArea,
+        lat: isAllArea ? null : Number((lat as number).toFixed(6)),
+        lng: isAllArea ? null : Number((lng as number).toFixed(6)),
+        radiusMeters: isAllArea ? null : Math.round(radiusMeters as number),
+        description:
+          typeof body?.description === "string" && body.description.trim()
+            ? body.description.trim()
+            : null,
+        createdBy: actor.id,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      await rtdbPut(`checkpointAreaProfiles/${id}`, profile);
+      return { profile } as T;
+    }
+
+    if (profileId && (method === "PATCH" || method === "PUT")) {
+      if (profileId === ALL_AREA_CHECKPOINT_PROFILE_ID) {
+        throw new StaticApiError(
+          'Profil bawaan "All Area" tidak dapat diubah.',
+          400,
+        );
+      }
+      if (!/^[a-zA-Z0-9_-]{3,128}$/.test(profileId)) {
+        throw new StaticApiError(
+          "ID profil area checkpoint tidak valid.",
+          422,
+        );
+      }
+      const existing = raw[profileId];
+      if (!existing) {
+        throw new StaticApiError(
+          "Profil area checkpoint tidak ditemukan.",
+          404,
+        );
+      }
+      if (
+        body?.name !== undefined &&
+        (typeof body.name !== "string" || body.name.trim().length < 2)
+      ) {
+        throw new StaticApiError(
+          "Nama profil area checkpoint minimal 2 karakter.",
+          422,
+        );
+      }
+      const nextIsAllArea =
+        body?.isAllArea !== undefined
+          ? Boolean(body.isAllArea)
+          : Boolean(existing.isAllArea);
+      const nextLat = nextIsAllArea
+        ? null
+        : body?.lat !== undefined
+          ? Number(body.lat)
+          : existing.lat;
+      const nextLng = nextIsAllArea
+        ? null
+        : body?.lng !== undefined
+          ? Number(body.lng)
+          : existing.lng;
+      const nextRadius = nextIsAllArea
+        ? null
+        : body?.radiusMeters !== undefined
+          ? Number(body.radiusMeters)
+          : existing.radiusMeters;
+      if (
+        !nextIsAllArea &&
+        (typeof nextLat !== "number" ||
+          !Number.isFinite(nextLat) ||
+          nextLat < -90 ||
+          nextLat > 90 ||
+          typeof nextLng !== "number" ||
+          !Number.isFinite(nextLng) ||
+          nextLng < -180 ||
+          nextLng > 180 ||
+          typeof nextRadius !== "number" ||
+          !Number.isFinite(nextRadius) ||
+          nextRadius < 20 ||
+          nextRadius > 5000)
+      ) {
+        throw new StaticApiError(
+          "Koordinat dan radius geofence (20–5000m) tidak valid.",
+          422,
+        );
+      }
+      const updated: CheckpointAreaProfileRecord = {
+        ...existing,
+        id: profileId,
+        name:
+          typeof body?.name === "string" && body.name.trim().length >= 2
+            ? body.name.trim()
+            : existing.name,
+        isAllArea: nextIsAllArea,
+        lat: nextIsAllArea ? null : Number((nextLat as number).toFixed(6)),
+        lng: nextIsAllArea ? null : Number((nextLng as number).toFixed(6)),
+        radiusMeters: nextIsAllArea ? null : Math.round(nextRadius as number),
+        description:
+          body?.description !== undefined
+            ? typeof body.description === "string" && body.description.trim()
+              ? body.description.trim()
+              : null
+            : (existing.description ?? null),
+        updatedAt: new Date().toISOString(),
+      };
+      await rtdbPut(`checkpointAreaProfiles/${profileId}`, updated);
+      return { profile: updated } as T;
+    }
+
+    if (profileId && method === "DELETE") {
+      if (profileId === ALL_AREA_CHECKPOINT_PROFILE_ID) {
+        throw new StaticApiError(
+          'Profil bawaan "All Area" tidak dapat dihapus.',
+          400,
+        );
+      }
+      if (!/^[a-zA-Z0-9_-]{3,128}$/.test(profileId)) {
+        throw new StaticApiError(
+          "ID profil area checkpoint tidak valid.",
+          422,
+        );
+      }
+      if (!raw[profileId]) {
+        throw new StaticApiError(
+          "Profil area checkpoint tidak ditemukan.",
+          404,
+        );
+      }
+      await rtdbDelete(`checkpointAreaProfiles/${profileId}`);
+      const allSettings =
+        (await rtdbGet<Record<string, Partial<CourierWorkSettings>>>(
+          "courierSettings",
+        )) || {};
+      const nowIso = new Date().toISOString();
+      await Promise.all(
+        Object.entries(allSettings)
+          .filter(
+            ([, settings]) =>
+              settings &&
+              typeof settings === "object" &&
+              Array.isArray(settings.checkpointAreaProfileIds) &&
+              settings.checkpointAreaProfileIds.includes(profileId),
+          )
+          .map(([courierId, settings]) =>
+            rtdbPatch(`courierSettings/${courierId}`, {
+              checkpointAreaProfileIds:
+                settings.checkpointAreaProfileIds?.filter(
+                  (id) => id !== profileId,
+                ) ?? [],
+              updatedAt: nowIso,
+            }),
+          ),
+      );
       return { ok: true, deletedProfileId: profileId } as T;
     }
   }

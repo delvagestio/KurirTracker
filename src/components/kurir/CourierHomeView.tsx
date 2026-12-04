@@ -221,24 +221,27 @@ export function CourierHomeView({
           {/* Attendance Body */}
           <div className="p-4 sm:p-5 space-y-4">
             <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
+              {onOpenSchedule ? (
+                <button
+                  type="button"
+                  onClick={onOpenSchedule}
+                  data-testid="beranda-today-schedule-trigger"
+                  className="inline-flex items-center gap-2 text-left group rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  <CalendarDays className="w-4 h-4 text-primary shrink-0" />
+                  <span className="font-headline font-bold text-sm text-on-surface group-hover:text-primary group-hover:underline truncate">
+                    Hari Ini, {formatDateId(todayStr)}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5 text-primary shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                </button>
+              ) : (
                 <div className="flex items-center gap-2 min-w-0">
                   <CalendarDays className="w-4 h-4 text-primary shrink-0" />
                   <h3 className="font-headline font-bold text-sm text-on-surface truncate">
                     Hari Ini, {formatDateId(todayStr)}
                   </h3>
                 </div>
-                {onOpenSchedule && (
-                  <button
-                    type="button"
-                    onClick={onOpenSchedule}
-                    className="compact-chip inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline shrink-0"
-                  >
-                    <span>Jadwal</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+              )}
 
               <p
                 data-testid="courier-today-schedule-status"

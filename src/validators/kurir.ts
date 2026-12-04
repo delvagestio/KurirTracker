@@ -311,6 +311,9 @@ export const createCourierSchema = z
     workLocationProfileName: z.string().trim().max(120).optional().nullable(),
     workLocation: courierWorkLocationSchema.optional().nullable(),
     checkpoints: z.array(courierCheckpointSchema).max(15).optional(),
+    checkpointAreaProfileIds: z
+      .array(z.string().trim().min(1).max(128))
+      .optional(),
   })
   .strict()
   .refine(
@@ -339,6 +342,9 @@ export const updateCourierSettingsSchema = z
     lateToleranceMinutes: z.number().int().min(0).max(180).optional().nullable(),
     workLocation: courierWorkLocationSchema.optional().nullable(),
     checkpoints: z.array(courierCheckpointSchema).max(15).optional(),
+    checkpointAreaProfileIds: z
+      .array(z.string().trim().min(1).max(128))
+      .optional(),
   })
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), {
@@ -417,6 +423,22 @@ export const updateManagedCourierProfileSchema = z
     }
   });
 
+export const shiftLocationRuleSchema = z
+  .object({
+    id: z.string().trim().max(64).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama lokasi shift minimal 2 karakter.")
+      .max(120),
+    lat: z.number().finite().min(-90).max(90),
+    lng: z.number().finite().min(-180).max(180),
+    radiusMeters: z.number().int().min(20).max(5000).default(150),
+    purpose: z.enum(["clock-in", "clock-out", "both"]).default("both"),
+    workLocationProfileId: z.string().trim().max(64).optional().nullable(),
+  })
+  .strict();
+
 export const createShiftProfileSchema = z
   .object({
     name: z.string().trim().min(2, "Nama profil shift minimal 2 karakter.").max(120),
@@ -430,6 +452,7 @@ export const createShiftProfileSchema = z
       .default([1, 2, 3, 4, 5, 6]),
     description: z.string().trim().max(300).optional().nullable(),
     workLocation: courierWorkLocationSchema.optional().nullable(),
+    locations: z.array(shiftLocationRuleSchema).optional(),
   })
   .strict()
   .refine((d) => d.startTime < d.endTime, {
@@ -450,6 +473,7 @@ export const updateShiftProfileSchema = z
       .optional(),
     description: z.string().trim().max(300).optional().nullable(),
     workLocation: courierWorkLocationSchema.optional().nullable(),
+    locations: z.array(shiftLocationRuleSchema).optional(),
   })
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), {
@@ -796,6 +820,84 @@ export type CreateWorkLocationProfileInput = z.infer<
 >;
 export type UpdateWorkLocationProfileInput = z.infer<
   typeof updateWorkLocationProfileSchema
+>;
+
+export const checkpointAreaProfileIdParamSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_-]{3,128}$/, "ID profil area checkpoint tidak valid.");
+
+export const createCheckpointAreaProfileSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama profil area checkpoint minimal 2 karakter.")
+      .max(120),
+    isAllArea: z.boolean().default(false),
+    lat: z.number().finite().min(-90).max(90).optional().nullable(),
+    lng: z.number().finite().min(-180).max(180).optional().nullable(),
+    radiusMeters: z
+      .number()
+      .int()
+      .min(20, "Radius minimal 20 meter.")
+      .max(5000, "Radius maksimal 5000 meter.")
+      .optional()
+      .nullable(),
+    description: z.string().trim().max(300).optional().nullable(),
+  })
+  .strict()
+  .superRefine((d, ctx) => {
+    if (!d.isAllArea) {
+      if (typeof d.lat !== "number" || typeof d.lng !== "number") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["lat"],
+          message:
+            "Koordinat latitude dan longitude wajib diisi untuk area checkpoint spesifik.",
+        });
+      }
+      if (typeof d.radiusMeters !== "number") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["radiusMeters"],
+          message:
+            "Radius geofence (20–5000 meter) wajib diisi untuk area checkpoint spesifik.",
+        });
+      }
+    }
+  });
+
+export const updateCheckpointAreaProfileSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama profil area checkpoint minimal 2 karakter.")
+      .max(120)
+      .optional(),
+    isAllArea: z.boolean().optional(),
+    lat: z.number().finite().min(-90).max(90).optional().nullable(),
+    lng: z.number().finite().min(-180).max(180).optional().nullable(),
+    radiusMeters: z
+      .number()
+      .int()
+      .min(20, "Radius minimal 20 meter.")
+      .max(5000, "Radius maksimal 5000 meter.")
+      .optional()
+      .nullable(),
+    description: z.string().trim().max(300).optional().nullable(),
+  })
+  .strict()
+  .refine((d) => Object.values(d).some((v) => v !== undefined), {
+    message: "Minimal satu field profil area checkpoint harus diisi.",
+  });
+
+export type CreateCheckpointAreaProfileInput = z.infer<
+  typeof createCheckpointAreaProfileSchema
+>;
+export type UpdateCheckpointAreaProfileInput = z.infer<
+  typeof updateCheckpointAreaProfileSchema
 >;
 export type CheckpointScanInput = z.infer<typeof checkpointScanSchema>;
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;

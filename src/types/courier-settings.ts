@@ -19,6 +19,47 @@ export interface CourierWorkLocation {
   radiusMeters: number;
 }
 
+export interface CheckpointAreaProfileRecord {
+  id: string;
+  name: string;
+  isAllArea: boolean;
+  lat: number | null;
+  lng: number | null;
+  radiusMeters: number | null;
+  description?: string | null;
+  isDefault?: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const ALL_AREA_CHECKPOINT_PROFILE_ID = "all-area-checkpoint";
+
+export const DEFAULT_ALL_AREA_CHECKPOINT_PROFILE: CheckpointAreaProfileRecord = {
+  id: ALL_AREA_CHECKPOINT_PROFILE_ID,
+  name: "All Area",
+  isAllArea: true,
+  lat: null,
+  lng: null,
+  radiusMeters: null,
+  description:
+    "Default — kurir dapat merekam checkpoint di mana saja tanpa batasan radius lokasi.",
+  isDefault: true,
+  createdBy: "system",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+export interface ShiftLocationRule {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  radiusMeters: number;
+  purpose: CheckpointPurpose;
+  workLocationProfileId?: string | null;
+}
+
 export const ALL_AREA_WORK_LOCATION_PROFILE_ID = "all-area";
 
 export interface WorkLocationProfileRecord {
@@ -62,6 +103,7 @@ export interface CourierWorkSettings {
   lateToleranceMinutes: number | null;
   workLocation: CourierWorkLocation | null;
   checkpoints: CourierCheckpoint[];
+  checkpointAreaProfileIds?: string[];
   updatedBy: string;
   updatedAt: string;
 }

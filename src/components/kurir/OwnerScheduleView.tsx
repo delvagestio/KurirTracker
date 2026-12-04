@@ -201,78 +201,30 @@ export function OwnerScheduleView({
   }
 
   return (
-    <div className="flex flex-col w-full pb-8">
-      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white safe-top pb-10 rounded-b-[28px] shadow-md">
-        <div className="relative z-10 px-4 flex items-center gap-3">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label="Kembali ke Dashboard"
-              data-testid="page-back-btn"
-              className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shrink-0"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-          )}
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
-              Manajemen Shift
-            </p>
-            <h1 className="font-headline font-bold text-lg text-white truncate">
-              Jadwal Shift Mingguan
-            </h1>
-          </div>
-        </div>
-      </section>
-
-      <div className="w-full px-4 -mt-5 relative z-20 space-y-4">
-      {/* Header & Week Switcher */}
-      <section className="flex flex-col gap-3 bg-surface-container-lowest p-4 rounded-2xl shadow-sm border border-surface-variant/60">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center shrink-0">
-            <CalendarDays className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
-                Kalender Jadwal Shift Mingguan
+    <div className="flex flex-col w-full pb-6">
+      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white pt-5 pb-7 rounded-b-[28px] shadow-md">
+        <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Kembali ke Dashboard"
+                data-testid="page-back-btn"
+                className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shrink-0"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
+                Manajemen Shift
               </p>
+              <h1 className="font-headline font-bold text-lg text-white truncate">
+                Jadwal Shift Mingguan
+              </h1>
             </div>
-            <h2 className="font-headline font-bold text-lg text-on-surface leading-snug mt-0.5">
-              {formatWeekRangeId(weekStart)}
-            </h2>
-            <p className="text-xs text-secondary mt-0.5">
-              {loading
-                ? "Memuat jadwal mingguan..."
-                : `${activeShifts.length} shift aktif · ${leaves.length} izin disetujui`}
-              {cancelledShifts.length > 0 && (
-                <>
-                  {" "}
-                  ·{" "}
-                  <button
-                    type="button"
-                    onClick={() => setShowCancelled((prev) => !prev)}
-                    className="text-rose-700 font-semibold hover:underline"
-                  >
-                    {showCancelled ? "Sembunyikan" : "Tampilkan"}{" "}
-                    {cancelledShifts.length} dibatalkan
-                  </button>
-                </>
-              )}
-            </p>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <ScheduleWeekNavigator
-            weekStart={weekStart}
-            currentWeekMonday={currentWeekMonday}
-            onChangeWeekStart={(next) => {
-              setWeekStart(next);
-              setFeedback(null);
-            }}
-          />
 
           <button
             type="button"
@@ -284,16 +236,90 @@ export function OwnerScheduleView({
                   : weekStart,
               })
             }
-            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-primary-container text-white text-xs font-semibold hover:opacity-95 transition-opacity shadow-xs"
+            className="inline-flex items-center gap-1 h-9 px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold transition-colors shrink-0"
           >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Jadwal</span>
+            <Plus className="w-3.5 h-3.5" />
+            <span>Tambah</span>
           </button>
         </div>
       </section>
 
+      <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 -mt-4 relative z-20 space-y-3">
+      {/* Compact Week & Courier Toolbar */}
+      <section className="bg-surface-container-lowest p-3 rounded-2xl shadow-sm border border-surface-variant/60 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center shrink-0">
+              <CalendarDays className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-headline font-bold text-sm text-on-surface leading-tight truncate">
+                {formatWeekRangeId(weekStart)}
+              </h2>
+              <p className="text-[11px] text-secondary truncate">
+                {loading
+                  ? "Memuat jadwal..."
+                  : `${activeShifts.length} shift aktif · ${leaves.length} izin`}
+                {cancelledShifts.length > 0 && (
+                  <>
+                    {" · "}
+                    <button
+                      type="button"
+                      onClick={() => setShowCancelled((prev) => !prev)}
+                      className="text-rose-700 font-semibold hover:underline"
+                    >
+                      {showCancelled ? "Tutup" : "Lihat"} {cancelledShifts.length}{" "}
+                      batal
+                    </button>
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <ScheduleWeekNavigator
+            weekStart={weekStart}
+            currentWeekMonday={currentWeekMonday}
+            onChangeWeekStart={(next) => {
+              setWeekStart(next);
+              setFeedback(null);
+            }}
+          />
+        </div>
+
+        <div className="flex items-center gap-2 pt-2 border-t border-surface-variant/40">
+          <Filter className="w-3.5 h-3.5 text-primary shrink-0" />
+          <select
+            aria-label="Saring jadwal berdasarkan kurir"
+            value={selectedCourierId}
+            onChange={(e) => setSelectedCourierId(e.target.value)}
+            className="flex-1 min-w-0 h-8 px-2.5 rounded-xl bg-surface-container-low border border-surface-variant text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+          >
+            <option value="all">
+              Semua Kurir ({courierOptions.length})
+            </option>
+            {courierOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({shiftCountByCourier.get(c.id) ?? 0} shift)
+              </option>
+            ))}
+          </select>
+          {selectedCourierId !== "all" && (
+            <button
+              type="button"
+              onClick={() => setSelectedCourierId("all")}
+              aria-label="Reset filter kurir"
+              className="h-8 px-2.5 rounded-xl bg-surface-container-low hover:bg-surface-container text-secondary hover:text-on-surface text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+            >
+              <X className="w-3 h-3" />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+      </section>
+
       {feedback && (
-        <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
           <span className="inline-flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             {feedback}
@@ -301,80 +327,17 @@ export function OwnerScheduleView({
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-emerald-700 hover:underline font-semibold"
+            className="text-emerald-700 hover:underline font-semibold shrink-0"
           >
             Tutup
           </button>
         </div>
       )}
 
-      {/* Courier Filter Bar */}
-      <section
-        aria-label="Filter Kurir Jadwal Mingguan"
-        className="flex flex-col gap-3 bg-surface-container-lowest p-3.5 rounded-2xl border border-surface-variant/60"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-secondary">
-            <Filter className="w-3.5 h-3.5 text-primary" />
-            Filter Kurir:
-          </span>
-          <select
-            aria-label="Saring jadwal berdasarkan kurir"
-            value={selectedCourierId}
-            onChange={(e) => setSelectedCourierId(e.target.value)}
-            className="h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
-          >
-            <option value="all">
-              Semua Kurir ({courierOptions.length})
-            </option>
-            {courierOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} ({c.employeeId}) · {shiftCountByCourier.get(c.id) ?? 0}{" "}
-                shift
-              </option>
-            ))}
-          </select>
-
-          {selectedCourierId !== "all" && (
-            <button
-              type="button"
-              onClick={() => setSelectedCourierId("all")}
-              className="inline-flex items-center gap-1 h-9 px-3 rounded-xl bg-surface-container-low hover:bg-surface-container text-secondary hover:text-on-surface text-xs font-semibold transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-              Semua Kurir
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {courierOptions.slice(0, 5).map((c) => {
-            const active = selectedCourierId === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() =>
-                  setSelectedCourierId(active ? "all" : c.id)
-                }
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
-                  active
-                    ? "bg-primary-container text-white border-primary-container"
-                    : "bg-surface-container-low text-secondary border-surface-variant hover:text-on-surface"
-                }`}
-              >
-                {c.name.split(" ")[0]} ({shiftCountByCourier.get(c.id) ?? 0})
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 7-Day Weekly Calendar Grid */}
+      {/* Compact 7-Day Weekly List */}
       <section
         aria-label="Kalender Mingguan"
-        className="grid grid-cols-1 gap-3"
+        className="grid grid-cols-1 gap-2"
       >
         {weekDates.map((dateYmd) => {
           const header = formatDayHeaderId(dateYmd);
@@ -389,34 +352,36 @@ export function OwnerScheduleView({
           return (
             <div
               key={dateYmd}
-              className={`rounded-2xl border flex flex-col min-h-[210px] transition-colors ${
+              className={`rounded-2xl border overflow-hidden transition-colors ${
                 isToday
                   ? "bg-primary-fixed/15 border-primary/50 shadow-xs"
                   : "bg-surface-container-lowest border-surface-variant/60"
               }`}
             >
-              {/* Day Column Header */}
+              {/* Compact Day Header */}
               <div
-                className={`px-3 py-2.5 border-b flex items-center justify-between ${
+                className={`px-3 py-2 border-b flex items-center justify-between gap-2 ${
                   isToday
-                    ? "border-primary/25 bg-primary-fixed/25 rounded-t-2xl"
-                    : "border-surface-variant/50 bg-surface-container-low/60 rounded-t-2xl"
+                    ? "border-primary/25 bg-primary-fixed/25"
+                    : "border-surface-variant/40 bg-surface-container-low/60"
                 }`}
               >
-                <div className="flex items-baseline gap-1.5">
+                <div className="flex items-center gap-2">
                   <span
-                    className={`text-xs font-bold uppercase ${
+                    className={`text-[11px] font-bold uppercase w-7 ${
                       isToday ? "text-primary" : "text-secondary"
                     }`}
                   >
                     {header.dayShort}
                   </span>
-                  <span className="font-headline font-bold text-base text-on-surface">
-                    {header.dayNum}
+                  <span className="font-headline font-bold text-sm text-on-surface">
+                    {header.dayNum} {header.monthShort}
                   </span>
-                  <span className="text-[11px] text-secondary">
-                    {header.monthShort}
-                  </span>
+                  {isToday && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-primary-container text-white text-[9px] font-bold uppercase">
+                      Hari Ini
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -424,35 +389,33 @@ export function OwnerScheduleView({
                   onClick={() =>
                     setModalState({ mode: "create", defaultDate: dateYmd })
                   }
-                  className="w-6 h-6 rounded-lg bg-surface-container-lowest hover:bg-primary-container hover:text-white border border-surface-variant flex items-center justify-center text-secondary transition-colors"
+                  className="w-7 h-7 rounded-lg bg-surface-container-lowest hover:bg-primary-container hover:text-white border border-surface-variant flex items-center justify-center text-secondary transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              {/* Day Shift & Leave Cards */}
-              <div className="p-2.5 space-y-2 flex-1">
+              {/* Compact Day Shift & Leave Rows */}
+              <div className="p-2.5 space-y-1.5">
                 {dayLeaves.map((lv) => (
                   <div
                     key={`${lv.id}-${dateYmd}`}
-                    className="p-2 rounded-xl bg-violet-50 border border-violet-200 text-violet-900 space-y-0.5"
+                    className="px-2.5 py-1.5 rounded-xl bg-violet-50 border border-violet-200 text-violet-900 flex items-center justify-between gap-2"
                   >
-                    <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-violet-700">
-                      <FileCheck2 className="w-3 h-3 shrink-0" />
-                      <span>Izin ({lv.type})</span>
-                    </div>
                     <p className="text-xs font-semibold truncate">
                       {lv.courierName}
                     </p>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-violet-700 shrink-0">
+                      <FileCheck2 className="w-3 h-3" />
+                      Izin ({lv.type})
+                    </span>
                   </div>
                 ))}
 
                 {dayShifts.length === 0 && dayLeaves.length === 0 ? (
-                  <div className="h-full min-h-[110px] flex items-center justify-center text-center px-2">
-                    <p className="text-[11px] text-secondary/70">
-                      Belum ada shift
-                    </p>
-                  </div>
+                  <p className="text-[11px] text-secondary/75 py-1 px-1">
+                    Belum ada shift terjadwal
+                  </p>
                 ) : (
                   dayShifts.map((shift) => {
                     const isCancelled = shift.status === "cancelled";
@@ -463,19 +426,18 @@ export function OwnerScheduleView({
                       return (
                         <div
                           key={shift.shiftId}
-                          className="w-full p-2.5 rounded-xl border border-dashed border-rose-200 bg-rose-50/40 text-left space-y-1 opacity-80"
+                          className="w-full px-2.5 py-2 rounded-xl border border-dashed border-rose-200 bg-rose-50/40 flex items-center justify-between gap-2 opacity-80"
                         >
-                          <p className="text-xs font-semibold text-rose-900 line-through truncate">
-                            {shift.courierName}
-                          </p>
-                          <p className="text-[11px] text-rose-700 line-through">
-                            {shift.startTime} – {shift.endTime}
-                          </p>
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase bg-rose-100 text-rose-800 border border-rose-200">
-                            Dibatalkan
-                            {shift.cancelledAt
-                              ? ` · ${formatTimeWib(shift.cancelledAt)}`
-                              : ""}
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-rose-900 line-through truncate">
+                              {shift.courierName}
+                            </p>
+                            <p className="text-[10px] text-rose-700 line-through">
+                              {shift.startTime} – {shift.endTime}
+                            </p>
+                          </div>
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase bg-rose-100 text-rose-800 border border-rose-200 shrink-0">
+                            Batal
                           </span>
                         </div>
                       );
@@ -487,7 +449,7 @@ export function OwnerScheduleView({
                         onClick={() =>
                           setModalState({ mode: "edit", shift })
                         }
-                        className={`group w-full p-2.5 rounded-xl border text-left space-y-1 transition-all ${
+                        className={`group w-full px-2.5 py-2 rounded-xl border text-left transition-all ${
                           hasLeave
                             ? "bg-surface-container-low/60 border-dashed border-violet-300 opacity-75"
                             : shift.isModified
@@ -495,30 +457,31 @@ export function OwnerScheduleView({
                               : "bg-surface-container-low/50 border-surface-variant/70 hover:border-primary/50 hover:bg-surface-container-lowest"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center justify-between gap-2">
                           <p className="text-xs font-semibold text-on-surface truncate">
                             {shift.courierName}
                           </p>
-                          <Pencil className="w-3 h-3 text-secondary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-[11px] font-medium text-primary inline-flex items-center gap-1 tabular-nums">
+                              <Clock className="w-3 h-3" />
+                              {shift.startTime}–{shift.endTime}
+                            </span>
+                            <Pencil className="w-3 h-3 text-secondary opacity-70 group-hover:opacity-100" />
+                          </div>
                         </div>
-                        <p className="text-[11px] font-medium text-primary flex items-center gap-1">
-                          <Clock className="w-3 h-3 shrink-0" />
-                          <span>
-                            {shift.startTime} – {shift.endTime}
-                          </span>
-                        </p>
-                        {shift.isModified && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800 border border-amber-200">
-                            Diubah
-                            {shift.updatedAt
-                              ? ` · ${formatTimeWib(shift.updatedAt)}`
-                              : ""}
-                          </span>
-                        )}
-                        {shift.note && (
-                          <p className="text-[10px] text-secondary line-clamp-2 leading-snug">
-                            {shift.note}
-                          </p>
+                        {(shift.isModified || shift.note) && (
+                          <div className="flex items-center gap-2 mt-1">
+                            {shift.isModified && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                                Diubah
+                              </span>
+                            )}
+                            {shift.note && (
+                              <p className="text-[10px] text-secondary truncate">
+                                {shift.note}
+                              </p>
+                            )}
+                          </div>
                         )}
                       </button>
                     );

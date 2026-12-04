@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   ArrowLeft,
+  Camera,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -14,6 +15,7 @@ import {
   Route,
   SlidersHorizontal,
 } from "lucide-react";
+import { PhotoPreviewModal } from "@/components/kurir/PhotoPreviewModal";
 import {
   formatCoordPair,
   formatDistanceMeters,
@@ -63,6 +65,85 @@ export function OwnerRouteMonitorView({
   const [refreshTick, setRefreshTick] = useState(0);
   const [showFilters, setShowFilters] = useState(false);
   const [sheetExpanded, setSheetExpanded] = useState(false);
+  const [photoDetailCache, setPhotoDetailCache] = useState<
+    Record<string, { clockInPhoto?: string | null; clockOutPhoto?: string | null }>
+  >({});
+  const [photoModal, setPhotoModal] = useState<{
+    open: boolean;
+    src: string | null;
+    title: string;
+    subtitle: string;
+    loading: boolean;
+    error: string | null;
+  }>({
+    open: false,
+    src: null,
+    title: "",
+    subtitle: "",
+    loading: false,
+    error: null,
+  });
+
+  async function openShiftPhotoPreview(
+    shift: EnrichedAttendanceRecord,
+    kind: "clock-in" | "clock-out",
+  ) {
+    const title = `${kind === "clock-in" ? "Foto Clock-In" : "Foto Clock-Out"} — ${shift.courierName}`;
+    const subtitle = `${formatDateId(shift.date)} · ${formatTimeWib(kind === "clock-in" ? shift.clockInAt : shift.clockOutAt)}`;
+    const cached = photoDetailCache[shift.id];
+    const directSrc =
+      kind === "clock-in"
+        ? cached?.clockInPhoto || shift.clockInPhoto
+        : cached?.clockOutPhoto || shift.clockOutPhoto;
+
+    if (directSrc) {
+      setPhotoModal({
+        open: true,
+        src: directSrc,
+        title,
+        subtitle,
+        loading: false,
+        error: null,
+      });
+      return;
+    }
+
+    setPhotoModal({
+      open: true,
+      src: null,
+      title,
+      subtitle,
+      loading: true,
+      error: null,
+    });
+    try {
+      const detail = await kurirApi.attendanceDetail(shift.id);
+      const nextCache = {
+        clockInPhoto: detail.record.clockInPhoto ?? null,
+        clockOutPhoto: detail.record.clockOutPhoto ?? null,
+      };
+      setPhotoDetailCache((prev) => ({ ...prev, [shift.id]: nextCache }));
+      const resolved =
+        kind === "clock-in" ? nextCache.clockInPhoto : nextCache.clockOutPhoto;
+      setPhotoModal({
+        open: true,
+        src: resolved,
+        title,
+        subtitle,
+        loading: false,
+        error: resolved ? null : "Foto verifikasi tidak tersedia.",
+      });
+    } catch (err) {
+      setPhotoModal({
+        open: true,
+        src: null,
+        title,
+        subtitle,
+        loading: false,
+        error: err instanceof Error ? err.message : "Gagal memuat foto.",
+      });
+    }
+  }
 
   const requestKey = `${selectedDate}:${courierId}:${refreshTick}`;
   const loading = loadedKey !== requestKey;
@@ -400,36 +481,60 @@ export function OwnerRouteMonitorView({
           {sheetExpanded && (
             <div className="border-t border-surface-variant/60 max-h-[52dvh] overflow-y-auto px-4 py-3 space-y-3">
               {/* Ringkasan Rute Shift Terpilih bila ada */}
-              {selectedShift && (selectedShift.routeLegs?.length ?? 0) > 0 && (
+              {selectedShift && (
                 <div className="rounded-2xl bg-surface-container-low/80 border border-surface-variant/60 p-3 space-y-2">
-                  <p className="text-[11px] font-headline font-bold text-on-surface flex items-center gap-1.5">
-                    <Route className="w-3.5 h-3.5 text-primary" />
-                    <span>Urutan Rute Shift ({selectedShift.courierName})</span>
-                  </p>
-                  <ol className="space-y-1.5 text-[11px]">
-                    {selectedShift.routeLegs?.map((leg, idx) => (
-                      <li
-                        key={`${leg.type}-${idx}`}
-                        className="flex items-center justify-between gap-2 bg-surface-container-lowest px-2.5 py-1.5 rounded-xl border border-surface-variant/40"
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] font-headline font-bold text-on-surface flex items-center gap-1.5">
+                      <Route className="w-3.5 h-3.5 text-primary" />
+                      <span>Urutan Rute Shift ({selectedShift.courierName})</span>
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openShiftPhotoPreview(selectedShift, "clock-in")}
+                        className="compact-chip inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-surface-variant text-[10px] font-semibold text-primary hover:bg-primary-fixed/40"
                       >
-                        <span className="truncate text-on-surface">
-                          <strong className="text-primary">
+                        <Camera className="w-3 h-3" />
+                        <span>Foto In</span>
+                      </button>
+                      {selectedShift.clockOutAt && (
+                        <button
+                          type="button"
+                          onClick={() => openShiftPhotoPreview(selectedShift, "clock-out")}
+                          className="compact-chip inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-surface-variant text-[10px] font-semibold text-amber-800 hover:bg-amber-50"
+                        >
+                          <Camera className="w-3 h-3" />
+                          <span>Foto Out</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {(selectedShift.routeLegs?.length ?? 0) > 0 && (
+                    <ol className="space-y-1.5 text-[11px]">
+                      {selectedShift.routeLegs?.map((leg, idx) => (
+                        <li
+                          key={`${leg.type}-${idx}`}
+                          className="flex items-center justify-between gap-2 bg-surface-container-lowest px-2.5 py-1.5 rounded-xl border border-surface-variant/40"
+                        >
+                          <span className="truncate text-on-surface">
+                            <strong className="text-primary">
+                              {leg.type === "clock_in"
+                                ? "IN"
+                                : leg.type === "clock_out"
+                                  ? "OUT"
+                                  : `CP#${leg.sequence}`}
+                            </strong>{" "}
+                            {leg.label}
+                          </span>
+                          <span className="font-mono text-[10px] text-secondary shrink-0">
                             {leg.type === "clock_in"
-                              ? "IN"
-                              : leg.type === "clock_out"
-                                ? "OUT"
-                                : `CP#${leg.sequence}`}
-                          </strong>{" "}
-                          {leg.label}
-                        </span>
-                        <span className="font-mono text-[10px] text-secondary shrink-0">
-                          {leg.type === "clock_in"
-                            ? formatTimeWib(leg.time)
-                            : `+${formatDistanceMeters(leg.distanceFromPrevMeters)}`}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
+                              ? formatTimeWib(leg.time)
+                              : `+${formatDistanceMeters(leg.distanceFromPrevMeters)}`}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                 </div>
               )}
 
@@ -447,12 +552,28 @@ export function OwnerRouteMonitorView({
                   {visibleCheckpoints.map((cp) => (
                     <div key={cp.id} className="py-3 first:pt-0 flex items-start gap-3">
                       {cp.photoDataUrl ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={cp.photoDataUrl}
-                          alt={cp.locationLabel}
-                          className="w-14 h-14 rounded-xl object-cover border border-surface-variant shrink-0 bg-slate-100"
-                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPhotoModal({
+                              open: true,
+                              src: cp.photoDataUrl!,
+                              title: `Foto Checkpoint ${cp.sequence ? `CP#${cp.sequence} ` : ""}${cp.locationLabel}`,
+                              subtitle: `${cp.courierName} · ${formatDateId(cp.date)} ${formatTimeWib(cp.waktu)}`,
+                              loading: false,
+                              error: null,
+                            })
+                          }
+                          aria-label={`Perbesar foto checkpoint ${cp.locationLabel}`}
+                          className="w-14 h-14 rounded-xl overflow-hidden border border-surface-variant hover:border-primary/60 shrink-0 bg-slate-100 transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={cp.photoDataUrl}
+                            alt={cp.locationLabel}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
                       ) : (
                         <div className="w-14 h-14 rounded-xl bg-surface-container-low border border-surface-variant flex items-center justify-center text-secondary shrink-0">
                           <MapPinCheck className="w-5 h-5" />
@@ -506,6 +627,18 @@ export function OwnerRouteMonitorView({
           )}
         </section>
       </div>
+
+      <PhotoPreviewModal
+        open={photoModal.open}
+        src={photoModal.src}
+        title={photoModal.title}
+        subtitle={photoModal.subtitle}
+        loading={photoModal.loading}
+        error={photoModal.error}
+        onClose={() =>
+          setPhotoModal((prev) => ({ ...prev, open: false }))
+        }
+      />
     </div>
   );
 }

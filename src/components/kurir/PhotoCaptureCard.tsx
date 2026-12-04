@@ -4,12 +4,17 @@ import { useRef, useState } from "react";
 import {
   Camera,
   CheckCircle2,
+  Expand,
   Loader2,
   Lock,
   RefreshCw,
   SwitchCamera,
 } from "lucide-react";
-import { compressImageFileToJpeg } from "@/lib/image-compression";
+import { PhotoPreviewModal } from "@/components/kurir/PhotoPreviewModal";
+import {
+  compressImageFileToJpeg,
+  formatWibWatermarkTimestamp,
+} from "@/lib/image-compression";
 
 export type PhotoCaptureMode = "clock-in" | "clock-out" | "checkpoint";
 
@@ -38,6 +43,7 @@ export function PhotoCaptureCard({
   );
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const isCheckpoint = mode === "checkpoint";
   const label =
@@ -67,6 +73,11 @@ export function PhotoCaptureCard({
     try {
       const compressed = await compressImageFileToJpeg(file, {
         maxDim: 720,
+        watermark: {
+          timestampText: formatWibWatermarkTimestamp(),
+          logoUrl: "/logo-full.png",
+          label,
+        },
       });
       onCapture(compressed);
     } catch (err) {
@@ -126,16 +137,14 @@ export function PhotoCaptureCard({
         </button>
       </div>
 
-      <button
-        type="button"
-        onClick={openCamera}
-        disabled={processing}
-        data-testid={captureButtonTestId}
-        aria-label={photoDataUrl ? `Ambil ulang ${label}` : `Ambil ${label}`}
-        className="relative w-full h-52 rounded-2xl overflow-hidden bg-surface-container-low border border-surface-variant/80 hover:border-primary/60 flex flex-col items-center justify-center gap-2 text-center shadow-xs transition-all active:scale-[0.99] disabled:opacity-60"
-      >
-        {photoDataUrl ? (
-          <>
+      {photoDataUrl ? (
+        <div className="relative w-full h-52 rounded-2xl overflow-hidden bg-surface-container-low border border-surface-variant/80 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setPreviewOpen(true)}
+            aria-label={`Perbesar ${label}`}
+            className="w-full h-full block focus-visible:outline-2 focus-visible:outline-primary"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={photoDataUrl}
@@ -147,16 +156,41 @@ export function PhotoCaptureCard({
               }
               className="w-full h-full object-cover"
             />
-            <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/90 text-white text-[10px] font-bold shadow-sm">
-              <CheckCircle2 className="w-3 h-3" />
-              Foto Siap
-            </span>
-            <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-950/75 text-white text-[11px] font-semibold backdrop-blur-xs">
-              <RefreshCw className="w-3 h-3" />
-              Ambil Ulang
-            </span>
-          </>
-        ) : (
+          </button>
+          <span className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/90 text-white text-[10px] font-bold shadow-sm">
+            <CheckCircle2 className="w-3 h-3" />
+            Foto Siap
+          </span>
+          <button
+            type="button"
+            onClick={() => setPreviewOpen(true)}
+            aria-label={`Preview ${label}`}
+            className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-950/70 hover:bg-slate-950/90 text-white text-[10px] font-semibold backdrop-blur-xs"
+          >
+            <Expand className="w-3 h-3" />
+            Preview
+          </button>
+          <button
+            type="button"
+            onClick={openCamera}
+            disabled={processing}
+            data-testid={captureButtonTestId}
+            aria-label={`Ambil ulang ${label}`}
+            className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-950/75 hover:bg-slate-950 text-white text-[11px] font-semibold backdrop-blur-xs disabled:opacity-60"
+          >
+            <RefreshCw className="w-3 h-3" />
+            Ambil Ulang
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={openCamera}
+          disabled={processing}
+          data-testid={captureButtonTestId}
+          aria-label={`Ambil ${label}`}
+          className="relative w-full h-52 rounded-2xl overflow-hidden bg-surface-container-low border border-surface-variant/80 hover:border-primary/60 flex flex-col items-center justify-center gap-2 text-center shadow-xs transition-all active:scale-[0.99] disabled:opacity-60"
+        >
           <div className="flex flex-col items-center justify-center gap-2 px-4">
             <div className="w-12 h-12 rounded-2xl bg-white border border-surface-variant/70 text-primary flex items-center justify-center shadow-xs">
               {processing ? (
@@ -167,7 +201,7 @@ export function PhotoCaptureCard({
             </div>
             <div className="space-y-0.5">
               <p className="text-xs font-headline font-bold text-on-surface">
-                {processing ? "Mengompresi Foto..." : `Ketuk untuk ${label}`}
+                {processing ? "Memproses & Watermark Foto..." : `Ketuk untuk ${label}`}
               </p>
               <p className="text-[11px] text-secondary">
                 {isCheckpoint
@@ -176,14 +210,22 @@ export function PhotoCaptureCard({
               </p>
             </div>
           </div>
-        )}
-      </button>
+        </button>
+      )}
 
       {error && (
         <p role="alert" className="text-[11px] font-medium text-red-600">
           {error}
         </p>
       )}
+
+      <PhotoPreviewModal
+        open={previewOpen}
+        src={photoDataUrl}
+        title={label}
+        subtitle="Dilengkapi watermark KurirTracker & waktu WIB"
+        onClose={() => setPreviewOpen(false)}
+      />
     </div>
   );
 }

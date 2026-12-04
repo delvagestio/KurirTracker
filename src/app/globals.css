@@ -39,10 +39,9 @@
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
-  --font-sans: var(--font-inter), "Inter", Arial, sans-serif;
-  --font-headline:
-    var(--font-plus-jakarta), "Plus Jakarta Sans", Arial, sans-serif;
-  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --font-sans: var(--font-google-sans), "Google Sans", Arial, sans-serif;
+  --font-headline: var(--font-google-sans), "Google Sans", Arial, sans-serif;
+  --font-mono: var(--font-google-sans-code), "Google Sans Code", monospace;
 }
 
 :root {

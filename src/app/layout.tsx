@@ -1,18 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { Google_Sans, Google_Sans_Code } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
 
-const inter = Inter({
+const googleSans = Google_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-google-sans",
+  display: "swap",
 });
 
-const plusJakarta = Plus_Jakarta_Sans({
+const googleSansCode = Google_Sans_Code({
   subsets: ["latin"],
-  weight: ["600", "700", "800"],
-  variable: "--font-plus-jakarta",
+  variable: "--font-google-sans-code",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -40,7 +41,10 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="id" className={`${inter.variable} ${plusJakarta.variable}`}>
+    <html
+      lang="id"
+      className={`${googleSans.variable} ${googleSansCode.variable}`}
+    >
       <body className="min-h-dvh bg-surface text-on-surface antialiased">
         <Providers>{children}</Providers>
       </body>
