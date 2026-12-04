@@ -20,15 +20,25 @@ import {
   rtdbQueryByChildRange,
 } from "@/lib/firebase-rtdb";
 import {
-  calculateSegmentDistance,
   checkpointBelongsToShift,
-  formatDistanceKm,
+  isActiveOpenShiftOnWibDate,
   isShiftOnWibDate,
 } from "@/lib/geo-distance";
+import { closeRouteWithClockOut } from "@/lib/route-chain";
+import {
+  buildAttendanceCsv,
+  buildInvoiceTotals,
+  csvEscape,
+  enrichAttendanceRecord,
+} from "@/lib/domain/attendance-domain";
+import { resolveAllAreaMode } from "@/lib/domain/user-domain";
 import { verifyAttendanceLocation } from "@/lib/location-verification";
 import { hasPermission } from "@/lib/permissions";
 import { createAuditLogEntry, writeAuditLog } from "@/services/auth.service";
-import type { CourierWorkSettings } from "@/types/courier-settings";
+import type {
+  CourierWorkSettings,
+  WorkLocationProfileRecord,
+} from "@/types/courier-settings";
 import type {
   ActiveShiftRecord,
   AttendanceRecord,
@@ -51,15 +61,7 @@ import type {
   CreateInvoiceInput,
 } from "@/validators/kurir";
 
-function computeDurationHours(
-  clockInAt: string,
-  clockOutAt: string | null,
-): number | null {
-  if (!clockInAt || !clockOutAt) return null;
-  const diffMs = new Date(clockOutAt).getTime() - new Date(clockInAt).getTime();
-  if (Number.isNaN(diffMs) || diffMs < 0) return null;
-  return Number((diffMs / 3600000).toFixed(2));
-}
+export { enrichAttendanceRecord, csvEscape, buildAttendanceCsv };
 
 function normalizeUsersMap(
   rawUsers: Record<string, Record<string, unknown>> | null | undefined,
@@ -73,33 +75,6 @@ function normalizeUsersMap(
   return result;
 }
 
-export function enrichAttendanceRecord(
-  record: AttendanceRecord,
-  usersMap: Record<string, KurirUser>,
-  stripPhotos = false,
-): EnrichedAttendanceRecord {
-  const courier = usersMap[record.userId];
-  const dailyFee =
-    typeof record.dailyRate === "number" && record.dailyRate > 0
-      ? record.dailyRate
-      : courier?.dailyRate || DEFAULT_SHIFT_RULES.dailyRate;
-
-  return {
-    ...record,
-    clockInPhoto: stripPhotos ? "" : record.clockInPhoto,
-    clockOutPhoto: stripPhotos ? null : record.clockOutPhoto,
-    fotoVerifikasi: stripPhotos ? "" : record.fotoVerifikasi,
-    courierName: record.courierName || courier?.name || "Unknown",
-    employeeId: record.employeeId || courier?.employeeId || "-",
-    position: courier?.position || "-",
-    area: courier?.area || "-",
-    avatarUrl: courier?.avatarUrl || "",
-    durationHours: computeDurationHours(record.clockInAt, record.clockOutAt),
-    status: record.clockOutAt ? "Selesai Shift" : "Sedang Bertugas",
-    dailyFee,
-  };
-}
-
 export async function getHealthStatus(): Promise<HealthResponse> {
   await ensureRtdbSeeded();
   return {
@@ -110,9 +85,9 @@ export async function getHealthStatus(): Promise<HealthResponse> {
   };
 }
 
-export async function listCouriersWithLiveStatus(): Promise<
-  CourierWithShift[]
-> {
+export async function listCouriersWithLiveStatus(
+  options: { now?: Date } = {},
+): Promise<CourierWithShift[]> {
   await ensureRtdbSeeded();
   const [rawUsers, rawShifts] = await Promise.all([
     rtdbGet<Record<string, Record<string, unknown>>>("users"),
@@ -120,7 +95,10 @@ export async function listCouriersWithLiveStatus(): Promise<
   ]);
 
   const usersMap = normalizeUsersMap(rawUsers);
-  const shiftsByUser = resolveActiveShiftsByUser(rawShifts, formatDateYmd());
+  const shiftsByUser = resolveActiveShiftsByUser(
+    rawShifts,
+    formatDateYmd(options.now ?? new Date()),
+  );
 
   return Object.values(usersMap)
     .filter((u) => u.role === "kurir")
@@ -133,9 +111,10 @@ export async function listCouriersWithLiveStatus(): Promise<
 export async function listAttendanceRecords(
   requester: SafeKurirUser,
   filters: AttendanceQueryInput = {},
+  options: { now?: Date } = {},
 ): Promise<AttendanceResponse> {
   await ensureRtdbSeeded();
-  const serverDate = formatDateYmd();
+  const serverDate = formatDateYmd(options.now ?? new Date());
   const stripPhotos = filters.includePhotos === "false";
   const canReadAny = hasPermission(requester.role, "attendance", "read-any");
   const targetUserId = !canReadAny
@@ -181,17 +160,17 @@ export async function listAttendanceRecords(
     (a, b) => new Date(b.clockInAt).getTime() - new Date(a.clockInAt).getTime(),
   );
 
-  // Tentukan shift aktif/terbaru hari ini (termasuk shift lintas tengah malam yang baru selesai Clock-Out hari ini)
+  // Tentukan shift aktif/terbaru hari ini (hanya shift terbuka di tanggal WIB hari ini atau shift lintas tengah malam yang baru selesai Clock-Out hari ini)
   const rawCurrentShift = !canReadAny
-    ? rows.find((r) => !r.clockOutAt) ||
+    ? rows.find((r) => isActiveOpenShiftOnWibDate(r, serverDate)) ||
       rows.find((r) => isShiftOnWibDate(r, serverDate)) ||
       null
     : null;
 
   // Simpan semua record yang berhak dibaca untuk kalkulasi ringkasan harian akurat
-  // Untuk kurir, selalu sertakan shift aktif lintas hari agar Jam Masuk tidak pernah hilang
+  // Hanya shift aktif pada tanggal WIB hari ini yang selalu disertakan melampaui filter tanggal
   const scopedBeforeActivity = rows.filter((r) => {
-    if (!canReadAny && !r.clockOutAt) return true;
+    if (!canReadAny && isActiveOpenShiftOnWibDate(r, serverDate)) return true;
     if (filters.startDate && r.date < filters.startDate) return false;
     if (filters.endDate && r.date > filters.endDate) return false;
     return true;
@@ -252,15 +231,31 @@ export async function listAttendanceRecords(
 
   return {
     records: filteredRows.map((r) =>
-      enrichAttendanceRecord(r, usersMap, stripPhotos),
+      enrichAttendanceRecord(r, usersMap, stripPhotos, serverDate, canReadAny),
     ),
     dailySummary,
     dailySummaryByUser,
     serverDate,
     currentShift: rawCurrentShift
-      ? enrichAttendanceRecord(rawCurrentShift, usersMap, stripPhotos)
+      ? enrichAttendanceRecord(
+          rawCurrentShift,
+          usersMap,
+          stripPhotos,
+          serverDate,
+          canReadAny,
+        )
       : null,
   };
+}
+
+async function isCourierAllAreaMode(
+  rawSettings: Partial<CourierWorkSettings> | null | undefined,
+): Promise<boolean> {
+  return resolveAllAreaMode(rawSettings, (profileId) =>
+    rtdbGet<WorkLocationProfileRecord | null>(
+      `workLocationProfiles/${profileId}`,
+    ),
+  );
 }
 
 /**
@@ -270,6 +265,7 @@ export async function listAttendanceRecords(
 export async function performClockIn(
   user: SafeKurirUser,
   payload: ClockActionInput,
+  options: { now?: Date } = {},
 ): Promise<
   { record: EnrichedAttendanceRecord } | { error: string; status: number }
 > {
@@ -281,7 +277,8 @@ export async function performClockIn(
   }
 
   await ensureRtdbSeeded();
-  const todayStr = formatDateYmd();
+  const now = options.now ?? new Date();
+  const todayStr = formatDateYmd(now);
   const [
     rawUserAttendance,
     rawDaySchedules,
@@ -298,8 +295,13 @@ export async function performClockIn(
   const allRecords = flattenAttendanceRecords(rawUserAttendance, usersMap);
 
   const openShift =
-    (existingTodayShift?.status === "working" ? existingTodayShift : null) ||
-    allRecords.find((r) => r.userId === user.id && !r.clockOutAt);
+    (existingTodayShift?.status === "working" &&
+    existingTodayShift.date === todayStr
+      ? existingTodayShift
+      : null) ||
+    allRecords.find(
+      (r) => r.userId === user.id && isActiveOpenShiftOnWibDate(r, todayStr),
+    );
   if (openShift) {
     return {
       error: "Anda sudah Clock-In dan belum Clock-Out.",
@@ -329,7 +331,7 @@ export async function performClockIn(
         ? rawSettings.lateToleranceMinutes
         : DEFAULT_SHIFT_RULES.lateToleranceMinutes;
 
-  const nowIso = new Date().toISOString();
+  const nowIso = now.toISOString();
   const { slaStatus, lateMinutes } = computeSlaFromClockIn(nowIso, {
     startTime: effectiveStartTime,
     lateToleranceMinutes: effectiveTolerance,
@@ -339,7 +341,7 @@ export async function performClockIn(
   const accuracy = payload.accuracy != null ? Math.round(payload.accuracy) : 10;
   const address =
     payload.addressLabel || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-  const attendanceId = `att_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+  const attendanceId = `att_${now.getTime()}_${crypto.randomBytes(3).toString("hex")}`;
   const shiftId = `shift_${todayStr}_${user.id}_${attendanceId.slice(-6)}`;
   const dailyRate =
     user.dailyRate > 0 ? user.dailyRate : DEFAULT_SHIFT_RULES.dailyRate;
@@ -348,6 +350,7 @@ export async function performClockIn(
       ? user.tarifPerJam
       : Math.round(dailyRate / DEFAULT_SHIFT_RULES.targetShiftHours);
 
+  const allAreaMode = await isCourierAllAreaMode(rawSettings);
   const locationCheck = verifyAttendanceLocation({
     lat,
     lng,
@@ -355,6 +358,7 @@ export async function performClockIn(
     purpose: "clock-in",
     checkpoints: rawSettings?.checkpoints || [],
     workLocation: rawSettings?.workLocation ?? null,
+    allArea: allAreaMode,
     locationUnavailable: Boolean(payload.locationUnavailable),
   });
 
@@ -418,6 +422,7 @@ export async function performClockIn(
     employeeId: user.employeeId,
     hourlyRate,
     dailyRate,
+    invoicingRate: user.invoicingRate ?? null,
     checkpointId: locationCheck.checkpointId,
     checkpointName: locationCheck.checkpointName,
     clockInDistanceMeters: locationCheck.distanceMeters,
@@ -486,7 +491,15 @@ export async function performClockIn(
     [`auditLog/${auditEntry.id}`]: auditEntry,
   });
 
-  return { record: enrichAttendanceRecord(record, usersMap) };
+  return {
+    record: enrichAttendanceRecord(
+      record,
+      usersMap,
+      false,
+      todayStr,
+      hasPermission(user.role, "reports", "export-csv"),
+    ),
+  };
 }
 
 /**
@@ -497,6 +510,7 @@ export async function performClockIn(
 export async function performClockOut(
   user: SafeKurirUser,
   payload: ClockActionInput,
+  options: { now?: Date } = {},
 ): Promise<
   { record: EnrichedAttendanceRecord } | { error: string; status: number }
 > {
@@ -508,6 +522,8 @@ export async function performClockOut(
   }
 
   await ensureRtdbSeeded();
+  const now = options.now ?? new Date();
+  const todayStr = formatDateYmd(now);
   const [rawUserAttendance, rawSettings, rawUserLogs] = await Promise.all([
     rtdbQueryByChildEqual<AttendanceRecord>("attendance", "userId", user.id),
     rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${user.id}`),
@@ -525,7 +541,7 @@ export async function performClockOut(
   );
 
   const openShift = allRecords.find(
-    (r) => r.userId === user.id && !r.clockOutAt,
+    (r) => r.userId === user.id && isActiveOpenShiftOnWibDate(r, todayStr),
   );
   if (!openShift) {
     return {
@@ -534,7 +550,7 @@ export async function performClockOut(
     };
   }
 
-  const nowIso = new Date().toISOString();
+  const nowIso = now.toISOString();
   const lat = Number(payload.lat.toFixed(6));
   const lng = Number(payload.lng.toFixed(6));
   const accuracy = payload.accuracy != null ? Math.round(payload.accuracy) : 10;
@@ -542,6 +558,7 @@ export async function performClockOut(
     payload.addressLabel || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
   const totalMenit = computeShiftMinutes(openShift.clockInAt, nowIso);
 
+  const allAreaMode = await isCourierAllAreaMode(rawSettings);
   const locationCheck = verifyAttendanceLocation({
     lat,
     lng,
@@ -549,6 +566,7 @@ export async function performClockOut(
     purpose: "clock-out",
     checkpoints: rawSettings?.checkpoints || [],
     workLocation: rawSettings?.workLocation ?? null,
+    allArea: allAreaMode,
     locationUnavailable: Boolean(payload.locationUnavailable),
   });
 
@@ -573,71 +591,14 @@ export async function performClockOut(
   const shiftCheckpoints = Object.entries(rawUserLogs || {})
     .filter(([, val]) => val && typeof val === "object")
     .map(([k, val]) => normalizeCheckpointLogRecord(val, k))
-    .filter((cp) => checkpointBelongsToShift(cp, openShift))
-    .sort((a, b) => {
-      const seqDiff = (a.sequence ?? 0) - (b.sequence ?? 0);
-      if (seqDiff !== 0) return seqDiff;
-      return a.waktu.localeCompare(b.waktu);
-    });
+    .filter((cp) => checkpointBelongsToShift(cp, openShift));
 
-  const lastCp = shiftCheckpoints[shiftCheckpoints.length - 1] ?? null;
-  const prevLat = lastCp ? lastCp.lat : openShift.clockInLat;
-  const prevLng = lastCp ? lastCp.lng : openShift.clockInLng;
-  const prevCumulative = lastCp
-    ? (lastCp.cumulativeDistanceMeters ?? openShift.totalDistanceMeters ?? 0)
-    : 0;
-
-  const returnLeg = await calculateSegmentDistance(
-    { lat: prevLat, lng: prevLng },
-    { lat, lng },
-  );
-  const totalDistanceMeters = prevCumulative + returnLeg.distanceMeters;
-
-  const baseLegs: RouteLegSummary[] =
-    openShift.routeLegs && openShift.routeLegs.length > 0
-      ? openShift.routeLegs.filter((l) => l.type !== "clock_out")
-      : [
-          {
-            type: "clock_in",
-            sequence: 0,
-            checkpointLogId: null,
-            label: openShift.clockInAddress || "Titik Clock-In",
-            time: openShift.clockInAt,
-            lat: openShift.clockInLat,
-            lng: openShift.clockInLng,
-            distanceFromPrevMeters: 0,
-            cumulativeDistanceMeters: 0,
-            distanceMethod: "origin",
-          },
-          ...shiftCheckpoints.map((cp, idx) => ({
-            type: "checkpoint" as const,
-            sequence: cp.sequence ?? idx + 1,
-            checkpointLogId: cp.id,
-            label: cp.locationLabel,
-            time: cp.waktu,
-            lat: cp.lat,
-            lng: cp.lng,
-            distanceFromPrevMeters: cp.distanceFromPrevMeters ?? 0,
-            cumulativeDistanceMeters: cp.cumulativeDistanceMeters ?? 0,
-            distanceMethod: (cp.distanceMethod ?? "haversine") as "road" | "haversine",
-          })),
-        ];
-
-  const finalLegs: RouteLegSummary[] = [
-    ...baseLegs,
-    {
-      type: "clock_out",
-      sequence: shiftCheckpoints.length + 1,
-      checkpointLogId: null,
-      label: address,
-      time: nowIso,
-      lat,
-      lng,
-      distanceFromPrevMeters: returnLeg.distanceMeters,
-      cumulativeDistanceMeters: totalDistanceMeters,
-      distanceMethod: returnLeg.method,
-    },
-  ];
+  const closedRoute = await closeRouteWithClockOut({
+    openShift,
+    shiftCheckpoints,
+    clockOut: { lat, lng, address, nowIso },
+  });
+  const totalDistanceMeters = closedRoute.totalDistanceMeters;
 
   const updatedRecord: AttendanceRecord = {
     ...openShift,
@@ -656,11 +617,11 @@ export async function performClockOut(
     waktu: nowIso,
     tipe: "clock_out",
     koordinat: { lat, lng, akurasi: accuracy },
-    checkpointCount: shiftCheckpoints.length,
-    returnLegDistanceMeters: returnLeg.distanceMeters,
-    returnLegMethod: returnLeg.method,
+    checkpointCount: closedRoute.checkpointCount,
+    returnLegDistanceMeters: closedRoute.returnLegDistanceMeters,
+    returnLegMethod: closedRoute.returnLegMethod,
     totalDistanceMeters,
-    routeLegs: finalLegs,
+    routeLegs: closedRoute.routeLegs,
   };
 
   const activeShift: ActiveShiftRecord = {
@@ -700,7 +661,7 @@ export async function performClockOut(
       date: updatedRecord.date,
       totalMenit,
       checkpointCount: shiftCheckpoints.length,
-      returnLegDistanceMeters: returnLeg.distanceMeters,
+      returnLegDistanceMeters: closedRoute.returnLegDistanceMeters,
       totalDistanceMeters,
       lat,
       lng,
@@ -717,99 +678,15 @@ export async function performClockOut(
 
   await rtdbMultiUpdate(updates);
 
-  return { record: enrichAttendanceRecord(updatedRecord, usersMap) };
-}
-
-export function csvEscape(val: unknown): string {
-  const raw = val == null ? "" : String(val);
-  // Mitigasi formula injection untuk teks yang diawali =, +, @ (tanpa merusak angka negatif koordinat)
-  const safe = /^[=+@]/.test(raw) ? `'${raw}` : raw;
-  if (/[",\n\r]/.test(safe)) {
-    return `"${safe.replace(/"/g, '""')}"`;
-  }
-  return safe;
-}
-
-function summarizeRouteLegsText(r: EnrichedAttendanceRecord): string {
-  const legs = r.routeLegs || [];
-  if (legs.length === 0) {
-    return r.clockOutAddress
-      ? `${r.clockInAddress} -> ${r.clockOutAddress}`
-      : r.clockInAddress || "-";
-  }
-  return legs
-    .map((leg) => {
-      if (leg.type === "clock_in") return `IN: ${leg.label}`;
-      if (leg.type === "clock_out") {
-        return `OUT: ${leg.label} (+${formatDistanceKm(leg.distanceFromPrevMeters)} km)`;
-      }
-      return `CP${leg.sequence}: ${leg.label} (+${formatDistanceKm(leg.distanceFromPrevMeters)} km)`;
-    })
-    .join(" -> ");
-}
-
-export function buildAttendanceCsv(
-  records: EnrichedAttendanceRecord[],
-  meta: { clientName?: string; invoiceNumber?: string } = {},
-): string {
-  const headers = [
-    "Tanggal",
-    "ID Kurir",
-    "Nama Kurir",
-    "Posisi",
-    "Clock-In",
-    "Clock-In Lat",
-    "Clock-In Lng",
-    "Clock-In Lokasi",
-    "Clock-Out",
-    "Clock-Out Lat",
-    "Clock-Out Lng",
-    "Clock-Out Lokasi",
-    "Durasi (Jam)",
-    "Jumlah Checkpoint",
-    "Total Jarak (km)",
-    "Ringkasan Rute",
-    "SLA Status",
-    "Telat (Menit)",
-    "Status",
-    "Subtotal Invoicing (IDR)",
-    "Nama Klien",
-    "Nomor Invoice",
-  ];
-
-  const lines = [headers.map(csvEscape).join(",")];
-  for (const r of records) {
-    lines.push(
-      [
-        r.date,
-        r.employeeId,
-        r.courierName,
-        r.position,
-        r.clockInAt || "",
-        r.clockInLat ?? "",
-        r.clockInLng ?? "",
-        r.clockInAddress || "",
-        r.clockOutAt || "",
-        r.clockOutLat ?? "",
-        r.clockOutLng ?? "",
-        r.clockOutAddress || "",
-        r.durationHours ?? "",
-        r.checkpointCount ?? 0,
-        formatDistanceKm(r.totalDistanceMeters ?? 0),
-        summarizeRouteLegsText(r),
-        r.slaStatus === "on_time" ? "Tepat Waktu" : "Terlambat",
-        r.lateMinutes,
-        r.status,
-        r.dailyFee,
-        meta.clientName || "",
-        meta.invoiceNumber || "",
-      ]
-        .map(csvEscape)
-        .join(","),
-    );
-  }
-
-  return "\uFEFF" + lines.join("\r\n");
+  return {
+    record: enrichAttendanceRecord(
+      updatedRecord,
+      usersMap,
+      false,
+      todayStr,
+      hasPermission(user.role, "reports", "export-csv"),
+    ),
+  };
 }
 
 export async function exportAttendanceCsvForOwner(
@@ -879,19 +756,13 @@ export async function createInvoiceForOwner(
 
   const nowIso = new Date().toISOString();
   const id = `inv_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
-  const totalShifts = records.length;
-  const totalCheckpoints = records.reduce(
-    (sum, r) => sum + (r.checkpointCount ?? 0),
-    0,
-  );
-  const totalDistanceMeters = records.reduce(
-    (sum, r) => sum + (r.totalDistanceMeters ?? 0),
-    0,
-  );
-  const totalHours = Number(
-    records.reduce((sum, r) => sum + (r.durationHours ?? 0), 0).toFixed(2),
-  );
-  const totalAmount = records.reduce((sum, r) => sum + r.dailyFee, 0);
+  const {
+    totalShifts,
+    totalCheckpoints,
+    totalDistanceMeters,
+    totalHours,
+    totalAmount,
+  } = buildInvoiceTotals(records);
 
   const invoice: InvoiceRecord = {
     id,

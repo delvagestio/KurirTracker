@@ -69,6 +69,8 @@ test("courier management enforces owner guard, saves settings/locations/checkpoi
     email: "rizky.pratama@kurir.local",
     phone: "081234560001",
     area: "Jakarta Selatan",
+    dailyRate: 150000,
+    invoicingRate: 185000,
     temporaryPassword: "TempPassword#1",
     workDays: [1, 2, 3, 4, 5],
     defaultStartTime: "08:00",
@@ -93,6 +95,8 @@ test("courier management enforces owner guard, saves settings/locations/checkpoi
   assert.equal("courier" in created, true);
   const courierId = created.courier.id;
   assert.equal(created.courier.active, true);
+  assert.equal(created.courier.dailyRate, 150000);
+  assert.equal(created.courier.invoicingRate, 185000);
   assert.equal(created.courier.mustChangePassword, true);
   assert.equal(created.courier.settings.workDays.length, 5);
   assert.equal(created.courier.settings.workLocation?.name, "Hub Kemang");
@@ -116,6 +120,7 @@ test("courier management enforces owner guard, saves settings/locations/checkpoi
   );
   assert.ok(loginOk);
   assert.equal(loginOk.user.id, courierId);
+  assert.equal("invoicingRate" in loginOk.user, false);
 
   // Owner updates work hours & checkpoints
   const updated = await courierService.updateManagedCourierSettings(

@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   AlertTriangle,
   Clock,
+  Globe,
   KeyRound,
   MapPin,
   Plus,
@@ -16,11 +17,14 @@ import { WorkLocationMapPicker } from "@/components/kurir/WorkLocationMapPicker"
 import { formatCoordPair } from "@/lib/geo-distance";
 import { WORK_DAY_OPTIONS } from "@/lib/schedule-helpers";
 import { VEHICLE_OPTIONS } from "@/types/kurir";
-import type {
-  CheckpointPurpose,
-  CourierCheckpoint,
-  CourierWorkSettings,
-  ManagedCourierAccount,
+import {
+  ALL_AREA_WORK_LOCATION_PROFILE_ID,
+  DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE,
+  type CheckpointPurpose,
+  type CourierCheckpoint,
+  type CourierWorkSettings,
+  type ManagedCourierAccount,
+  type WorkLocationProfileRecord,
 } from "@/types/courier-settings";
 import type { ShiftProfileRecord } from "@/types/schedule";
 
@@ -38,11 +42,13 @@ export interface EditCourierAccountValues {
   vehicle: string;
   vehiclePlate?: string | null;
   dailyRate: number;
+  invoicingRate?: number | null;
 }
 
 interface CourierSettingsDrawerProps {
   courier: ManagedCourierAccount;
   shiftProfiles?: ShiftProfileRecord[];
+  workLocationProfiles?: WorkLocationProfileRecord[];
   saving?: boolean;
   onSaveProfile?: (
     courierId: string,
@@ -63,6 +69,7 @@ interface CourierSettingsDrawerProps {
 export function CourierSettingsDrawer({
   courier,
   shiftProfiles = [],
+  workLocationProfiles = [DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE],
   saving = false,
   onSaveProfile,
   onSaveSettings,
@@ -90,6 +97,9 @@ export function CourierSettingsDrawer({
     courier.vehiclePlate ?? "",
   );
   const [accDailyRate, setAccDailyRate] = useState(String(courier.dailyRate));
+  const [accInvoicingRate, setAccInvoicingRate] = useState(
+    courier.invoicingRate != null ? String(courier.invoicingRate) : "",
+  );
 
   // Shift profile & schedule state
   const [shiftProfileId, setShiftProfileId] = useState<string>(
@@ -112,7 +122,30 @@ export function CourierSettingsDrawer({
     String(courier.settings.lateToleranceMinutes ?? 15),
   );
 
-  // Work location state
+  // Work location state — fallback safely if a previously assigned profile was deleted
+  const initialWorkLocationProfileId = (() => {
+    const savedId = courier.settings.workLocationProfileId;
+    if (savedId === ALL_AREA_WORK_LOCATION_PROFILE_ID) {
+      return ALL_AREA_WORK_LOCATION_PROFILE_ID;
+    }
+    if (savedId && workLocationProfiles.some((p) => p.id === savedId)) {
+      return savedId;
+    }
+    return courier.settings.workLocation
+      ? ""
+      : ALL_AREA_WORK_LOCATION_PROFILE_ID;
+  })();
+  const [workLocationProfileId, setWorkLocationProfileId] = useState<string>(
+    initialWorkLocationProfileId,
+  );
+  const [workLocationProfileName, setWorkLocationProfileName] =
+    useState<string>(
+      initialWorkLocationProfileId === ALL_AREA_WORK_LOCATION_PROFILE_ID
+        ? courier.settings.workLocationProfileName || "All Area"
+        : initialWorkLocationProfileId
+          ? courier.settings.workLocationProfileName || ""
+          : "",
+    );
   const [locName, setLocName] = useState(
     courier.settings.workLocation?.name ?? "",
   );
@@ -247,8 +280,17 @@ export function CourierSettingsDrawer({
       return;
     }
 
+    const selectedLocationProfile = workLocationProfiles.find(
+      (p) => p.id === workLocationProfileId,
+    );
+    const isAllAreaSelected =
+      workLocationProfileId === ALL_AREA_WORK_LOCATION_PROFILE_ID ||
+      Boolean(selectedLocationProfile?.isAllArea);
+
     let workLocation = courier.settings.workLocation;
-    if (locName.trim()) {
+    if (isAllAreaSelected) {
+      workLocation = null;
+    } else if (locName.trim()) {
       const parsedLat = Number.parseFloat(locLat);
       const parsedLng = Number.parseFloat(locLng);
       const parsedRad = Number.parseInt(locRadius, 10);
@@ -281,6 +323,13 @@ export function CourierSettingsDrawer({
       courierId: courier.id,
       shiftProfileId: shiftProfileId || null,
       shiftProfileName: shiftProfileName || null,
+      workLocationProfileId: isAllAreaSelected
+        ? workLocationProfileId || ALL_AREA_WORK_LOCATION_PROFILE_ID
+        : workLocationProfileId ||
+          (workLocation ? null : ALL_AREA_WORK_LOCATION_PROFILE_ID),
+      workLocationProfileName: isAllAreaSelected
+        ? selectedLocationProfile?.name || workLocationProfileName || "All Area"
+        : workLocationProfileName || (workLocation ? null : "All Area"),
       workDays,
       defaultStartTime,
       defaultEndTime,
@@ -302,6 +351,10 @@ export function CourierSettingsDrawer({
     const cleanPhone = accPhone.trim();
     const cleanArea = accArea.trim();
     const parsedRate = Number.parseInt(accDailyRate, 10);
+    const trimmedInvoicing = accInvoicingRate.trim();
+    const parsedInvoicingRate = trimmedInvoicing
+      ? Number.parseInt(trimmedInvoicing, 10)
+      : null;
 
     if (!/^[A-Z0-9._-]{3,32}$/.test(cleanEmployeeId)) {
       setError("ID Karyawan harus 3–32 karakter huruf, angka, titik, garis bawah, atau tanda hubung.");
@@ -328,7 +381,14 @@ export function CourierSettingsDrawer({
       return;
     }
     if (!Number.isFinite(parsedRate) || parsedRate < 0) {
-      setError("Tarif harian tidak valid.");
+      setError("Tarif operasional tidak valid.");
+      return;
+    }
+    if (
+      parsedInvoicingRate !== null &&
+      (!Number.isFinite(parsedInvoicingRate) || parsedInvoicingRate < 0)
+    ) {
+      setError("Tarif invoicing tidak valid.");
       return;
     }
 
@@ -349,6 +409,7 @@ export function CourierSettingsDrawer({
       vehicle: accVehicle.trim(),
       vehiclePlate: accVehicle.trim() ? accVehiclePlate.trim().toUpperCase() : null,
       dailyRate: parsedRate,
+      invoicingRate: parsedInvoicingRate,
     });
   }
 
@@ -369,10 +430,38 @@ export function CourierSettingsDrawer({
       setWorkDays(found.workDays);
     }
     if (found.workLocation) {
+      setWorkLocationProfileId("");
+      setWorkLocationProfileName("");
       setLocName(found.workLocation.name);
       setLocLat(String(found.workLocation.lat));
       setLocLng(String(found.workLocation.lng));
       setLocRadius(String(found.workLocation.radiusMeters));
+    }
+  }
+
+  function handleSelectWorkLocationProfile(profileId: string) {
+    setWorkLocationProfileId(profileId);
+    if (!profileId) {
+      setWorkLocationProfileName("");
+      return;
+    }
+    const found = workLocationProfiles.find((p) => p.id === profileId);
+    if (!found) return;
+    setWorkLocationProfileName(found.name);
+    if (found.isAllArea) {
+      setLocName("");
+      setLocLat("");
+      setLocLng("");
+      setLocRadius("150");
+    } else {
+      setLocName(found.name);
+      setLocLat(typeof found.lat === "number" ? String(found.lat) : "");
+      setLocLng(typeof found.lng === "number" ? String(found.lng) : "");
+      setLocRadius(
+        typeof found.radiusMeters === "number"
+          ? String(found.radiusMeters)
+          : "150",
+      );
     }
   }
 
@@ -587,23 +676,23 @@ export function CourierSettingsDrawer({
                   />
                 </div>
               </div>
+              <div className="space-y-1">
+                <label htmlFor="acc-area" className="font-semibold">
+                  Area Operasional
+                </label>
+                <input
+                  id="acc-area"
+                  type="text"
+                  required
+                  value={accArea}
+                  onChange={(e) => setAccArea(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <label htmlFor="acc-area" className="font-semibold">
-                    Area Operasional
-                  </label>
-                  <input
-                    id="acc-area"
-                    type="text"
-                    required
-                    value={accArea}
-                    onChange={(e) => setAccArea(e.target.value)}
-                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant"
-                  />
-                </div>
-                <div className="space-y-1">
                   <label htmlFor="acc-rate" className="font-semibold">
-                    Tarif Harian (Rp)
+                    Tarif Operasional (Rp/hari)
                   </label>
                   <input
                     id="acc-rate"
@@ -611,6 +700,20 @@ export function CourierSettingsDrawer({
                     min={0}
                     value={accDailyRate}
                     onChange={(e) => setAccDailyRate(e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="acc-invoicing-rate" className="font-semibold">
+                    Tarif Invoicing (Rp/hari)
+                  </label>
+                  <input
+                    id="acc-invoicing-rate"
+                    type="number"
+                    min={0}
+                    value={accInvoicingRate}
+                    onChange={(e) => setAccInvoicingRate(e.target.value)}
+                    placeholder="Contoh: 185000"
                     className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-mono"
                   />
                 </div>
@@ -803,7 +906,53 @@ export function CourierSettingsDrawer({
 
           {activeTab === "location" && (
             <div className="space-y-4">
-              {/* Primary Work Location */}
+              {/* Profil Lokasi Kerja Selector */}
+              <div className="p-3.5 rounded-xl bg-surface-container-low border border-surface-variant/60 space-y-2">
+                <label
+                  htmlFor="cfg-work-location-profile"
+                  className="font-semibold text-on-surface block"
+                >
+                  Profil Lokasi Kerja
+                </label>
+                <select
+                  id="cfg-work-location-profile"
+                  data-testid="cfg-work-location-profile-select"
+                  value={workLocationProfileId}
+                  onChange={(e) =>
+                    handleSelectWorkLocationProfile(e.target.value)
+                  }
+                  className="w-full h-9 px-3 rounded-xl bg-surface-container-lowest border border-surface-variant font-semibold text-on-surface"
+                >
+                  {workLocationProfiles.map((wp) => (
+                    <option key={wp.id} value={wp.id}>
+                      {wp.isAllArea
+                        ? `${wp.name} (Bebas absen di mana saja)`
+                        : `${wp.name} (Radius ${wp.radiusMeters ?? 150}m)`}
+                    </option>
+                  ))}
+                  <option value="">-- Koordinat Manual --</option>
+                </select>
+                {workLocationProfileId === ALL_AREA_WORK_LOCATION_PROFILE_ID ||
+                workLocationProfiles.find(
+                  (p) => p.id === workLocationProfileId,
+                )?.isAllArea ? (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-2">
+                    <Globe className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <p className="text-[11px] leading-relaxed">
+                      <strong>All Area</strong> aktif — kurir dapat absen di
+                      mana saja tanpa batasan radius lokasi.
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Primary Work Location (hidden when All Area is selected) */}
+              {!(
+                workLocationProfileId === ALL_AREA_WORK_LOCATION_PROFILE_ID ||
+                workLocationProfiles.find(
+                  (p) => p.id === workLocationProfileId,
+                )?.isAllArea
+              ) && (
               <div className="p-3.5 rounded-xl bg-surface-container-low border border-surface-variant/60 space-y-3">
                 <p className="font-bold text-on-surface flex items-center gap-1.5">
                   <MapPin className="w-4 h-4 text-primary" />
@@ -876,6 +1025,7 @@ export function CourierSettingsDrawer({
                   }}
                 />
               </div>
+              )}
 
               {/* Checkpoints List */}
               <div className="space-y-2.5">

@@ -10,6 +10,7 @@ import {
   rtdbQueryByChildEqual,
   rtdbRemove,
   rtdbSet,
+  sanitizeUserForActor,
   verifyPasswordScrypt,
 } from "@/lib/firebase-rtdb";
 import type {
@@ -213,7 +214,7 @@ export async function loginWithCredentials(
     token: rawToken,
     sessionId,
     expiresAt,
-    user,
+    user: sanitizeUserForActor(user),
   };
 }
 

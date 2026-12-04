@@ -10,6 +10,7 @@ import {
   rtdbGet,
   rtdbMultiUpdate,
   rtdbQueryByChildEqual,
+  sanitizeUserForActor,
   verifyPasswordScrypt,
 } from "@/lib/firebase-rtdb";
 import {
@@ -474,7 +475,9 @@ export async function getOwnProfile(
 }> {
   await ensureRtdbSeeded();
   const rawUser = await rtdbGet<Record<string, unknown>>(`users/${actor.id}`);
-  const freshUser = rawUser ? normalizeUser(rawUser, actor.id) : actor;
+  const freshUser = sanitizeUserForActor(
+    rawUser ? normalizeUser(rawUser, actor.id) : actor,
+  );
   const profileCompleteness = getProfileCompletenessReport(freshUser);
   return {
     user: freshUser,
@@ -657,7 +660,7 @@ export async function updateOwnProfile(
 
   await rtdbMultiUpdate(updates);
 
-  return { user: updatedUser, completenessPct };
+  return { user: sanitizeUserForActor(updatedUser), completenessPct };
 }
 
 /**

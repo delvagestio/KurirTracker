@@ -17,6 +17,7 @@ import { MapClusterCard } from "@/components/kurir/MapClusterCard";
 import {
   formatDistanceKm,
   formatDistanceMeters,
+  isActiveOpenShiftOnWibDate,
 } from "@/lib/geo-distance";
 import {
   formatDateId,
@@ -154,7 +155,10 @@ export function ExportReportView({
     [fetchedRecords, courierId, startDate, endDate, activity],
   );
 
-  const totalBilling = filtered.reduce((acc, r) => acc + r.dailyFee, 0);
+  const totalBilling = filtered.reduce(
+    (acc, r) => acc + (r.invoicingFee ?? r.dailyFee),
+    0,
+  );
   const totalHours = filtered.reduce(
     (acc, r) => acc + (r.durationHours || 0),
     0,
@@ -694,7 +698,9 @@ export function ExportReportView({
                         {formatTimeWib(rec.clockInAt)} –{" "}
                         {rec.clockOutAt
                           ? formatTimeWib(rec.clockOutAt)
-                          : "Aktif"}
+                          : isActiveOpenShiftOnWibDate(rec, todayStr)
+                            ? "Aktif"
+                            : "Tanpa Clock-Out"}
                       </p>
                     </div>
                     <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-primary/10 text-primary shrink-0">
@@ -773,18 +779,20 @@ export function ExportReportView({
                         IN: {rec.clockInAddress}
                         {rec.clockOutAddress
                           ? ` → OUT: ${rec.clockOutAddress}`
-                          : " (Sedang aktif)"}
+                          : isActiveOpenShiftOnWibDate(rec, todayStr)
+                            ? " (Sedang aktif)"
+                            : " (Tanpa Clock-Out)"}
                       </p>
                     )}
                   </div>
 
                   <div className="px-3 py-2 rounded-xl bg-surface-container-low flex items-center justify-between text-xs">
                     <span className="text-secondary">
-                      Tarif Harian + Insentif SLA (
+                      Tarif Invoicing + Insentif SLA (
                       {rec.slaStatus === "on_time" ? "Ya" : "Tidak"})
                     </span>
                     <span className="font-mono font-bold text-primary">
-                      {formatRupiah(rec.dailyFee)}
+                      {formatRupiah(rec.invoicingFee ?? rec.dailyFee)}
                     </span>
                   </div>
                 </article>

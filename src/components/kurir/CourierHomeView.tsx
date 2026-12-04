@@ -9,17 +9,21 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  Flag,
   Info,
   LogIn,
   LogOut,
   MapPin,
-  MapPinCheck,
   RefreshCw,
   Route,
   Wallet,
 } from "lucide-react";
 import { LocationStatusBadge } from "@/components/kurir/LocationStatusBadge";
-import { formatDistanceMeters, isShiftOnWibDate } from "@/lib/geo-distance";
+import {
+  formatDistanceMeters,
+  isActiveOpenShiftOnWibDate,
+  isShiftOnWibDate,
+} from "@/lib/geo-distance";
 import {
   formatDateId,
   formatTimeWib,
@@ -77,8 +81,10 @@ export function CourierHomeView({
 
   const todayStr = serverDate || getTodayYmdClient();
   const openShift =
-    records.find((r) => !r.clockOutAt) ||
-    (currentShift && !currentShift.clockOutAt ? currentShift : null);
+    records.find((r) => isActiveOpenShiftOnWibDate(r, todayStr)) ||
+    (currentShift && isActiveOpenShiftOnWibDate(currentShift, todayStr)
+      ? currentShift
+      : null);
   const todayRecord =
     openShift ||
     records.find((r) => isShiftOnWibDate(r, todayStr)) ||
@@ -352,16 +358,16 @@ export function CourierHomeView({
             data-testid="quick-menu-checkpoint"
             className="flex flex-col items-center gap-1.5 py-1 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
           >
-            <span className="relative w-11 h-11 rounded-2xl bg-gradient-to-br from-teal-900 via-primary-container to-teal-600 text-white flex items-center justify-center shadow-[0_4px_12px_rgba(15,118,110,0.28)]">
-              <MapPinCheck className="w-5 h-5" />
+            <span className="relative w-11 h-11 rounded-2xl bg-primary-fixed/80 text-primary flex items-center justify-center ring-1 ring-primary/10">
+              <Flag className="w-5 h-5" />
               {openShift && (
                 <span
                   aria-hidden="true"
-                  className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-300 ring-2 ring-white"
+                  className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-surface-container-lowest"
                 />
               )}
             </span>
-            <span className="text-[10.5px] font-bold text-primary leading-tight text-center">
+            <span className="text-[10.5px] font-semibold text-on-surface leading-tight text-center">
               Checkpoint
             </span>
           </button>
@@ -473,7 +479,11 @@ export function CourierHomeView({
                     </p>
                     <p className="text-xs text-secondary font-mono truncate">
                       {formatTimeWib(rec.clockInAt)} –{" "}
-                      {rec.clockOutAt ? formatTimeWib(rec.clockOutAt) : "Aktif"}
+                      {rec.clockOutAt
+                        ? formatTimeWib(rec.clockOutAt)
+                        : isActiveOpenShiftOnWibDate(rec, todayStr)
+                          ? "Aktif"
+                          : "Tanpa Clock-Out"}
                     </p>
                     <p className="text-[10px] text-outline flex items-center gap-1 truncate mt-0.5">
                       <MapPin className="w-3 h-3 shrink-0" />

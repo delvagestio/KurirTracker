@@ -34,6 +34,10 @@ export function resolveSync(specifier, context, nextResolve) {
     };
   }
 
+  if (specifier === "next/server") {
+    return nextResolve("next/server.js", context);
+  }
+
   if (specifier.startsWith("@/")) {
     const target = resolveCandidate(resolvePath(srcRoot, specifier.slice(2)));
     if (target) {

@@ -9,6 +9,7 @@ import type {
   CourierCheckpoint,
   CourierWorkLocation,
   ManagedCourierAccount,
+  WorkLocationProfileRecord,
 } from "@/types/courier-settings";
 import type {
   AttendanceResponse,
@@ -289,6 +290,8 @@ export const kurirApi = {
     vehiclePlate?: string | null;
     address?: string | null;
     emergencyContact?: { name: string; phone: string } | null;
+    dailyRate?: number;
+    invoicingRate?: number | null;
     temporaryPassword: string;
     workDays?: number[];
     defaultStartTime?: string;
@@ -318,6 +321,7 @@ export const kurirApi = {
       emergencyContact?: { name: string; phone: string } | null;
       position?: string;
       dailyRate?: number;
+      invoicingRate?: number | null;
     },
   ) =>
     apiRequest<{ courier: ManagedCourierAccount }>(
@@ -333,6 +337,8 @@ export const kurirApi = {
     payload: {
       shiftProfileId?: string | null;
       shiftProfileName?: string | null;
+      workLocationProfileId?: string | null;
+      workLocationProfileName?: string | null;
       workDays?: number[];
       defaultStartTime?: string;
       defaultEndTime?: string;
@@ -432,6 +438,54 @@ export const kurirApi = {
       },
     ),
 
+  workLocationProfiles: () =>
+    apiRequest<{ profiles: WorkLocationProfileRecord[] }>(
+      "/api/kurir/work-location-profiles",
+    ),
+
+  createWorkLocationProfile: (payload: {
+    name: string;
+    isAllArea?: boolean;
+    lat?: number | null;
+    lng?: number | null;
+    radiusMeters?: number | null;
+    description?: string | null;
+  }) =>
+    apiRequest<{ profile: WorkLocationProfileRecord }>(
+      "/api/kurir/work-location-profiles",
+      {
+        method: "POST",
+        body: payload,
+      },
+    ),
+
+  updateWorkLocationProfile: (
+    profileId: string,
+    payload: {
+      name?: string;
+      isAllArea?: boolean;
+      lat?: number | null;
+      lng?: number | null;
+      radiusMeters?: number | null;
+      description?: string | null;
+    },
+  ) =>
+    apiRequest<{ profile: WorkLocationProfileRecord }>(
+      `/api/kurir/work-location-profiles/${encodeURIComponent(profileId)}`,
+      {
+        method: "PATCH",
+        body: payload,
+      },
+    ),
+
+  deleteWorkLocationProfile: (profileId: string) =>
+    apiRequest<{ ok: boolean; deletedProfileId: string }>(
+      `/api/kurir/work-location-profiles/${encodeURIComponent(profileId)}`,
+      {
+        method: "DELETE",
+      },
+    ),
+
   attendance: (params: AttendanceQueryParams = {}) =>
     apiRequest<AttendanceResponse>(
       `/api/kurir/attendance${buildQueryString(params as Record<string, string | undefined>)}`,
@@ -474,12 +528,22 @@ export const kurirApi = {
     lat: number;
     lng: number;
     accuracy?: number | null;
-    locationLabel?: string | null;
+    locationLabel: string;
     note?: string | null;
   }) =>
     apiRequest<{ record: CheckpointLogRecord }>("/api/kurir/checkpoints", {
       method: "POST",
       body: payload,
+    }),
+
+  deleteCheckpointScan: (checkpointId: string) =>
+    apiRequest<{
+      ok: boolean;
+      deletedCheckpointId: string;
+      attendanceId: string | null;
+      updatedShift?: EnrichedAttendanceRecord | null;
+    }>(`/api/kurir/checkpoints/${encodeURIComponent(checkpointId)}`, {
+      method: "DELETE",
     }),
 
   invoices: () =>
@@ -555,10 +619,32 @@ export const kurirApi = {
       },
     ),
 
-  mySchedule: (daysAhead = 7) =>
-    apiRequest<MyScheduleOverviewResponse>(
-      `/api/kurir/schedules/my${buildQueryString({ daysAhead: String(daysAhead) })}`,
-    ),
+  mySchedule: (
+    params:
+      | number
+      | {
+          daysAhead?: number;
+          month?: string;
+          startDate?: string;
+          endDate?: string;
+        } = {},
+  ) => {
+    const query =
+      typeof params === "number"
+        ? { daysAhead: String(params) }
+        : {
+            daysAhead:
+              params.daysAhead !== undefined
+                ? String(params.daysAhead)
+                : undefined,
+            month: params.month,
+            startDate: params.startDate,
+            endDate: params.endDate,
+          };
+    return apiRequest<MyScheduleOverviewResponse>(
+      `/api/kurir/schedules/my${buildQueryString(query)}`,
+    );
+  },
 
   leaves: (params: { status?: string; courierId?: string } = {}) =>
     apiRequest<{ requests: LeaveItem[] }>(
@@ -684,7 +770,7 @@ export const kurirApi = {
           r.slaStatus === "on_time" ? "Tepat Waktu" : "Terlambat",
           r.lateMinutes,
           r.status,
-          r.dailyFee,
+          r.invoicingFee ?? r.dailyFee,
           params.clientName || "",
           params.invoiceNumber || "",
         ]

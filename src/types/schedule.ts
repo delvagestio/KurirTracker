@@ -85,7 +85,14 @@ export interface CourierDefaultShiftInfo {
 export interface MyScheduleOverviewResponse {
   today: MyScheduleDayItem;
   upcoming: MyScheduleDayItem[];
+  days?: MyScheduleDayItem[];
+  startDate?: string;
+  endDate?: string;
+  mode?: "week" | "range";
   defaultShift?: CourierDefaultShiftInfo;
+  workLocationProfileId?: string | null;
+  workLocationProfileName?: string | null;
+  workLocationIsAllArea?: boolean;
   workLocation?: CourierWorkLocation | null;
   checkpoints?: CourierCheckpoint[];
 }

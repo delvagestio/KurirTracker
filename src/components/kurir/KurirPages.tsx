@@ -106,7 +106,8 @@ export function BerandaPageView() {
 
 function RiwayatContent() {
   const router = useRouter();
-  const { user, records } = useKurirSession();
+  const { user, records, serverDate, upsertAttendanceRecord, loadData } =
+    useKurirSession();
 
   if (!user) return null;
 
@@ -114,7 +115,14 @@ function RiwayatContent() {
     <CourierAttendanceHistoryView
       user={user}
       initialRecords={records}
+      serverDate={serverDate}
       onBack={() => router.push(KURIR_ROUTES.beranda)}
+      onCheckpointDeleted={async (updatedShift) => {
+        if (updatedShift) {
+          upsertAttendanceRecord(updatedShift);
+        }
+        await loadData(user, { silent: true });
+      }}
     />
   );
 }
@@ -129,7 +137,13 @@ export function RiwayatPageView() {
 
 function CheckpointContent() {
   const router = useRouter();
-  const { user, openShift, loadData, handleSessionExpired } = useKurirSession();
+  const {
+    user,
+    openShift,
+    upsertAttendanceRecord,
+    loadData,
+    handleSessionExpired,
+  } = useKurirSession();
 
   if (!user) return null;
 
@@ -141,6 +155,12 @@ function CheckpointContent() {
       onGoClockIn={() => router.push(KURIR_ROUTES.clockIn)}
       onCheckpointSaved={async () => {
         await loadData(user);
+      }}
+      onCheckpointDeleted={async (updatedShift) => {
+        if (updatedShift) {
+          upsertAttendanceRecord(updatedShift);
+        }
+        await loadData(user, { silent: true });
       }}
       onSessionExpired={handleSessionExpired}
     />
@@ -211,8 +231,15 @@ function ClockOutContent() {
     loadData,
     handleSessionExpired,
   } = useKurirSession();
+  const submittedRef = useRef(false);
 
-  if (!user) return null;
+  useEffect(() => {
+    if (!openShift && !submittedRef.current) {
+      router.replace(KURIR_ROUTES.beranda);
+    }
+  }, [openShift, router]);
+
+  if (!user || !openShift) return null;
 
   return (
     <ClockActionView
@@ -223,6 +250,7 @@ function ClockOutContent() {
       onBack={() => router.push(KURIR_ROUTES.beranda)}
       onSessionExpired={handleSessionExpired}
       onSuccess={async (updatedRecord) => {
+        submittedRef.current = true;
         upsertAttendanceRecord(updatedRecord);
         router.push(KURIR_ROUTES.beranda);
         void loadData(user, { silent: true });
@@ -265,7 +293,7 @@ export function ProfilPageView() {
 
 function JadwalContent() {
   const router = useRouter();
-  const { user, couriers, approvedLeavesOverlay, openShift } =
+  const { user, couriers, approvedLeavesOverlay, openShift, serverDate } =
     useKurirSession();
 
   if (!user) return null;
@@ -284,6 +312,7 @@ function JadwalContent() {
     <CourierScheduleView
       user={user}
       hasOpenShift={Boolean(openShift)}
+      serverDate={serverDate}
       onBack={() => router.push(KURIR_ROUTES.beranda)}
       onStartClockIn={() => router.push(KURIR_ROUTES.clockIn)}
       onStartClockOut={() => router.push(KURIR_ROUTES.clockOut)}

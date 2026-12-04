@@ -2,45 +2,62 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  Loader2,
   MapPin,
-  RefreshCw,
   Route,
+  Trash2,
 } from "lucide-react";
 import { LocationStatusBadge } from "@/components/kurir/LocationStatusBadge";
+import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import {
   formatCoordPair,
   formatDistanceMeters,
+  isActiveOpenShiftOnWibDate,
 } from "@/lib/geo-distance";
 import {
   formatDateId,
   formatTimeWib,
-  getDaysAgoYmdClient,
   getTodayYmdClient,
   kurirApi,
 } from "@/lib/kurir-client-api";
 import type { EnrichedAttendanceRecord, SafeKurirUser } from "@/types/kurir";
 
-type PeriodFilter = "7d" | "30d" | "all";
 type SlaFilter = "all" | "on_time" | "late";
 
 interface CourierAttendanceHistoryViewProps {
   user: SafeKurirUser;
   initialRecords?: EnrichedAttendanceRecord[];
+  serverDate?: string;
   onBack: () => void;
+  onCheckpointDeleted?: (
+    updatedShift: EnrichedAttendanceRecord | null,
+  ) => Promise<void> | void;
+}
+
+interface PendingLegDelete {
+  checkpointLogId: string;
+  label: string;
+  sequence: number;
+  shiftDate: string;
 }
 
 export function CourierAttendanceHistoryView({
   user,
   initialRecords = [],
+  serverDate,
   onBack,
+  onCheckpointDeleted,
 }: CourierAttendanceHistoryViewProps) {
-  const [period, setPeriod] = useState<PeriodFilter>("30d");
+  const todayStr = serverDate || getTodayYmdClient();
+  const [startDate, setStartDate] = useState<string>(todayStr);
+  const [endDate, setEndDate] = useState<string>(todayStr);
   const [slaFilter, setSlaFilter] = useState<SlaFilter>("all");
   const [records, setRecords] =
     useState<EnrichedAttendanceRecord[]>(initialRecords);
@@ -48,22 +65,24 @@ export function CourierAttendanceHistoryView({
   const [refreshTick, setRefreshTick] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PendingLegDelete | null>(
+    null,
+  );
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null);
 
-  const requestKey = `${user.id}:${period}:${refreshTick}`;
+  const requestKey = `${user.id}:${startDate}:${endDate}:${refreshTick}`;
   const loading = loadedKey !== requestKey;
 
   useEffect(() => {
     let active = true;
-    const today = getTodayYmdClient();
-    const params =
-      period === "7d"
-        ? { startDate: getDaysAgoYmdClient(6), endDate: today }
-        : period === "30d"
-          ? { startDate: getDaysAgoYmdClient(29), endDate: today }
-          : {};
 
     kurirApi
-      .attendance(params)
+      .attendance({
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      })
       .then((res) => {
         if (!active) return;
         setRecords(res.records ?? []);
@@ -83,21 +102,61 @@ export function CourierAttendanceHistoryView({
     return () => {
       active = false;
     };
-  }, [period, requestKey]);
+  }, [startDate, endDate, requestKey]);
+
+  const dateScopedRecords = useMemo(
+    () =>
+      records.filter((r) => {
+        if (startDate && r.date < startDate) return false;
+        if (endDate && r.date > endDate) return false;
+        return true;
+      }),
+    [records, startDate, endDate],
+  );
 
   const filteredRecords = useMemo(() => {
-    if (slaFilter === "all") return records;
-    return records.filter((r) => r.slaStatus === slaFilter);
-  }, [records, slaFilter]);
+    if (slaFilter === "all") return dateScopedRecords;
+    return dateScopedRecords.filter((r) => r.slaStatus === slaFilter);
+  }, [dateScopedRecords, slaFilter]);
 
   const counts = useMemo(
     () => ({
-      all: records.length,
-      on_time: records.filter((r) => r.slaStatus === "on_time").length,
-      late: records.filter((r) => r.slaStatus === "late").length,
+      all: dateScopedRecords.length,
+      on_time: dateScopedRecords.filter((r) => r.slaStatus === "on_time").length,
+      late: dateScopedRecords.filter((r) => r.slaStatus === "late").length,
     }),
-    [records],
+    [dateScopedRecords],
   );
+
+  async function handleConfirmDeleteCheckpoint() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
+    setDeleteSuccess(null);
+    try {
+      const res = await kurirApi.deleteCheckpointScan(
+        deleteTarget.checkpointLogId,
+      );
+      const removedLabel = deleteTarget.label;
+      if (res.updatedShift) {
+        setRecords((prev) =>
+          prev.map((r) =>
+            r.id === res.updatedShift!.id ? res.updatedShift! : r,
+          ),
+        );
+      }
+      setDeleteTarget(null);
+      setRefreshTick((t) => t + 1);
+      await onCheckpointDeleted?.(res.updatedShift ?? null);
+      setDeleteSuccess(`Checkpoint "${removedLabel}" berhasil dihapus.`);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Gagal menghapus checkpoint.",
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   return (
     <div
@@ -123,23 +182,13 @@ export function CourierAttendanceHistoryView({
             </button>
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
-                Rekam Kehadiran Kurir
+                ATTENDANCE HISTORY
               </p>
               <h2 className="font-headline font-bold text-lg text-white truncate">
                 Riwayat Absensi
               </h2>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setRefreshTick((t) => t + 1)}
-            disabled={loading}
-            aria-label="Segarkan Riwayat Absensi"
-            className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition-colors disabled:opacity-60 shrink-0"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-          </button>
         </div>
       </section>
 
@@ -149,29 +198,69 @@ export function CourierAttendanceHistoryView({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-on-surface">
               <CalendarDays className="w-4 h-4 text-primary" />
-              <span>Periode</span>
+              <span>Rentang Tanggal</span>
             </div>
-            <div className="flex items-center gap-1 bg-surface-container-low p-1 rounded-xl">
-              {(
-                [
-                  { id: "7d", label: "7 Hari" },
-                  { id: "30d", label: "30 Hari" },
-                  { id: "all", label: "Semua" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setPeriod(opt.id)}
-                  className={`compact-chip px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
-                    period === opt.id
-                      ? "bg-primary-container text-white shadow-xs"
-                      : "text-secondary hover:text-on-surface"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+            <button
+              type="button"
+              onClick={() => {
+                setStartDate(todayStr);
+                setEndDate(todayStr);
+              }}
+              data-testid="history-today-btn"
+              className={`compact-chip px-3 py-1 rounded-xl text-[11px] font-semibold transition-colors ${
+                startDate === todayStr && endDate === todayStr
+                  ? "bg-primary-container text-white shadow-xs"
+                  : "bg-surface-container-low text-secondary hover:text-on-surface"
+              }`}
+            >
+              Hari Ini
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <label
+                htmlFor="history-start-date"
+                className="block text-[10px] font-semibold uppercase tracking-wide text-secondary"
+              >
+                Dari
+              </label>
+              <input
+                id="history-start-date"
+                type="date"
+                value={startDate}
+                max={endDate || undefined}
+                onChange={(e) => {
+                  const nextStart = e.target.value;
+                  setStartDate(nextStart);
+                  if (endDate && nextStart > endDate) {
+                    setEndDate(nextStart);
+                  }
+                }}
+                className="w-full h-10 px-2.5 rounded-xl bg-surface-container-low border border-surface-variant text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+              />
+            </div>
+            <div className="space-y-1">
+              <label
+                htmlFor="history-end-date"
+                className="block text-[10px] font-semibold uppercase tracking-wide text-secondary"
+              >
+                Sampai
+              </label>
+              <input
+                id="history-end-date"
+                type="date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={(e) => {
+                  const nextEnd = e.target.value;
+                  setEndDate(nextEnd);
+                  if (startDate && nextEnd < startDate) {
+                    setStartDate(nextEnd);
+                  }
+                }}
+                className="w-full h-10 px-2.5 rounded-xl bg-surface-container-low border border-surface-variant text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+              />
             </div>
           </div>
 
@@ -205,6 +294,17 @@ export function CourierAttendanceHistoryView({
             className="px-3.5 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
           >
             {loadError}
+          </div>
+        )}
+
+        {deleteSuccess && (
+          <div
+            role="status"
+            data-testid="history-checkpoint-delete-success"
+            className="px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <span>{deleteSuccess}</span>
           </div>
         )}
 
@@ -276,7 +376,9 @@ export function CourierAttendanceHistoryView({
                             {formatTimeWib(rec.clockInAt)} –{" "}
                             {rec.clockOutAt
                               ? formatTimeWib(rec.clockOutAt)
-                              : "Aktif"}
+                              : isActiveOpenShiftOnWibDate(rec, todayStr)
+                                ? "Aktif"
+                                : "Tanpa Clock-Out"}
                             {typeof rec.durationHours === "number" &&
                             Number.isFinite(rec.durationHours)
                               ? ` (${rec.durationHours.toFixed(1)} jam)`
@@ -382,9 +484,9 @@ export function CourierAttendanceHistoryView({
                               {routeLegs.map((leg, idx) => (
                                 <li
                                   key={`${leg.type}-${leg.sequence}-${idx}`}
-                                  className="flex items-start justify-between gap-2"
+                                  className="flex items-center justify-between gap-2"
                                 >
-                                  <span className="text-on-surface truncate">
+                                  <span className="text-on-surface truncate min-w-0 flex-1">
                                     <strong className="text-primary">
                                       {leg.type === "clock_in"
                                         ? "IN"
@@ -394,11 +496,34 @@ export function CourierAttendanceHistoryView({
                                     </strong>{" "}
                                     {leg.label}
                                   </span>
-                                  <span className="font-mono text-[10px] text-secondary shrink-0">
-                                    {leg.type === "clock_in"
-                                      ? formatTimeWib(leg.time)
-                                      : `+${formatDistanceMeters(leg.distanceFromPrevMeters)}`}
-                                  </span>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className="font-mono text-[10px] text-secondary">
+                                      {leg.type === "clock_in"
+                                        ? formatTimeWib(leg.time)
+                                        : `+${formatDistanceMeters(leg.distanceFromPrevMeters)}`}
+                                    </span>
+                                    {leg.type === "checkpoint" &&
+                                      leg.checkpointLogId && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setDeleteError(null);
+                                            setDeleteTarget({
+                                              checkpointLogId:
+                                                leg.checkpointLogId!,
+                                              label: leg.label,
+                                              sequence: leg.sequence,
+                                              shiftDate: rec.date,
+                                            });
+                                          }}
+                                          aria-label={`Hapus checkpoint ${leg.label}`}
+                                          data-testid={`history-delete-checkpoint-${leg.checkpointLogId}`}
+                                          className="w-11 h-11 min-w-11 min-h-11 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200/80 text-rose-700 flex items-center justify-center shrink-0 transition-colors"
+                                        >
+                                          <Trash2 className="w-4 h-4" />
+                                        </button>
+                                      )}
+                                  </div>
                                 </li>
                               ))}
                             </ol>
@@ -455,6 +580,78 @@ export function CourierAttendanceHistoryView({
           )}
         </section>
       </div>
+
+      {deleteTarget && (
+        <MobileBottomSheet
+          open={Boolean(deleteTarget)}
+          title="Hapus Checkpoint?"
+          subtitle={`CP#${deleteTarget.sequence} · ${deleteTarget.label}`}
+          eyebrow="Konfirmasi Penghapusan"
+          dismissible={!deleting}
+          testId="history-delete-checkpoint-sheet"
+          onClose={() => {
+            if (!deleting) {
+              setDeleteError(null);
+              setDeleteTarget(null);
+            }
+          }}
+          footer={
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteTarget(null);
+                }}
+                disabled={deleting}
+                data-testid="history-cancel-delete-checkpoint-btn"
+                className="min-h-11 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteCheckpoint}
+                disabled={deleting}
+                data-testid="history-confirm-delete-checkpoint-btn"
+                className="min-h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Menghapus...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4" />
+                    <span>Ya, Hapus</span>
+                  </>
+                )}
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-2.5 text-xs text-secondary">
+            <p className="leading-relaxed">
+              Checkpoint pada shift tanggal{" "}
+              <strong className="text-on-surface">
+                {formatDateId(deleteTarget.shiftDate)}
+              </strong>{" "}
+              akan dihapus permanen. Urutan checkpoint dan total jarak tempuh
+              rute shift ini akan diperbarui otomatis.
+            </p>
+            {deleteError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-800 flex items-center gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+          </div>
+        </MobileBottomSheet>
+      )}
     </div>
   );
 }

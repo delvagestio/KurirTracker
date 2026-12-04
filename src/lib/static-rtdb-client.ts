@@ -1,22 +1,45 @@
 import {
-  calculateSegmentDistance,
+  buildInvoiceTotals,
+  enrichAttendanceRecord,
+} from "@/lib/domain/attendance-domain";
+import {
+  computeProfileCompletenessPct,
+  resolveAllAreaMode,
+  sanitizeUserForActor,
+} from "@/lib/domain/user-domain";
+import {
   checkpointBelongsToShift,
   getWibDateYmd,
+  isActiveOpenShiftOnWibDate,
   isShiftOnWibDate,
   WIB_TIMEZONE,
 } from "@/lib/geo-distance";
 import { verifyAttendanceLocation } from "@/lib/location-verification";
-import { isOwnerRole, normalizeUserRole } from "@/lib/permissions";
+import {
+  hasPermission,
+  isOwnerRole,
+  normalizeUserRole,
+} from "@/lib/permissions";
+import {
+  appendCheckpointToRoute,
+  closeRouteWithClockOut,
+  rebuildRouteAfterCheckpointChange,
+} from "@/lib/route-chain";
 import {
   addDaysYmd,
+  buildScheduleDays,
   getMondayOfWeekYmd,
+  resolveScheduleWindow,
   type LeaveItem,
 } from "@/lib/schedule-helpers";
-import type {
-  CourierCheckpoint,
-  CourierWorkLocation,
-  CourierWorkSettings,
-  ManagedCourierAccount,
+import {
+  ALL_AREA_WORK_LOCATION_PROFILE_ID,
+  DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE,
+  type CourierCheckpoint,
+  type CourierWorkLocation,
+  type CourierWorkSettings,
+  type ManagedCourierAccount,
+  type WorkLocationProfileRecord,
 } from "@/types/courier-settings";
 import type {
   ActiveShiftRecord,
@@ -24,7 +47,6 @@ import type {
   CheckpointLogRecord,
   DailySummaryRecord,
   DailyUserSummaryRecord,
-  EnrichedAttendanceRecord,
   InvoiceRecord,
   KurirUser,
   RouteLegSummary,
@@ -67,6 +89,22 @@ function getWibMinutesFromIso(iso: string): number {
   const hour = Number(parts.find((p) => p.type === "hour")?.value || 0);
   const minute = Number(parts.find((p) => p.type === "minute")?.value || 0);
   return hour * 60 + minute;
+}
+
+function randomHexSuffix(byteLength = 4): string {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
+    const bytes = new Uint8Array(byteLength);
+    cryptoObj.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
+    return cryptoObj.randomUUID().replace(/-/g, "").slice(0, byteLength * 2);
+  }
+  return Math.random()
+    .toString(16)
+    .slice(2, 2 + byteLength * 2)
+    .padEnd(byteLength * 2, "0");
 }
 
 export class StaticApiError extends Error {
@@ -204,6 +242,10 @@ function normalizeClientUser(
       : role === "administrator"
         ? 0
         : DEFAULT_SHIFT_DEFAULTS.dailyRate;
+  const invoicingRate =
+    typeof raw.invoicingRate === "number" && raw.invoicingRate >= 0
+      ? raw.invoicingRate
+      : null;
   return {
     id,
     employeeId,
@@ -229,6 +271,7 @@ function normalizeClientUser(
         ? raw.tarifPerJam
         : Math.round(dailyRate / 8),
     dailyRate,
+    invoicingRate,
     statusAktif: raw.statusAktif !== false,
     createdAt: String(raw.createdAt || new Date().toISOString()),
     updatedAt: String(raw.updatedAt || new Date().toISOString()),
@@ -341,6 +384,10 @@ function normalizeClientAttendance(
     typeof raw.dailyRate === "number" && raw.dailyRate > 0
       ? raw.dailyRate
       : courier?.dailyRate || DEFAULT_SHIFT_DEFAULTS.dailyRate;
+  const invoicingRate =
+    typeof raw.invoicingRate === "number" && raw.invoicingRate > 0
+      ? raw.invoicingRate
+      : null;
   const hourlyRate =
     typeof raw.hourlyRate === "number" && raw.hourlyRate > 0
       ? raw.hourlyRate
@@ -405,6 +452,7 @@ function normalizeClientAttendance(
     employeeId: String(raw.employeeId || courier?.employeeId || "-"),
     hourlyRate,
     dailyRate,
+    invoicingRate,
     checkpointId: raw.checkpointId ? String(raw.checkpointId) : null,
     checkpointName: raw.checkpointName ? String(raw.checkpointName) : null,
     clockInDistanceMeters:
@@ -553,39 +601,6 @@ function normalizeClientCheckpointLog(
   };
 }
 
-function enrichClientAttendance(
-  r: AttendanceRecord,
-  usersMap: Record<string, KurirUser>,
-  stripPhotos = false,
-): EnrichedAttendanceRecord {
-  const u = usersMap[r.userId];
-  const durationHours = r.clockOutAt
-    ? Number(
-        Math.max(
-          0,
-          (new Date(r.clockOutAt).getTime() - new Date(r.clockInAt).getTime()) /
-            3_600_000,
-        ).toFixed(2),
-      )
-    : null;
-  const baseRate =
-    typeof r.dailyRate === "number" && r.dailyRate > 0
-      ? r.dailyRate
-      : u?.dailyRate || DEFAULT_SHIFT_DEFAULTS.dailyRate;
-  return {
-    ...r,
-    clockInPhoto: stripPhotos ? "" : r.clockInPhoto,
-    clockOutPhoto: stripPhotos ? null : r.clockOutPhoto,
-    fotoVerifikasi: stripPhotos ? "" : r.fotoVerifikasi,
-    position: u?.position || "Kurir Operasional",
-    area: u?.area || "-",
-    avatarUrl: u?.avatarUrl || "",
-    durationHours,
-    status: r.clockOutAt ? "Selesai Shift" : "Sedang Bertugas",
-    dailyFee: baseRate,
-  };
-}
-
 function buildClientDailySummary(
   date: string,
   records: AttendanceRecord[],
@@ -626,20 +641,6 @@ function buildClientDailySummary(
     slaRate: total > 0 ? Math.round((onTimeCount / total) * 100) : 100,
     updatedAt: new Date().toISOString(),
   };
-}
-
-function calcCompleteness(u: KurirUser): number {
-  const checks = [
-    Boolean(u.name && u.name.trim().length >= 2),
-    Boolean(u.email && u.email.includes("@")),
-    Boolean(u.phone && u.phone.trim().length >= 8),
-    Boolean(u.area && u.area.trim().length >= 2),
-    Boolean(u.birthDate),
-    Boolean(u.username),
-    Boolean(u.avatarUrl && u.avatarUrl !== "/logo-icon.png"),
-    Boolean(u.address && u.address.trim().length >= 5),
-  ];
-  return Math.round((checks.filter(Boolean).length / checks.length) * 100);
 }
 
 /**
@@ -693,6 +694,11 @@ function buildSettings(
       raw?.lateToleranceMinutes !== undefined ? raw.lateToleranceMinutes : null,
     shiftProfileId: raw?.shiftProfileId ?? null,
     shiftProfileName: raw?.shiftProfileName ?? null,
+    workLocationProfileId:
+      raw?.workLocationProfileId ??
+      (raw?.workLocation ? null : ALL_AREA_WORK_LOCATION_PROFILE_ID),
+    workLocationProfileName:
+      raw?.workLocationProfileName ?? (raw?.workLocation ? null : "All Area"),
     workLocation: raw?.workLocation ?? null,
     checkpoints: Array.isArray(raw?.checkpoints) ? raw.checkpoints : [],
     updatedBy: raw?.updatedBy || "system",
@@ -841,7 +847,7 @@ export async function handleStaticApiRequest<T>(
 
     window.localStorage.setItem(SESSION_STORAGE_KEY, matched.id);
     return {
-      user: matched,
+      user: sanitizeUserForActor(matched),
       expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
     } as T;
   }
@@ -853,7 +859,7 @@ export async function handleStaticApiRequest<T>(
 
   if (pathOnly === "/api/kurir/auth/me" && method === "GET") {
     const user = await getCurrentUser();
-    return { user } as T;
+    return { user: sanitizeUserForActor(user) } as T;
   }
 
   if (pathOnly === "/api/kurir/auth/register" && method === "POST") {
@@ -883,7 +889,7 @@ export async function handleStaticApiRequest<T>(
 
     const nowIso = new Date().toISOString();
     const count = Object.values(users).filter((u) => u.role === "kurir").length;
-    const id = `u-kurir-${Date.now().toString(36)}`;
+    const id = `u-kurir-${Date.now().toString(36)}-${randomHexSuffix(3)}`;
     const employeeId = `KRR-${String(count + 101).padStart(3, "0")}`;
     const fullName =
       [body?.firstName, body?.middleName, body?.lastName]
@@ -1003,7 +1009,10 @@ export async function handleStaticApiRequest<T>(
     };
 
     await rtdbPut(`users/${actor.id}`, updated);
-    return { user: updated, completenessPct: calcCompleteness(updated) } as T;
+    return {
+      user: sanitizeUserForActor(updated),
+      completenessPct: computeProfileCompletenessPct(updated),
+    } as T;
   }
 
   if (pathOnly === "/api/kurir/profile/change-password" && method === "POST") {
@@ -1048,13 +1057,13 @@ export async function handleStaticApiRequest<T>(
       .sort((a, b) => (b.clockInAt || "").localeCompare(a.clockInAt || ""));
 
     const rawCurrentShift = !isAdmin
-      ? allNormalized.find((r) => !r.clockOutAt) ||
+      ? allNormalized.find((r) => isActiveOpenShiftOnWibDate(r, serverDate)) ||
         allNormalized.find((r) => isShiftOnWibDate(r, serverDate)) ||
         null
       : null;
 
     const dateScoped = allNormalized.filter((r) => {
-      if (!isAdmin && !r.clockOutAt) return true;
+      if (!isAdmin && isActiveOpenShiftOnWibDate(r, serverDate)) return true;
       if (startDate && r.date < startDate) return false;
       if (endDate && r.date > endDate) return false;
       return true;
@@ -1085,13 +1094,19 @@ export async function handleStaticApiRequest<T>(
 
     return {
       records: filtered.map((r) =>
-        enrichClientAttendance(r, allUsers, stripPhotos),
+        enrichAttendanceRecord(r, allUsers, stripPhotos, serverDate, isAdmin),
       ),
       dailySummary,
       dailySummaryByUser,
       serverDate,
       currentShift: rawCurrentShift
-        ? enrichClientAttendance(rawCurrentShift, allUsers, stripPhotos)
+        ? enrichAttendanceRecord(
+            rawCurrentShift,
+            allUsers,
+            stripPhotos,
+            serverDate,
+            isAdmin,
+          )
         : null,
     } as T;
   }
@@ -1144,7 +1159,7 @@ export async function handleStaticApiRequest<T>(
           a.waktu.localeCompare(b.waktu),
       );
     return {
-      record: enrichClientAttendance(record, allUsers),
+      record: enrichAttendanceRecord(record, allUsers, false, undefined, isAdmin),
       checkpoints,
       courier: courier
         ? {
@@ -1211,6 +1226,9 @@ export async function handleStaticApiRequest<T>(
           : Promise.resolve(null),
       ]);
     const settings = buildSettings(actor.id, rawSettings);
+    const isAllAreaMode = await resolveAllAreaMode(settings, (profileId) =>
+      rtdbGet<WorkLocationProfileRecord>(`workLocationProfiles/${profileId}`),
+    );
     const locCheck = verifyAttendanceLocation({
       lat,
       lng,
@@ -1218,6 +1236,7 @@ export async function handleStaticApiRequest<T>(
       purpose: isOut ? "clock-out" : "clock-in",
       checkpoints: settings.checkpoints,
       workLocation: settings.workLocation,
+      allArea: isAllAreaMode,
     });
 
     if (locCheck.locationStatus === "outside_radius") {
@@ -1240,7 +1259,7 @@ export async function handleStaticApiRequest<T>(
       .sort((a, b) => (b.clockInAt || "").localeCompare(a.clockInAt || ""));
 
     if (!isOut) {
-      const open = myRecords.find((r) => !r.clockOutAt);
+      const open = myRecords.find((r) => isActiveOpenShiftOnWibDate(r, today));
       if (open) {
         throw new StaticApiError("Anda masih memiliki shift aktif.", 409);
       }
@@ -1275,8 +1294,9 @@ export async function handleStaticApiRequest<T>(
           `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
       );
 
-      const attId = `att_${Date.now()}_${actor.id.slice(-4)}`;
-      const shiftId = `shift_${today}_${actor.id}_${attId.slice(-6)}`;
+      const idSuffix = randomHexSuffix(3);
+      const attId = `att_${Date.now()}_${idSuffix}`;
+      const shiftId = `shift_${today}_${actor.id}_${idSuffix}`;
       const routeLegs: RouteLegSummary[] = [
         {
           type: "clock_in",
@@ -1308,6 +1328,7 @@ export async function handleStaticApiRequest<T>(
           actor.tarifPerJam ||
           Math.round(DEFAULT_SHIFT_DEFAULTS.dailyRate / DEFAULT_SHIFT_DEFAULTS.targetShiftHours),
         dailyRate: actor.dailyRate || DEFAULT_SHIFT_DEFAULTS.dailyRate,
+        invoicingRate: actor.invoicingRate ?? null,
         clockInAt: nowIso,
         clockInLat: lat,
         clockInLng: lng,
@@ -1361,10 +1382,10 @@ export async function handleStaticApiRequest<T>(
       });
 
       return {
-        record: enrichClientAttendance(rec, allUsers),
+        record: enrichAttendanceRecord(rec, allUsers, false, today, isAdmin),
       } as T;
     } else {
-      const open = myRecords.find((r) => !r.clockOutAt);
+      const open = myRecords.find((r) => isActiveOpenShiftOnWibDate(r, today));
       if (!open) {
         throw new StaticApiError(
           "Tidak ada shift aktif untuk Clock-Out.",
@@ -1385,73 +1406,14 @@ export async function handleStaticApiRequest<T>(
         .map(([k, v]) => normalizeClientCheckpointLog(v, k))
         .filter(
           (cp) => cp.userId === actor.id && checkpointBelongsToShift(cp, open),
-        )
-        .sort(
-          (a, b) =>
-            (a.sequence ?? 0) - (b.sequence ?? 0) ||
-            a.waktu.localeCompare(b.waktu),
         );
 
-      const lastCp = shiftCheckpoints[shiftCheckpoints.length - 1] ?? null;
-      const prevLat = lastCp ? lastCp.lat : open.clockInLat;
-      const prevLng = lastCp ? lastCp.lng : open.clockInLng;
-      const prevCum = lastCp
-        ? (lastCp.cumulativeDistanceMeters ?? open.totalDistanceMeters ?? 0)
-        : 0;
-
-      const returnLeg = await calculateSegmentDistance(
-        { lat: prevLat, lng: prevLng },
-        { lat, lng },
-      );
-      const totalDistanceMeters = prevCum + returnLeg.distanceMeters;
-
-      const baseLegs: RouteLegSummary[] =
-        open.routeLegs && open.routeLegs.length > 0
-          ? open.routeLegs.filter((l) => l.type !== "clock_out")
-          : [
-              {
-                type: "clock_in",
-                sequence: 0,
-                checkpointLogId: null,
-                label: open.clockInAddress || "Titik Clock-In",
-                time: open.clockInAt,
-                lat: open.clockInLat,
-                lng: open.clockInLng,
-                distanceFromPrevMeters: 0,
-                cumulativeDistanceMeters: 0,
-                distanceMethod: "origin",
-              },
-              ...shiftCheckpoints.map((cp, idx) => ({
-                type: "checkpoint" as const,
-                sequence: cp.sequence ?? idx + 1,
-                checkpointLogId: cp.id,
-                label: cp.locationLabel,
-                time: cp.waktu,
-                lat: cp.lat,
-                lng: cp.lng,
-                distanceFromPrevMeters: cp.distanceFromPrevMeters ?? 0,
-                cumulativeDistanceMeters: cp.cumulativeDistanceMeters ?? 0,
-                distanceMethod: (cp.distanceMethod ?? "haversine") as
-                  | "road"
-                  | "haversine",
-              })),
-            ];
-
-      const finalLegs: RouteLegSummary[] = [
-        ...baseLegs,
-        {
-          type: "clock_out",
-          sequence: shiftCheckpoints.length + 1,
-          checkpointLogId: null,
-          label: address,
-          time: nowIso,
-          lat,
-          lng,
-          distanceFromPrevMeters: returnLeg.distanceMeters,
-          cumulativeDistanceMeters: totalDistanceMeters,
-          distanceMethod: returnLeg.method,
-        },
-      ];
+      const closedRoute = await closeRouteWithClockOut({
+        openShift: open,
+        shiftCheckpoints,
+        clockOut: { lat, lng, address, nowIso },
+      });
+      const totalDistanceMeters = closedRoute.totalDistanceMeters;
 
       const totalMenit = Math.max(
         0,
@@ -1481,11 +1443,11 @@ export async function handleStaticApiRequest<T>(
         waktu: nowIso,
         tipe: "clock_out",
         koordinat: { lat, lng, akurasi: accuracy },
-        checkpointCount: shiftCheckpoints.length,
-        returnLegDistanceMeters: returnLeg.distanceMeters,
-        returnLegMethod: returnLeg.method,
+        checkpointCount: closedRoute.checkpointCount,
+        returnLegDistanceMeters: closedRoute.returnLegDistanceMeters,
+        returnLegMethod: closedRoute.returnLegMethod,
         totalDistanceMeters,
-        routeLegs: finalLegs,
+        routeLegs: closedRoute.routeLegs,
       };
 
       const activeShift: ActiveShiftRecord = {
@@ -1513,7 +1475,7 @@ export async function handleStaticApiRequest<T>(
       });
 
       return {
-        record: enrichClientAttendance(updated, allUsers),
+        record: enrichAttendanceRecord(updated, allUsers, false, today, isAdmin),
       } as T;
     }
   }
@@ -1561,19 +1523,33 @@ export async function handleStaticApiRequest<T>(
         rtdbGet<Record<string, unknown>>("attendance"),
         loadUsers(),
       ]);
+      const today = getWibDateYmd();
       const myAtt = flattenClientAttendance(rawAtt, allUsers)
         .filter((r) => r.userId === actor.id)
         .sort((a, b) => (b.clockInAt || "").localeCompare(a.clockInAt || ""));
-      const openShift = myAtt.find((r) => !r.clockOutAt);
+      const openShift = myAtt.find((r) => isActiveOpenShiftOnWibDate(r, today));
       if (!openShift) {
         throw new StaticApiError(
           "Anda harus melakukan Clock-In terlebih dahulu sebelum merekam Checkpoint.",
           409,
         );
       }
+      const locationLabel =
+        typeof body?.locationLabel === "string"
+          ? body.locationLabel.trim()
+          : "";
+      if (!locationLabel) {
+        throw new StaticApiError("Lokasi Checkpoint wajib diisi.", 422);
+      }
+      if (locationLabel.length > 120) {
+        throw new StaticApiError(
+          "Lokasi Checkpoint maksimal 120 karakter.",
+          422,
+        );
+      }
 
       const nowIso = new Date().toISOString();
-      const id = `chk_${Date.now()}_${actor.id.slice(-4)}`;
+      const id = `chk_${Date.now()}_${randomHexSuffix(3)}`;
 
       const shiftCps = Object.entries(rawLogs)
         .filter(([, l]) => l && typeof l === "object")
@@ -1581,94 +1557,34 @@ export async function handleStaticApiRequest<T>(
         .filter(
           (cp) =>
             cp.userId === actor.id && checkpointBelongsToShift(cp, openShift),
-        )
-        .sort(
-          (a, b) =>
-            (a.sequence ?? 0) - (b.sequence ?? 0) ||
-            a.waktu.localeCompare(b.waktu),
         );
 
-      const lastCp = shiftCps[shiftCps.length - 1] ?? null;
-      const sequence = shiftCps.length + 1;
-      const prevLat = lastCp ? lastCp.lat : openShift.clockInLat;
-      const prevLng = lastCp ? lastCp.lng : openShift.clockInLng;
-      const prevLabel = lastCp
-        ? lastCp.locationLabel
-        : openShift.clockInAddress || "Titik Clock-In";
-      const prevCum = lastCp ? (lastCp.cumulativeDistanceMeters ?? 0) : 0;
-
-      const seg = await calculateSegmentDistance(
-        { lat: prevLat, lng: prevLng },
-        { lat, lng },
-      );
-      const cumulativeDistanceMeters = prevCum + seg.distanceMeters;
-      const locationLabel =
-        (typeof body?.locationLabel === "string" &&
-          body.locationLabel.trim()) ||
-        `Checkpoint #${sequence}`;
-
-      const record: CheckpointLogRecord = {
-        id,
-        userId: actor.id,
-        courierName: actor.name,
-        employeeId: actor.employeeId,
-        attendanceId: openShift.id,
-        shiftId: openShift.shiftId,
-        sequence,
-        date: openShift.date,
-        tanggal: openShift.date,
-        waktu: nowIso,
-        lat,
-        lng,
-        accuracy,
-        locationLabel,
-        note:
-          typeof body?.note === "string" && body.note.trim()
-            ? body.note.trim()
-            : null,
-        photoDataUrl,
-        prevLat,
-        prevLng,
-        prevLabel,
-        distanceFromPrevMeters: seg.distanceMeters,
-        cumulativeDistanceMeters,
-        distanceMethod: seg.method,
-        createdAt: nowIso,
-      };
-
-      const existingLegs: RouteLegSummary[] =
-        openShift.routeLegs && openShift.routeLegs.length > 0
-          ? openShift.routeLegs.filter((l) => l.type !== "clock_out")
-          : [
-              {
-                type: "clock_in",
-                sequence: 0,
-                checkpointLogId: null,
-                label: openShift.clockInAddress || "Titik Clock-In",
-                time: openShift.clockInAt,
-                lat: openShift.clockInLat,
-                lng: openShift.clockInLng,
-                distanceFromPrevMeters: 0,
-                cumulativeDistanceMeters: 0,
-                distanceMethod: "origin",
-              },
-            ];
-
-      const nextLegs: RouteLegSummary[] = [
-        ...existingLegs,
-        {
-          type: "checkpoint",
-          sequence,
-          checkpointLogId: id,
-          label: locationLabel,
-          time: nowIso,
+      const {
+        record,
+        checkpointCount: sequence,
+        totalDistanceMeters: cumulativeDistanceMeters,
+        routeLegs: nextLegs,
+      } = await appendCheckpointToRoute({
+        openShift,
+        existingCheckpoints: shiftCps,
+        checkpoint: {
+          id,
+          userId: actor.id,
+          courierName: actor.name,
+          employeeId: actor.employeeId,
           lat,
           lng,
-          distanceFromPrevMeters: seg.distanceMeters,
-          cumulativeDistanceMeters,
-          distanceMethod: seg.method,
+          accuracy,
+          locationLabel,
+          note:
+            typeof body?.note === "string" && body.note.trim()
+              ? body.note.trim()
+              : null,
+          photoDataUrl,
+          nowIso,
+          date: openShift.date,
         },
-      ];
+      });
 
       await rtdbPatch("", {
         [`checkpointLogs/${id}`]: record,
@@ -1685,6 +1601,122 @@ export async function handleStaticApiRequest<T>(
 
       return { record } as T;
     }
+  }
+
+  if (pathOnly.startsWith("/api/kurir/checkpoints/") && method === "DELETE") {
+    const checkpointId = decodeURIComponent(pathOnly.split("/")[4] || "");
+    if (!hasPermission(actor.role, "checkpoints", "delete-own")) {
+      throw new StaticApiError(
+        "Akses ditolak. Hanya kurir yang diizinkan menghapus checkpoint.",
+        403,
+      );
+    }
+    if (!/^[a-zA-Z0-9_-]{3,128}$/.test(checkpointId)) {
+      throw new StaticApiError("ID checkpoint tidak valid.", 422);
+    }
+    const rawTarget = await rtdbGet<Record<string, unknown>>(
+      `checkpointLogs/${checkpointId}`,
+    );
+    if (!rawTarget || typeof rawTarget !== "object") {
+      throw new StaticApiError("Checkpoint tidak ditemukan.", 404);
+    }
+    const target = normalizeClientCheckpointLog(rawTarget, checkpointId);
+    if (target.userId !== actor.id) {
+      throw new StaticApiError(
+        "Akses ditolak. Anda hanya dapat menghapus checkpoint milik Anda sendiri.",
+        403,
+      );
+    }
+
+    const [rawAtt, rawLogs, allUsers] = await Promise.all([
+      rtdbGet<Record<string, unknown>>("attendance"),
+      rtdbGet<Record<string, Record<string, unknown>>>("checkpointLogs"),
+      loadUsers(),
+    ]);
+    const today = getWibDateYmd();
+    const myAtt = flattenClientAttendance(rawAtt, allUsers).filter(
+      (r) => r.userId === actor.id,
+    );
+    const shift =
+      myAtt.find((r) => checkpointBelongsToShift(target, r)) || null;
+    const isNested =
+      Boolean(shift && rawAtt && typeof rawAtt === "object") &&
+      Boolean(
+        shift &&
+          rawAtt![shift.date] &&
+          typeof rawAtt![shift.date] === "object" &&
+          (rawAtt![shift.date] as Record<string, unknown>)[shift.id],
+      );
+    const attendancePath = shift
+      ? isNested
+        ? `attendance/${shift.date}/${shift.id}`
+        : `attendance/${shift.id}`
+      : null;
+
+    const updates: Record<string, unknown> = {
+      [`checkpointLogs/${checkpointId}`]: null,
+    };
+    let updatedShift: AttendanceRecord | null = null;
+
+    if (shift && attendancePath) {
+      const originalShiftLogs = Object.entries(rawLogs || {})
+        .filter(([, l]) => l && typeof l === "object")
+        .map(([k, l]) => normalizeClientCheckpointLog(l, k))
+        .filter((cp) => cp.userId === actor.id && checkpointBelongsToShift(cp, shift));
+
+      const rebuilt = await rebuildRouteAfterCheckpointChange({
+        shift,
+        originalCheckpoints: originalShiftLogs,
+        deletedCheckpointId: checkpointId,
+      });
+      updatedShift = rebuilt.updatedShift;
+
+      for (const updatedCp of rebuilt.changedCheckpoints) {
+        updates[`checkpointLogs/${updatedCp.id}`] = updatedCp;
+      }
+
+      updates[`${attendancePath}/checkpointCount`] =
+        updatedShift.checkpointCount;
+      updates[`${attendancePath}/returnLegDistanceMeters`] =
+        updatedShift.returnLegDistanceMeters;
+      updates[`${attendancePath}/returnLegMethod`] =
+        updatedShift.returnLegMethod;
+      updates[`${attendancePath}/totalDistanceMeters`] =
+        updatedShift.totalDistanceMeters;
+      updates[`${attendancePath}/routeLegs`] = updatedShift.routeLegs;
+
+      if (isActiveOpenShiftOnWibDate(shift, today)) {
+        const activeShift = await rtdbGet<ActiveShiftRecord>(
+          `activeShifts/${shift.date}/${actor.id}`,
+        );
+        if (
+          activeShift &&
+          activeShift.status === "working" &&
+          activeShift.recordId === shift.id
+        ) {
+          updates[`activeShifts/${shift.date}/${actor.id}/lastLat`] =
+            rebuilt.lastRemaining ? rebuilt.lastRemaining.lat : shift.clockInLat;
+          updates[`activeShifts/${shift.date}/${actor.id}/lastLng`] =
+            rebuilt.lastRemaining ? rebuilt.lastRemaining.lng : shift.clockInLng;
+          updates[`activeShifts/${shift.date}/${actor.id}/lastAddress`] =
+            rebuilt.lastRemaining
+              ? rebuilt.lastRemaining.locationLabel
+              : shift.clockInAddress;
+          updates[`activeShifts/${shift.date}/${actor.id}/updatedAt`] =
+            new Date().toISOString();
+        }
+      }
+    }
+
+    await rtdbPatch("", updates);
+    return {
+      ok: true,
+      deletedCheckpointId: checkpointId,
+      attendanceId: shift?.id ?? target.attendanceId ?? null,
+      updatedShift: updatedShift
+        ? enrichAttendanceRecord(updatedShift, allUsers, false, today, isAdmin)
+        : null,
+    } as T;
   }
 
   // Invoices
@@ -1721,9 +1753,16 @@ export async function handleStaticApiRequest<T>(
             (!startDate || r.date >= startDate) &&
             (!endDate || r.date <= endDate),
         )
-        .map((r) => enrichClientAttendance(r, allUsers, true));
+        .map((r) => enrichAttendanceRecord(r, allUsers, true));
 
-      const id = `inv_${Date.now()}`;
+      const id = `inv_${Date.now()}_${randomHexSuffix(3)}`;
+      const {
+        totalShifts,
+        totalCheckpoints,
+        totalDistanceMeters,
+        totalHours,
+        totalAmount,
+      } = buildInvoiceTotals(matched);
       const invoice: InvoiceRecord = {
         id,
         invoiceNumber,
@@ -1739,19 +1778,11 @@ export async function handleStaticApiRequest<T>(
           courierId !== "all"
             ? allUsers[courierId]?.name || matched[0]?.courierName || null
             : "Semua Kurir",
-        totalShifts: matched.length,
-        totalCheckpoints: matched.reduce(
-          (sum, r) => sum + (r.checkpointCount ?? 0),
-          0,
-        ),
-        totalDistanceMeters: matched.reduce(
-          (sum, r) => sum + (r.totalDistanceMeters ?? 0),
-          0,
-        ),
-        totalHours: Number(
-          matched.reduce((sum, r) => sum + (r.durationHours ?? 0), 0).toFixed(2),
-        ),
-        totalAmount: matched.reduce((sum, r) => sum + r.dailyFee, 0),
+        totalShifts,
+        totalCheckpoints,
+        totalDistanceMeters,
+        totalHours,
+        totalAmount,
         notes:
           typeof body?.notes === "string" ? body.notes.trim() || null : null,
         createdBy: actor.id,
@@ -1778,49 +1809,41 @@ export async function handleStaticApiRequest<T>(
     const myShifts = flattenSchedules(rawSchedules).filter(
       (s) => s.courierId === actor.id && s.status !== "cancelled",
     );
-    const daysAhead = Number(params.get("daysAhead") || 7);
+    const rawStart = params.get("startDate")?.trim();
+    const rawEnd = params.get("endDate")?.trim();
+    const rawMonth = params.get("month")?.trim();
+    const rawDaysAhead = params.get("daysAhead")?.trim();
+    const {
+      startDate: rangeStart,
+      endDate: rangeEnd,
+      mode,
+    } = resolveScheduleWindow({
+      todayYmd: today,
+      month: rawMonth,
+      startDate: rawStart,
+      endDate: rawEnd,
+      daysAhead: rawDaysAhead ? Number(rawDaysAhead || 7) : undefined,
+    });
 
-    const buildDay = (dateStr: string) => {
-      const leave =
-        myLeaves.find((l) => l.startDate <= dateStr && l.endDate >= dateStr) ||
-        null;
-      const shift = myShifts.find((s) => s.date === dateStr) || null;
-      return {
-        id: `${actor.id}-${dateStr}`,
-        date: dateStr,
-        status: leave
-          ? ("on_leave" as const)
-          : shift
-            ? ("scheduled" as const)
-            : ("off" as const),
-        shift: shift
-          ? {
-              shiftId: shift.shiftId,
-              area: actor.area,
-              startTime: shift.startTime,
-              endTime: shift.endTime,
-              toleranceMinutes:
-                shift.toleranceMinutes ??
-                settings.lateToleranceMinutes ??
-                DEFAULT_SHIFT_DEFAULTS.lateToleranceMinutes,
-              note: shift.note ?? null,
-            }
-          : null,
-        leave: leave
-          ? {
-              id: leave.id,
-              type: leave.type,
-              startDate: leave.startDate,
-              endDate: leave.endDate,
-              reason: leave.reason,
-              reviewNote: leave.reviewNote ?? null,
-            }
-          : null,
-      };
-    };
+    const { days, today: todayDay, upcoming } = buildScheduleDays({
+      startDate: rangeStart,
+      endDate: rangeEnd,
+      todayYmd: today,
+      shifts: myShifts.map((s) => ({
+        ...s,
+        area: actor.area,
+      })),
+      leaves: myLeaves,
+      defaultToleranceMinutes:
+        settings.lateToleranceMinutes ??
+        DEFAULT_SHIFT_DEFAULTS.lateToleranceMinutes,
+      fallbackArea: actor.area,
+    });
 
-    const days = Array.from({ length: Math.max(1, Math.min(30, daysAhead)) }, (_, i) =>
-      buildDay(addDaysYmd(today, i)),
+    const workLocationIsAllArea = await resolveAllAreaMode(
+      settings,
+      (profileId) =>
+        rtdbGet<WorkLocationProfileRecord>(`workLocationProfiles/${profileId}`),
     );
 
     return {
@@ -1830,8 +1853,15 @@ export async function handleStaticApiRequest<T>(
         startTime: settings.defaultStartTime,
         endTime: settings.defaultEndTime,
       },
-      today: days[0],
-      upcoming: days.slice(1),
+      today: todayDay,
+      upcoming,
+      days,
+      startDate: rangeStart,
+      endDate: rangeEnd,
+      mode,
+      workLocationProfileId: settings.workLocationProfileId ?? null,
+      workLocationProfileName: settings.workLocationProfileName ?? null,
+      workLocationIsAllArea,
       workLocation: settings.workLocation,
       checkpoints: settings.checkpoints,
     } as T;
@@ -1872,7 +1902,7 @@ export async function handleStaticApiRequest<T>(
     }
     if (method === "POST") {
       const nowIso = new Date().toISOString();
-      const id = `lv-${Date.now().toString(36)}`;
+      const id = `lv-${Date.now().toString(36)}-${randomHexSuffix(3)}`;
       const item: LeaveItem = {
         id,
         courierId: actor.id,
@@ -1950,35 +1980,30 @@ export async function handleStaticApiRequest<T>(
       const todayYmd = getWibDateYmd();
       const shiftsByUser: Record<string, ActiveShiftRecord> = {};
       if (rawShifts && typeof rawShifts === "object") {
-        // Legacy flat entries activeShifts/{userId}
+        // Legacy flat entries activeShifts/{userId} hanya jika berasal dari tanggal hari ini
         for (const [key, val] of Object.entries(rawShifts)) {
           if (!val || typeof val !== "object") continue;
+          const obj = val as unknown as Record<string, unknown>;
           if (
             !/^\d{4}-\d{2}-\d{2}$/.test(key) &&
-            typeof (val as unknown as Record<string, unknown>).status ===
-              "string"
+            typeof obj.status === "string"
           ) {
-            shiftsByUser[key] = val as unknown as ActiveShiftRecord;
+            const legacyDate = obj.date
+              ? String(obj.date)
+              : obj.clockInAt
+                ? getWibDateYmd(new Date(String(obj.clockInAt)))
+                : "";
+            if (legacyDate === todayYmd) {
+              shiftsByUser[key] = val as unknown as ActiveShiftRecord;
+            }
           }
         }
-        // Date-nested entries activeShifts/{YYYY-MM-DD}/{userId} sorted chronologically
-        const dateKeys = Object.keys(rawShifts)
-          .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))
-          .sort();
-        for (const dateKey of dateKeys) {
-          const byUser = rawShifts[dateKey];
-          if (!byUser || typeof byUser !== "object") continue;
+        // Date-nested entries hanya untuk hari ini (`activeShifts/{todayYmd}/{userId}`)
+        const byUser = rawShifts[todayYmd];
+        if (byUser && typeof byUser === "object") {
           for (const [uid, shift] of Object.entries(byUser)) {
             if (!shift || typeof shift !== "object") continue;
-            const prev = shiftsByUser[uid];
-            if (
-              !prev ||
-              dateKey === todayYmd ||
-              shift.status === "working" ||
-              (prev.status !== "working" && dateKey >= (prev.date || ""))
-            ) {
-              shiftsByUser[uid] = shift;
-            }
+            shiftsByUser[uid] = shift;
           }
         }
       }
@@ -2000,8 +2025,10 @@ export async function handleStaticApiRequest<T>(
           avatarUrl: u.avatarUrl,
           active: u.statusAktif,
           deactivatedAt: u.deactivatedAt ?? null,
-          profileCompletenessPct: calcCompleteness(u),
+          profileCompletenessPct: computeProfileCompletenessPct(u),
           dailyRate: u.dailyRate,
+          invoicingRate:
+            typeof u.invoicingRate === "number" ? u.invoicingRate : null,
           mustChangePassword: Boolean(u.mustChangePassword),
           settings: buildSettings(u.id, allSettings?.[u.id]),
           activeShift: shiftsByUser[u.id] || null,
@@ -2068,7 +2095,7 @@ export async function handleStaticApiRequest<T>(
         throw new StaticApiError("Username sudah digunakan akun lain.", 409);
       }
       const nowIso = new Date().toISOString();
-      const id = `u-kurir-${Date.now().toString(36)}`;
+      const id = `u-kurir-${Date.now().toString(36)}-${randomHexSuffix(3)}`;
       const role: UserRole =
         body?.role === "administrator" ? "administrator" : "kurir";
       const fullName =
@@ -2106,7 +2133,18 @@ export async function handleStaticApiRequest<T>(
             : null,
         avatarUrl: "/logo-icon.png",
         tarifPerJam: 18750,
-        dailyRate: role === "administrator" ? 0 : 150000,
+        dailyRate:
+          role === "administrator"
+            ? 0
+            : typeof body?.dailyRate === "number"
+              ? body.dailyRate
+              : 150000,
+        invoicingRate:
+          role === "administrator"
+            ? null
+            : typeof body?.invoicingRate === "number" && body.invoicingRate >= 0
+              ? body.invoicingRate
+              : null,
         createdAt: nowIso,
         updatedAt: nowIso,
       };
@@ -2128,7 +2166,7 @@ export async function handleStaticApiRequest<T>(
           username: newUser.username || employeeId.toLowerCase(),
           active: true,
           deactivatedAt: null,
-          profileCompletenessPct: calcCompleteness(newUser),
+          profileCompletenessPct: computeProfileCompletenessPct(newUser),
           settings,
         },
       } as T;
@@ -2203,6 +2241,15 @@ export async function handleStaticApiRequest<T>(
           typeof body?.dailyRate === "number"
             ? body.dailyRate
             : target.dailyRate,
+        invoicingRate:
+          nextRole === "administrator"
+            ? null
+            : body?.invoicingRate !== undefined
+              ? typeof body.invoicingRate === "number" &&
+                body.invoicingRate >= 0
+                ? body.invoicingRate
+                : null
+              : (target.invoicingRate ?? null),
         updatedAt: new Date().toISOString(),
       };
       await rtdbPut(`users/${cid}`, updated);
@@ -2212,16 +2259,44 @@ export async function handleStaticApiRequest<T>(
           username: updated.username || updated.employeeId.toLowerCase(),
           active: updated.statusAktif,
           deactivatedAt: updated.deactivatedAt ?? null,
-          profileCompletenessPct: calcCompleteness(updated),
+          profileCompletenessPct: computeProfileCompletenessPct(updated),
           settings,
         },
       } as T;
     }
 
     if (sub === "settings" && (method === "PATCH" || method === "PUT")) {
+      const patchBody = (body as Partial<CourierWorkSettings>) || {};
+      const nextWorkLocation =
+        patchBody.workLocationProfileId === ALL_AREA_WORK_LOCATION_PROFILE_ID
+          ? null
+          : patchBody.workLocation !== undefined
+            ? patchBody.workLocation
+            : settings.workLocation;
+      const nextProfileId =
+        patchBody.workLocationProfileId !== undefined
+          ? patchBody.workLocationProfileId
+          : patchBody.workLocation !== undefined
+            ? patchBody.workLocation
+              ? null
+              : ALL_AREA_WORK_LOCATION_PROFILE_ID
+            : (settings.workLocationProfileId ??
+              (nextWorkLocation ? null : ALL_AREA_WORK_LOCATION_PROFILE_ID));
+      const nextProfileName =
+        patchBody.workLocationProfileName !== undefined
+          ? patchBody.workLocationProfileName
+          : nextProfileId === ALL_AREA_WORK_LOCATION_PROFILE_ID
+            ? "All Area"
+            : patchBody.workLocation !== undefined
+              ? null
+              : (settings.workLocationProfileName ?? null);
+
       const nextSettings: CourierWorkSettings = {
         ...settings,
-        ...(body as Partial<CourierWorkSettings>),
+        ...patchBody,
+        workLocationProfileId: nextProfileId,
+        workLocationProfileName: nextProfileName,
+        workLocation: nextWorkLocation,
         courierId: cid,
         updatedBy: actor.id,
         updatedAt: new Date().toISOString(),
@@ -2233,7 +2308,7 @@ export async function handleStaticApiRequest<T>(
           username: target.username || target.employeeId.toLowerCase(),
           active: target.statusAktif,
           deactivatedAt: target.deactivatedAt ?? null,
-          profileCompletenessPct: calcCompleteness(target),
+          profileCompletenessPct: computeProfileCompletenessPct(target),
           settings: nextSettings,
         },
       } as T;
@@ -2252,7 +2327,7 @@ export async function handleStaticApiRequest<T>(
 
     if (sub === "checkpoints" && method === "POST") {
       const cp: CourierCheckpoint = {
-        id: `cp_${Date.now().toString(36)}`,
+        id: `cp_${Date.now().toString(36)}_${randomHexSuffix(3)}`,
         name: String(body?.name || "Titik Penempatan"),
         lat: Number(body?.lat),
         lng: Number(body?.lng),
@@ -2286,7 +2361,7 @@ export async function handleStaticApiRequest<T>(
           username: updated.username || updated.employeeId.toLowerCase(),
           active: updated.statusAktif,
           deactivatedAt: updated.deactivatedAt ?? null,
-          profileCompletenessPct: calcCompleteness(updated),
+          profileCompletenessPct: computeProfileCompletenessPct(updated),
           settings,
         },
         revokedSessions: 0,
@@ -2328,7 +2403,7 @@ export async function handleStaticApiRequest<T>(
       return { profiles: Object.values(raw) } as T;
     }
     if (!profileId && method === "POST") {
-      const id = `sp-${Date.now().toString(36)}`;
+      const id = `sp-${Date.now().toString(36)}-${randomHexSuffix(3)}`;
       const profile: ShiftProfileRecord = {
         id,
         name: String(body?.name || "Shift"),
@@ -2363,6 +2438,208 @@ export async function handleStaticApiRequest<T>(
     }
     if (profileId && method === "DELETE") {
       await rtdbDelete(`shiftProfiles/${profileId}`);
+      return { ok: true, deletedProfileId: profileId } as T;
+    }
+  }
+
+  // Work location profiles
+  if (
+    pathOnly === "/api/kurir/work-location-profiles" ||
+    pathOnly.startsWith("/api/kurir/work-location-profiles/")
+  ) {
+    const parts = pathOnly.split("/");
+    const profileId = parts[4] ? decodeURIComponent(parts[4]) : null;
+    const raw =
+      (await rtdbGet<Record<string, WorkLocationProfileRecord>>(
+        "workLocationProfiles",
+      )) || {};
+
+    if (!profileId && method === "GET") {
+      const custom = Object.values(raw)
+        .filter(
+          (item) =>
+            item &&
+            typeof item === "object" &&
+            item.id &&
+            item.id !== ALL_AREA_WORK_LOCATION_PROFILE_ID,
+        )
+        .sort((a, b) => a.name.localeCompare(b.name, "id"));
+      const defaultProfile =
+        raw[ALL_AREA_WORK_LOCATION_PROFILE_ID] ||
+        DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE;
+      return { profiles: [defaultProfile, ...custom] } as T;
+    }
+
+    if (!isAdmin) throw new StaticApiError("Akses ditolak.", 403);
+
+    if (!profileId && method === "POST") {
+      const name = String(body?.name || "").trim();
+      if (name.length < 2) {
+        throw new StaticApiError(
+          "Nama profil lokasi kerja minimal 2 karakter.",
+          422,
+        );
+      }
+      const isAllArea = Boolean(body?.isAllArea);
+      const lat =
+        isAllArea
+          ? null
+          : typeof body?.lat === "number" && Number.isFinite(body.lat)
+            ? body.lat
+            : Number.NaN;
+      const lng =
+        isAllArea
+          ? null
+          : typeof body?.lng === "number" && Number.isFinite(body.lng)
+            ? body.lng
+            : Number.NaN;
+      const radiusMeters =
+        isAllArea
+          ? null
+          : typeof body?.radiusMeters === "number" &&
+              Number.isFinite(body.radiusMeters)
+            ? body.radiusMeters
+            : Number.NaN;
+      if (
+        !isAllArea &&
+        (!Number.isFinite(lat) ||
+          (lat as number) < -90 ||
+          (lat as number) > 90 ||
+          !Number.isFinite(lng) ||
+          (lng as number) < -180 ||
+          (lng as number) > 180 ||
+          !Number.isFinite(radiusMeters) ||
+          (radiusMeters as number) < 20 ||
+          (radiusMeters as number) > 5000)
+      ) {
+        throw new StaticApiError(
+          "Koordinat dan radius geofence (20–5000m) tidak valid.",
+          422,
+        );
+      }
+      const nowIso = new Date().toISOString();
+      const id = `wlp-${Date.now().toString(36)}-${randomHexSuffix(3)}`;
+      const profile: WorkLocationProfileRecord = {
+        id,
+        name,
+        isAllArea,
+        lat: isAllArea ? null : Number((lat as number).toFixed(6)),
+        lng: isAllArea ? null : Number((lng as number).toFixed(6)),
+        radiusMeters: isAllArea ? null : Math.round(radiusMeters as number),
+        description:
+          typeof body?.description === "string" && body.description.trim()
+            ? body.description.trim()
+            : null,
+        isDefault: false,
+        createdBy: actor.id,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      await rtdbPut(`workLocationProfiles/${id}`, profile);
+      return { profile } as T;
+    }
+
+    if (profileId && (method === "PATCH" || method === "PUT")) {
+      if (profileId === ALL_AREA_WORK_LOCATION_PROFILE_ID) {
+        throw new StaticApiError(
+          "Profil default All Area tidak dapat diubah.",
+          400,
+        );
+      }
+      const existing = raw[profileId];
+      if (!existing) {
+        throw new StaticApiError("Profil lokasi kerja tidak ditemukan.", 404);
+      }
+      if (
+        body?.name !== undefined &&
+        (typeof body.name !== "string" || body.name.trim().length < 2)
+      ) {
+        throw new StaticApiError(
+          "Nama profil lokasi kerja minimal 2 karakter.",
+          422,
+        );
+      }
+      const nextIsAllArea =
+        body?.isAllArea !== undefined
+          ? Boolean(body.isAllArea)
+          : Boolean(existing.isAllArea);
+      const nextLat = nextIsAllArea
+        ? null
+        : body?.lat !== undefined
+          ? typeof body.lat === "number" && Number.isFinite(body.lat)
+            ? body.lat
+            : Number.NaN
+          : existing.lat;
+      const nextLng = nextIsAllArea
+        ? null
+        : body?.lng !== undefined
+          ? typeof body.lng === "number" && Number.isFinite(body.lng)
+            ? body.lng
+            : Number.NaN
+          : existing.lng;
+      const nextRadius = nextIsAllArea
+        ? null
+        : body?.radiusMeters !== undefined
+          ? typeof body.radiusMeters === "number" &&
+            Number.isFinite(body.radiusMeters)
+            ? body.radiusMeters
+            : Number.NaN
+          : existing.radiusMeters;
+      if (
+        !nextIsAllArea &&
+        (typeof nextLat !== "number" ||
+          !Number.isFinite(nextLat) ||
+          nextLat < -90 ||
+          nextLat > 90 ||
+          typeof nextLng !== "number" ||
+          !Number.isFinite(nextLng) ||
+          nextLng < -180 ||
+          nextLng > 180 ||
+          typeof nextRadius !== "number" ||
+          !Number.isFinite(nextRadius) ||
+          nextRadius < 20 ||
+          nextRadius > 5000)
+      ) {
+        throw new StaticApiError(
+          "Koordinat dan radius geofence (20–5000m) tidak valid.",
+          422,
+        );
+      }
+      const updated: WorkLocationProfileRecord = {
+        ...existing,
+        id: profileId,
+        name:
+          typeof body?.name === "string" && body.name.trim().length >= 2
+            ? body.name.trim()
+            : existing.name,
+        isAllArea: nextIsAllArea,
+        lat: nextIsAllArea ? null : Number((nextLat as number).toFixed(6)),
+        lng: nextIsAllArea ? null : Number((nextLng as number).toFixed(6)),
+        radiusMeters: nextIsAllArea ? null : Math.round(nextRadius as number),
+        description:
+          body?.description !== undefined
+            ? typeof body.description === "string" && body.description.trim()
+              ? body.description.trim()
+              : null
+            : (existing.description ?? null),
+        isDefault: false,
+        updatedAt: new Date().toISOString(),
+      };
+      await rtdbPut(`workLocationProfiles/${profileId}`, updated);
+      return { profile: updated } as T;
+    }
+
+    if (profileId && method === "DELETE") {
+      if (profileId === ALL_AREA_WORK_LOCATION_PROFILE_ID) {
+        throw new StaticApiError(
+          "Profil default All Area tidak dapat dihapus.",
+          400,
+        );
+      }
+      if (!raw[profileId]) {
+        throw new StaticApiError("Profil lokasi kerja tidak ditemukan.", 404);
+      }
+      await rtdbDelete(`workLocationProfiles/${profileId}`);
       return { ok: true, deletedProfileId: profileId } as T;
     }
   }
@@ -2439,7 +2716,7 @@ export async function handleStaticApiRequest<T>(
 
     if (!shiftIdParam && method === "POST") {
       const nowIso = new Date().toISOString();
-      const shiftId = `sh_${Date.now().toString(36)}`;
+      const shiftId = `sh_${Date.now().toString(36)}_${randomHexSuffix(3)}`;
       const date = String(body?.date || getWibDateYmd());
       const courierId = String(body?.courierId || "");
       const u = allUsers[courierId];

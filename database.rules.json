@@ -102,6 +102,10 @@
       ".read": "auth != null",
       ".write": false
     },
+    "workLocationProfiles": {
+      ".read": "auth != null",
+      ".write": false
+    },
     "checkpointLogs": {
       ".indexOn": ["userId", "tanggal", "waktu", "attendanceId", "shiftId"],
       ".read": "auth != null && (auth.token.role == 'administrator' || auth.token.role == 'owner' || root.child('users').child(auth.uid).child('role').val() == 'administrator' || root.child('users').child(auth.uid).child('role').val() == 'owner')",

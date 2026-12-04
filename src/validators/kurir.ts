@@ -189,8 +189,30 @@ export const myScheduleQuerySchema = z
       .min(1, "Minimal 1 hari.")
       .max(30, "Maksimal 30 hari.")
       .optional(),
+    month: z
+      .string()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format bulan harus YYYY-MM.")
+      .optional(),
+    startDate: z
+      .string()
+      .regex(DATE_YMD_REGEX, "Format tanggal awal harus YYYY-MM-DD.")
+      .optional(),
+    endDate: z
+      .string()
+      .regex(DATE_YMD_REGEX, "Format tanggal akhir harus YYYY-MM-DD.")
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (d) =>
+      (!d.startDate && !d.endDate) ||
+      Boolean(d.startDate && d.endDate && d.startDate <= d.endDate),
+    {
+      message:
+        "Tanggal akhir harus lebih besar atau sama dengan tanggal awal.",
+      path: ["endDate"],
+    },
+  );
 
 export const leaveQuerySchema = z
   .object({
@@ -276,6 +298,7 @@ export const createCourierSchema = z
       .optional()
       .nullable(),
     dailyRate: z.number().int().min(0).max(10_000_000).optional(),
+    invoicingRate: z.number().int().min(0).max(10_000_000).optional().nullable(),
     temporaryPassword: z
       .string()
       .min(6, "Kata sandi sementara minimal 6 karakter.")
@@ -284,6 +307,8 @@ export const createCourierSchema = z
     defaultStartTime: z.string().regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM.").optional(),
     defaultEndTime: z.string().regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM.").optional(),
     lateToleranceMinutes: z.number().int().min(0).max(180).optional().nullable(),
+    workLocationProfileId: z.string().trim().max(64).optional().nullable(),
+    workLocationProfileName: z.string().trim().max(120).optional().nullable(),
     workLocation: courierWorkLocationSchema.optional().nullable(),
     checkpoints: z.array(courierCheckpointSchema).max(15).optional(),
   })
@@ -306,6 +331,8 @@ export const updateCourierSettingsSchema = z
     dailyRate: z.number().int().min(0).max(10_000_000).optional(),
     shiftProfileId: z.string().trim().max(64).optional().nullable(),
     shiftProfileName: z.string().trim().max(120).optional().nullable(),
+    workLocationProfileId: z.string().trim().max(64).optional().nullable(),
+    workLocationProfileName: z.string().trim().max(120).optional().nullable(),
     workDays: z.array(z.number().int().min(0).max(6)).min(1, "Minimal pilih 1 hari kerja.").max(7).optional(),
     defaultStartTime: z.string().regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM.").optional(),
     defaultEndTime: z.string().regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM.").optional(),
@@ -373,6 +400,7 @@ export const updateManagedCourierProfileSchema = z
       .nullable(),
     position: z.string().trim().min(2).max(120).optional(),
     dailyRate: z.number().int().min(0).max(10_000_000).optional(),
+    invoicingRate: z.number().int().min(0).max(10_000_000).optional().nullable(),
   })
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), {
@@ -662,7 +690,11 @@ export const checkpointScanSchema = z
       .min(-180, "Longitude minimal -180.")
       .max(180, "Longitude maksimal 180."),
     accuracy: z.number().finite().min(0).max(100_000).optional().nullable(),
-    locationLabel: z.string().trim().max(120).optional().nullable(),
+    locationLabel: z
+      .string({ error: "Lokasi Checkpoint wajib diisi." })
+      .trim()
+      .min(1, "Lokasi Checkpoint wajib diisi.")
+      .max(120, "Lokasi Checkpoint maksimal 120 karakter."),
     note: z.string().trim().max(300).optional().nullable(),
   })
   .strict();
@@ -683,6 +715,88 @@ export const createInvoiceSchema = z
     path: ["startDate"],
   });
 
+export const checkpointIdParamSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_-]{3,128}$/, "ID checkpoint tidak valid.");
+
+export const workLocationProfileIdParamSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_-]{3,128}$/, "ID profil lokasi kerja tidak valid.");
+
+export const createWorkLocationProfileSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama profil lokasi kerja minimal 2 karakter.")
+      .max(120),
+    isAllArea: z.boolean().default(false),
+    lat: z.number().finite().min(-90).max(90).optional().nullable(),
+    lng: z.number().finite().min(-180).max(180).optional().nullable(),
+    radiusMeters: z
+      .number()
+      .int()
+      .min(20, "Radius minimal 20 meter.")
+      .max(5000, "Radius maksimal 5000 meter.")
+      .optional()
+      .nullable(),
+    description: z.string().trim().max(300).optional().nullable(),
+  })
+  .strict()
+  .superRefine((d, ctx) => {
+    if (!d.isAllArea) {
+      if (typeof d.lat !== "number" || typeof d.lng !== "number") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["lat"],
+          message:
+            "Koordinat latitude dan longitude wajib diisi untuk lokasi kerja spesifik.",
+        });
+      }
+      if (typeof d.radiusMeters !== "number") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["radiusMeters"],
+          message:
+            "Radius geofence (20–5000 meter) wajib diisi untuk lokasi kerja spesifik.",
+        });
+      }
+    }
+  });
+
+export const updateWorkLocationProfileSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama profil lokasi kerja minimal 2 karakter.")
+      .max(120)
+      .optional(),
+    isAllArea: z.boolean().optional(),
+    lat: z.number().finite().min(-90).max(90).optional().nullable(),
+    lng: z.number().finite().min(-180).max(180).optional().nullable(),
+    radiusMeters: z
+      .number()
+      .int()
+      .min(20, "Radius minimal 20 meter.")
+      .max(5000, "Radius maksimal 5000 meter.")
+      .optional()
+      .nullable(),
+    description: z.string().trim().max(300).optional().nullable(),
+  })
+  .strict()
+  .refine((d) => Object.values(d).some((v) => v !== undefined), {
+    message: "Minimal satu field profil lokasi kerja harus diisi.",
+  });
+
+export type CreateWorkLocationProfileInput = z.infer<
+  typeof createWorkLocationProfileSchema
+>;
+export type UpdateWorkLocationProfileInput = z.infer<
+  typeof updateWorkLocationProfileSchema
+>;
 export type CheckpointScanInput = z.infer<typeof checkpointScanSchema>;
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

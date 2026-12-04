@@ -35,6 +35,7 @@ export interface KurirUser {
   // Field tambahan PRD Versi 2
   tarifPerJam: number;
   dailyRate: number;
+  invoicingRate?: number | null;
   statusAktif: boolean;
   createdAt: string;
   updatedAt: string;
@@ -161,6 +162,7 @@ export interface AttendanceRecord {
   employeeId: string;
   hourlyRate: number;
   dailyRate: number;
+  invoicingRate?: number | null;
   // Field verifikasi lokasi opsional (Plan 2)
   checkpointId?: string | null;
   checkpointName?: string | null;
@@ -197,8 +199,9 @@ export interface EnrichedAttendanceRecord extends AttendanceRecord {
   area: string;
   avatarUrl: string;
   durationHours: number | null;
-  status: "Sedang Bertugas" | "Selesai Shift";
+  status: "Sedang Bertugas" | "Selesai Shift" | "Tanpa Clock-Out";
   dailyFee: number;
+  invoicingFee?: number;
 }
 
 /**
@@ -336,11 +339,15 @@ export type AuditAction =
   | "shift_profile_create"
   | "shift_profile_update"
   | "shift_profile_delete"
+  | "work_location_profile_create"
+  | "work_location_profile_update"
+  | "work_location_profile_delete"
   | "password_reset_request"
   | "password_reset_complete"
   | "password_change"
   | "profile_update"
   | "checkpoint_scan"
+  | "checkpoint_delete"
   | "invoice_create";
 
 /**

@@ -12,6 +12,7 @@ import {
   rtdbGet,
   rtdbMultiUpdate,
 } from "@/lib/firebase-rtdb";
+import { computeProfileCompletenessPct } from "@/lib/domain/user-domain";
 import { hasPermission } from "@/lib/permissions";
 import { createAuditLogEntry } from "@/services/auth.service";
 import type {
@@ -38,20 +39,7 @@ import type {
 
 const DEFAULT_WORK_DAYS = [1, 2, 3, 4, 5, 6]; // Senin - Sabtu
 
-export function computeProfileCompletenessPct(user: KurirUser): number {
-  const fields = [
-    Boolean(user.name && user.name.trim().length >= 2),
-    Boolean(user.email && user.email.includes("@")),
-    Boolean(user.phone && user.phone.trim().length >= 8),
-    Boolean(user.area && user.area.trim().length >= 2),
-    Boolean(user.vehicle && user.vehicle.trim().length >= 2),
-    Boolean(user.avatarUrl && user.avatarUrl !== "/logo-icon.png"),
-    Boolean(user.address && user.address.trim().length >= 5),
-    Boolean(user.emergencyContact?.name && user.emergencyContact?.phone),
-  ];
-  const filled = fields.filter(Boolean).length;
-  return Math.round((filled / fields.length) * 100);
-}
+export { computeProfileCompletenessPct };
 
 export function buildDefaultWorkSettings(
   courierId: string,
@@ -88,6 +76,12 @@ export function buildDefaultWorkSettings(
     courierId,
     shiftProfileId: raw?.shiftProfileId ?? null,
     shiftProfileName: raw?.shiftProfileName ?? null,
+    workLocationProfileId:
+      raw?.workLocationProfileId ??
+      (raw?.workLocation ? null : "all-area"),
+    workLocationProfileName:
+      raw?.workLocationProfileName ??
+      (raw?.workLocation ? null : "All Area"),
     workDays,
     defaultStartTime,
     defaultEndTime,
@@ -122,6 +116,8 @@ function toManagedCourierAccount(
     deactivatedAt: user.deactivatedAt ?? null,
     profileCompletenessPct: computeProfileCompletenessPct(user),
     dailyRate: user.dailyRate ?? DEFAULT_SHIFT_RULES.dailyRate,
+    invoicingRate:
+      typeof user.invoicingRate === "number" ? user.invoicingRate : null,
     mustChangePassword: Boolean(user.mustChangePassword),
     settings: buildDefaultWorkSettings(user.id, rawSettings),
     ...(activeShift !== undefined ? { activeShift } : {}),
@@ -133,7 +129,7 @@ function toManagedCourierAccount(
  */
 export async function listManagedCouriers(
   actor: SafeKurirUser,
-  options: { includeInactive?: boolean; search?: string } = {},
+  options: { includeInactive?: boolean; search?: string; now?: Date } = {},
 ): Promise<
   | {
       couriers: ManagedCourierAccount[];
@@ -162,7 +158,10 @@ export async function listManagedCouriers(
     rtdbGet<RtdbSchema["activeShifts"]>("activeShifts"),
   ]);
 
-  const shiftsByUser = resolveActiveShiftsByUser(rawShifts, formatDateYmd());
+  const shiftsByUser = resolveActiveShiftsByUser(
+    rawShifts,
+    formatDateYmd(options.now ?? new Date()),
+  );
   const includeInactive = options.includeInactive !== false;
   const q = options.search?.trim().toLowerCase() || "";
 
@@ -298,6 +297,10 @@ export async function createManagedCourier(
   const nowIso = new Date().toISOString();
   const id = `u-kurir-${Date.now().toString(36)}-${crypto.randomBytes(2).toString("hex")}`;
   const dailyRate = input.dailyRate ?? DEFAULT_SHIFT_RULES.dailyRate;
+  const invoicingRate =
+    typeof input.invoicingRate === "number" && input.invoicingRate >= 0
+      ? input.invoicingRate
+      : null;
   const targetRole = input.role === "administrator" ? "administrator" : "kurir";
   const firstName = input.firstName?.trim() || null;
   const middleName = input.middleName?.trim() || null;
@@ -338,6 +341,7 @@ export async function createManagedCourier(
     avatarUrl: "/logo-icon.png",
     tarifPerJam: targetRole === "administrator" ? 0 : Math.round(dailyRate / 8),
     dailyRate: targetRole === "administrator" ? 0 : dailyRate,
+    invoicingRate: targetRole === "administrator" ? null : invoicingRate,
     mustChangePassword: true,
     deactivatedAt: null,
   };
@@ -365,8 +369,21 @@ export async function createManagedCourier(
     }),
   );
 
+  const initialWorkLocation = input.workLocation ?? null;
   const settings: CourierWorkSettings = {
     courierId: id,
+    workLocationProfileId:
+      input.workLocationProfileId !== undefined
+        ? input.workLocationProfileId
+        : initialWorkLocation
+          ? null
+          : "all-area",
+    workLocationProfileName:
+      input.workLocationProfileName !== undefined
+        ? input.workLocationProfileName
+        : initialWorkLocation
+          ? null
+          : "All Area",
     workDays:
       input.workDays && input.workDays.length > 0
         ? [...new Set(input.workDays)].sort((a, b) => a - b)
@@ -376,7 +393,7 @@ export async function createManagedCourier(
     defaultEndTime: input.defaultEndTime || DEFAULT_SHIFT_RULES.endTime,
     lateToleranceMinutes:
       input.lateToleranceMinutes ?? DEFAULT_SHIFT_RULES.lateToleranceMinutes,
-    workLocation: input.workLocation ?? null,
+    workLocation: initialWorkLocation,
     checkpoints,
     updatedBy: actor.id,
     updatedAt: nowIso,
@@ -504,6 +521,32 @@ export async function updateManagedCourierSettings(
         }))
       : currentSettings.checkpoints;
 
+  const nextWorkLocation =
+    input.workLocationProfileId === "all-area"
+      ? null
+      : input.workLocation !== undefined
+        ? input.workLocation
+        : currentSettings.workLocation;
+
+  const nextWorkLocationProfileId =
+    input.workLocationProfileId !== undefined
+      ? input.workLocationProfileId
+      : input.workLocation !== undefined
+        ? input.workLocation
+          ? null
+          : "all-area"
+        : (currentSettings.workLocationProfileId ??
+          (nextWorkLocation ? null : "all-area"));
+
+  const nextWorkLocationProfileName =
+    input.workLocationProfileName !== undefined
+      ? input.workLocationProfileName
+      : nextWorkLocationProfileId === "all-area"
+        ? "All Area"
+        : input.workLocation !== undefined
+          ? null
+          : (currentSettings.workLocationProfileName ?? null);
+
   const updatedSettings: CourierWorkSettings = {
     courierId,
     shiftProfileId:
@@ -514,6 +557,8 @@ export async function updateManagedCourierSettings(
       input.shiftProfileName !== undefined
         ? input.shiftProfileName
         : currentSettings.shiftProfileName ?? null,
+    workLocationProfileId: nextWorkLocationProfileId,
+    workLocationProfileName: nextWorkLocationProfileName,
     workDays:
       input.workDays !== undefined
         ? [...new Set(input.workDays)].sort((a, b) => a - b)
@@ -524,10 +569,7 @@ export async function updateManagedCourierSettings(
       input.lateToleranceMinutes !== undefined
         ? input.lateToleranceMinutes
         : currentSettings.lateToleranceMinutes,
-    workLocation:
-      input.workLocation !== undefined
-        ? input.workLocation
-        : currentSettings.workLocation,
+    workLocation: nextWorkLocation,
     checkpoints: nextCheckpoints,
     updatedBy: actor.id,
     updatedAt: nowIso,
@@ -805,6 +847,10 @@ export async function updateManagedCourierProfile(
 
   const nowIso = new Date().toISOString();
   const nextDailyRate = input.dailyRate ?? existingUser.dailyRate;
+  const nextInvoicingRate =
+    input.invoicingRate !== undefined
+      ? input.invoicingRate
+      : existingUser.invoicingRate ?? null;
   const nextName = input.name?.trim() || existingUser.name;
   const nextRole = input.role ?? existingUser.role;
   const nextVehicle =
@@ -845,6 +891,7 @@ export async function updateManagedCourierProfile(
       input.position?.trim() ||
       (nextRole === "administrator" ? "Administrator" : existingUser.position),
     dailyRate: nextDailyRate,
+    invoicingRate: nextRole === "administrator" ? null : nextInvoicingRate,
     tarifPerJam: Math.round(nextDailyRate / 8),
     updatedAt: nowIso,
   };

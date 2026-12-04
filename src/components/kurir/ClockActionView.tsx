@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle,
@@ -12,7 +12,6 @@ import {
   EyeOff,
   Lock,
   MapPin,
-  RefreshCw,
 } from "lucide-react";
 import { PhotoCaptureCard } from "@/components/kurir/PhotoCaptureCard";
 import type { GeoMapTarget } from "@/components/kurir/RealtimeGeoMap";
@@ -25,6 +24,7 @@ import {
   kurirApi,
 } from "@/lib/kurir-client-api";
 import { verifyAttendanceLocation } from "@/lib/location-verification";
+import { useGpsWatch } from "@/lib/use-gps-watch";
 import type {
   EnrichedAttendanceRecord,
   SafeKurirUser,
@@ -42,15 +42,6 @@ const RealtimeGeoMap = dynamic(
     ),
   },
 );
-
-type GpsStatus = "loading" | "ready" | "denied" | "unavailable";
-
-interface ResolvedCoords {
-  lat: number;
-  lng: number;
-  accuracy: number;
-  addressLabel: string;
-}
 
 interface ClockActionViewProps {
   mode: "clock-in" | "clock-out";
@@ -74,14 +65,8 @@ export function ClockActionView({
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [showCoords, setShowCoords] = useState(false);
-  const [gpsStatus, setGpsStatus] = useState<GpsStatus>("loading");
-  const [gpsMessage, setGpsMessage] = useState<string | null>(null);
-  const [coords, setCoords] = useState<ResolvedCoords | null>(null);
-  const [lastGpsUpdateAt, setLastGpsUpdateAt] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const requestSeqRef = useRef(0);
-  const watchIdRef = useRef<number | null>(null);
 
   const isOut = mode === "clock-out";
   const todayStr = getTodayYmdClient();
@@ -98,130 +83,45 @@ export function ClockActionView({
     [checkpoints, mode],
   );
   const workLocation = mySchedule?.workLocation ?? null;
+  const isAllArea =
+    Boolean(mySchedule?.workLocationIsAllArea) ||
+    (mySchedule?.workLocationProfileId === "all-area" && !workLocation);
 
-  const stopGpsWatch = useCallback(() => {
-    if (
-      watchIdRef.current !== null &&
-      typeof navigator !== "undefined" &&
-      navigator.geolocation
-    ) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
-    }
-  }, []);
-
-  const startGpsWatch = useCallback(
-    (seq: number) => {
-      stopGpsWatch();
-
-      if (typeof navigator === "undefined" || !navigator.geolocation) {
-        queueMicrotask(() => {
-          if (requestSeqRef.current !== seq) return;
-          setCoords(null);
-          setPhotoDataUrl(null);
-          setGpsStatus("unavailable");
-          setGpsMessage(
-            "Perangkat atau browser ini tidak mendukung layanan lokasi GPS. Gunakan perangkat dengan GPS aktif.",
-          );
-        });
-        return;
-      }
-
-      const handleSuccess = (pos: GeolocationPosition) => {
-        if (requestSeqRef.current !== seq) return;
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-          setCoords(null);
-          setPhotoDataUrl(null);
-          setGpsStatus("unavailable");
-          setGpsMessage("Koordinat GPS tidak valid. Silakan muat ulang lokasi.");
-          return;
-        }
-        const accuracy = Math.max(0, Math.round(pos.coords.accuracy || 10));
-        const check = verifyAttendanceLocation({
-          lat,
-          lng,
-          accuracy,
-          purpose: mode,
-          checkpoints,
-          workLocation,
-        });
-        if (
-          check.locationStatus === "outside_radius" ||
-          check.locationStatus === "location_unavailable"
-        ) {
-          setPhotoDataUrl(null);
-        }
-        setCoords({
-          lat,
-          lng,
-          accuracy,
-          addressLabel:
-            check.checkpointName || user.area || "Lokasi Terdeteksi GPS",
-        });
-        setLastGpsUpdateAt(new Date().toISOString());
-        setGpsStatus("ready");
-        setGpsMessage(null);
-      };
-
-      const handleError = (
-        geoErr: GeolocationPositionError,
-        allowFallback: boolean,
-      ) => {
-        if (requestSeqRef.current !== seq) return;
-        if (geoErr && geoErr.code === 1) {
-          setCoords(null);
-          setPhotoDataUrl(null);
-          setGpsStatus("denied");
-          setGpsMessage(
-            "Izin akses lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan browser/perangkat, lalu tekan Muat Ulang GPS.",
-          );
-          return;
-        }
-        if (allowFallback) {
-          stopGpsWatch();
-          watchIdRef.current = navigator.geolocation.watchPosition(
-            handleSuccess,
-            (fallbackErr) => handleError(fallbackErr, false),
-            { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 },
-          );
-          return;
-        }
-        setCoords(null);
+  const handlePosition = useCallback(
+    (resolved: { lat: number; lng: number; accuracy: number }) => {
+      const check = verifyAttendanceLocation({
+        lat: resolved.lat,
+        lng: resolved.lng,
+        accuracy: resolved.accuracy,
+        purpose: mode,
+        checkpoints,
+        workLocation,
+        allArea: isAllArea,
+      });
+      if (
+        check.locationStatus === "outside_radius" ||
+        check.locationStatus === "location_unavailable"
+      ) {
         setPhotoDataUrl(null);
-        setGpsStatus("unavailable");
-        setGpsMessage(
-          "Sinyal GPS tidak tersedia atau waktu pencarian habis. Pastikan layanan lokasi aktif, lalu coba lagi.",
-        );
-      };
-
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        handleSuccess,
-        (geoErr) => handleError(geoErr, true),
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 },
-      );
+      }
     },
-    [checkpoints, mode, stopGpsWatch, user.area, workLocation],
+    [checkpoints, isAllArea, mode, workLocation],
   );
 
-  const acquireGps = useCallback(() => {
-    const seq = ++requestSeqRef.current;
-    setGpsStatus("loading");
-    setGpsMessage(null);
-    setError(null);
-    startGpsWatch(seq);
-  }, [startGpsWatch]);
+  const handleGpsUnavailable = useCallback(() => {
+    setPhotoDataUrl(null);
+  }, []);
 
-  useEffect(() => {
-    const seq = ++requestSeqRef.current;
-    startGpsWatch(seq);
-    const seqRef = requestSeqRef;
-    return () => {
-      seqRef.current += 1;
-      stopGpsWatch();
-    };
-  }, [startGpsWatch, stopGpsWatch]);
+  const {
+    status: gpsStatus,
+    message: gpsMessage,
+    coords,
+    lastUpdatedAt: lastGpsUpdateAt,
+  } = useGpsWatch({
+    enableLowAccuracyFallback: true,
+    onPosition: handlePosition,
+    onUnavailable: handleGpsUnavailable,
+  });
 
   const locationCheck = useMemo(() => {
     if (!coords) return null;
@@ -232,10 +132,12 @@ export function ClockActionView({
       purpose: mode,
       checkpoints,
       workLocation,
+      allArea: isAllArea,
     });
-  }, [coords, mode, checkpoints, workLocation]);
+  }, [coords, mode, checkpoints, workLocation, isAllArea]);
 
   const nearestTarget = useMemo<GeoMapTarget | null>(() => {
+    if (isAllArea) return null;
     if (locationCheck?.checkpointId) {
       const matched = purposeCheckpoints.find(
         (cp) => cp.id === locationCheck.checkpointId,
@@ -267,7 +169,7 @@ export function ClockActionView({
       };
     }
     return null;
-  }, [locationCheck, purposeCheckpoints, workLocation]);
+  }, [isAllArea, locationCheck, purposeCheckpoints, workLocation]);
 
   const locationStatus =
     gpsStatus === "loading"
@@ -321,7 +223,7 @@ export function ClockActionView({
     } else if (locationCheck.locationStatus === "location_unavailable") {
       mapBannerText = "Lokasi GPS tidak akurat / tidak tersedia";
     } else {
-      mapBannerText = "Area penempatan kerja belum diatur (bebas lokasi)";
+      mapBannerText = "All Area — Bebas absen di mana saja";
     }
   } else if (gpsStatus === "denied" || gpsStatus === "unavailable") {
     mapBannerText = "Lokasi GPS tidak akurat / tidak tersedia";
@@ -347,12 +249,14 @@ export function ClockActionView({
     setError(null);
     setSubmitting(true);
     try {
+      const addressLabel =
+        locationCheck?.checkpointName || user.area || "Lokasi Terdeteksi GPS";
       const payload = {
         photoDataUrl,
         lat: coords.lat,
         lng: coords.lng,
         accuracy: coords.accuracy,
-        addressLabel: coords.addressLabel,
+        addressLabel,
         locationNote: note.trim() || null,
       };
       const res = isOut
@@ -399,19 +303,6 @@ export function ClockActionView({
                 </h2>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={acquireGps}
-              disabled={gpsStatus === "loading"}
-              aria-label="Muat Ulang Lokasi GPS"
-              data-testid="refresh-gps-btn"
-              className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shadow-xs transition-colors disabled:opacity-60 shrink-0"
-            >
-              <RefreshCw
-                className={`w-4 h-4 ${gpsStatus === "loading" ? "animate-spin" : ""}`}
-              />
-            </button>
           </div>
 
           <div className="rounded-2xl bg-white/12 backdrop-blur-xs border border-white/15 px-3.5 py-2.5 space-y-1">

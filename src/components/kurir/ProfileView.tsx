@@ -9,6 +9,8 @@ import {
   Calendar,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Home,
   IdCard,
   Loader2,
@@ -21,11 +23,11 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { getProfileCompleteness } from "@/lib/domain/user-domain";
 import { compressImageFileToJpeg } from "@/lib/image-compression";
 import { formatDateId, formatRupiah, kurirApi } from "@/lib/kurir-client-api";
 import { VEHICLE_OPTIONS, type SafeKurirUser } from "@/types/kurir";
 import { ChangePasswordCard } from "./ChangePasswordCard";
-import { ProfileCompletenessBanner } from "./ProfileCompletenessBanner";
 
 interface ProfileViewProps {
   user: SafeKurirUser;
@@ -38,30 +40,7 @@ function computeCompleteness(u: SafeKurirUser): {
   pct: number;
   missing: string[];
 } {
-  const checks: Array<{ ok: boolean; label: string }> = [
-    { ok: Boolean(u.name && u.name.trim().length >= 2), label: "Nama Lengkap" },
-    { ok: Boolean(u.email && u.email.includes("@")), label: "Email" },
-    { ok: Boolean(u.phone && u.phone.trim().length >= 8), label: "Nomor HP" },
-    { ok: Boolean(u.area && u.area.trim().length >= 2), label: "Area" },
-    { ok: Boolean(u.vehicle && u.vehicle.trim().length >= 2), label: "Kendaraan" },
-    {
-      ok: Boolean(u.avatarUrl && u.avatarUrl !== "/logo-icon.png"),
-      label: "Foto Profil",
-    },
-    {
-      ok: Boolean(u.address && u.address.trim().length >= 5),
-      label: "Alamat Domisili",
-    },
-    {
-      ok: Boolean(u.emergencyContact?.name && u.emergencyContact?.phone),
-      label: "Kontak Darurat",
-    },
-  ];
-  const done = checks.filter((c) => c.ok).length;
-  return {
-    pct: Math.round((done / checks.length) * 100),
-    missing: checks.filter((c) => !c.ok).map((c) => c.label),
-  };
+  return getProfileCompleteness(u);
 }
 
 const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -79,6 +58,7 @@ export function ProfileView({
 }: ProfileViewProps) {
   const [profile, setProfile] = useState<SafeKurirUser>(user);
   const [editing, setEditing] = useState(false);
+  const [showAccountDetail, setShowAccountDetail] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -253,7 +233,7 @@ export function ProfileView({
               )}
               <div className="min-w-0">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
-                  {isCourier ? "Akun Kurir" : "Akun Administrator"}
+                  {isCourier ? "ACCOUNT" : "Akun Administrator"}
                 </p>
                 <h1 className="font-headline font-bold text-lg text-white leading-tight truncate">
                   Profil Saya
@@ -333,41 +313,29 @@ export function ProfileView({
       </section>
 
       <div className="w-full px-4 space-y-4 -mt-6 relative z-20">
-        {/* Kelengkapan Profil */}
-        <section className="bg-surface-container-lowest rounded-3xl p-4 shadow-sm border border-surface-variant/60 space-y-4">
-          <div className="rounded-2xl bg-surface-container-low/80 border border-surface-variant/50 p-3 space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-on-surface-variant flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-primary-container" />
-                Kelengkapan Profil
-              </span>
-              <span className="font-mono font-bold text-primary">
-                {completeness.pct}%
-              </span>
-            </div>
-            <div className="w-full h-2 rounded-full bg-surface-variant/60 overflow-hidden">
+        {/* Kelengkapan Profil (Compact) */}
+        <section className="mx-auto max-w-md w-full bg-surface-container-lowest rounded-2xl px-3.5 py-2.5 shadow-sm border border-surface-variant/60 space-y-1.5">
+          <div className="flex items-center gap-2.5">
+            <span className="text-[11px] font-semibold text-on-surface-variant flex items-center gap-1.5 shrink-0">
+              <UserCheck className="w-3.5 h-3.5 text-primary-container" />
+              Kelengkapan Profil
+            </span>
+            <div className="flex-1 h-1.5 rounded-full bg-surface-variant/60 overflow-hidden">
               <div
                 className="h-full rounded-full bg-primary-container transition-all duration-300"
                 style={{ width: `${completeness.pct}%` }}
               />
             </div>
-            {completeness.missing.length > 0 && (
-              <p className="text-[11px] text-secondary">
-                Belum dilengkapi: {completeness.missing.join(", ")}.
-              </p>
-            )}
+            <span className="text-[11px] font-mono font-bold text-primary shrink-0">
+              {completeness.pct}%
+            </span>
           </div>
+          {completeness.missing.length > 0 && (
+            <p className="text-[10px] text-secondary truncate">
+              Belum: {completeness.missing.join(", ")}
+            </p>
+          )}
         </section>
-
-      <ProfileCompletenessBanner
-        user={profile}
-        className="w-full"
-        onOpenProfile={() => {
-          setEditing(true);
-          setSaveError(null);
-          setSaveMessage(null);
-        }}
-      />
 
       {saveMessage && (
         <div
@@ -650,26 +618,6 @@ export function ProfileView({
 
       {/* Detail Informasi Akun */}
       <section className="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-surface-variant/60 divide-y divide-surface-variant/60">
-        <div className="py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <IdCard className="w-4 h-4 text-primary shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[11px] text-secondary">ID Karyawan</p>
-              <p
-                data-testid="profile-employee-id"
-                className="text-sm font-semibold text-on-surface font-mono"
-              >
-                {profile.employeeId}
-              </p>
-            </div>
-          </div>
-          {profile.role === "kurir" && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-surface-container-low text-secondary border border-surface-variant/60 shrink-0">
-              <Lock className="w-2.5 h-2.5" />
-              Dikelola Administrator
-            </span>
-          )}
-        </div>
         <div className="py-3 flex items-center gap-3">
           <UserCheck className="w-4 h-4 text-primary shrink-0" />
           <div className="min-w-0">
@@ -704,74 +652,121 @@ export function ProfileView({
             <p className="text-sm font-medium text-on-surface">{profile.area}</p>
           </div>
         </div>
-        <div className="py-3 flex items-center gap-3">
-          <Bike className="w-4 h-4 text-primary shrink-0" />
-          <div>
-            <p className="text-[11px] text-secondary">Kendaraan</p>
-            <p className="text-sm font-medium text-on-surface">
-              {profile.vehicle && profile.vehicle !== "-"
-                ? profile.vehiclePlate
-                  ? `${profile.vehicle} · ${profile.vehiclePlate}`
-                  : profile.vehicle
-                : "-"}
-            </p>
-          </div>
-        </div>
-        <div className="py-3 flex items-center gap-3">
-          <Calendar className="w-4 h-4 text-primary shrink-0" />
-          <div>
-            <p className="text-[11px] text-secondary">Tanggal Lahir</p>
-            <p className="text-sm font-medium text-on-surface">
-              {profile.birthDate ? formatDateId(profile.birthDate) : "-"}
-            </p>
-          </div>
-        </div>
-        {profile.address && (
-          <div className="py-3 flex items-center gap-3">
-            <Home className="w-4 h-4 text-primary shrink-0" />
-            <div>
-              <p className="text-[11px] text-secondary">Alamat Domisili</p>
-              <p className="text-sm font-medium text-on-surface">
-                {profile.address}
-              </p>
-            </div>
-          </div>
-        )}
-        {profile.emergencyContact?.name && (
-          <div className="py-3 flex items-center gap-3">
-            <Phone className="w-4 h-4 text-amber-600 shrink-0" />
-            <div>
-              <p className="text-[11px] text-secondary">Kontak Darurat</p>
-              <p className="text-sm font-medium text-on-surface">
-                {profile.emergencyContact.name} •{" "}
-                <span className="font-mono">
-                  {profile.emergencyContact.phone}
+        {(!isCourier || showAccountDetail) && (
+          <div
+            id="courier-account-extra-details"
+            className="divide-y divide-surface-variant/60"
+          >
+            <div className="py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <IdCard className="w-4 h-4 text-primary shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] text-secondary">ID Karyawan</p>
+                  <p
+                    data-testid="profile-employee-id"
+                    className="text-sm font-semibold text-on-surface font-mono"
+                  >
+                    {profile.employeeId}
+                  </p>
+                </div>
+              </div>
+              {profile.role === "kurir" && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-surface-container-low text-secondary border border-surface-variant/60 shrink-0">
+                  <Lock className="w-2.5 h-2.5" />
+                  Dikelola Administrator
                 </span>
-              </p>
+              )}
+            </div>
+            <div className="py-3 flex items-center gap-3">
+              <Bike className="w-4 h-4 text-primary shrink-0" />
+              <div>
+                <p className="text-[11px] text-secondary">Kendaraan</p>
+                <p className="text-sm font-medium text-on-surface">
+                  {profile.vehicle && profile.vehicle !== "-"
+                    ? profile.vehiclePlate
+                      ? `${profile.vehicle} · ${profile.vehiclePlate}`
+                      : profile.vehicle
+                    : "-"}
+                </p>
+              </div>
+            </div>
+            <div className="py-3 flex items-center gap-3">
+              <Calendar className="w-4 h-4 text-primary shrink-0" />
+              <div>
+                <p className="text-[11px] text-secondary">Tanggal Lahir</p>
+                <p className="text-sm font-medium text-on-surface">
+                  {profile.birthDate ? formatDateId(profile.birthDate) : "-"}
+                </p>
+              </div>
+            </div>
+            {profile.address && (
+              <div className="py-3 flex items-center gap-3">
+                <Home className="w-4 h-4 text-primary shrink-0" />
+                <div>
+                  <p className="text-[11px] text-secondary">Alamat Domisili</p>
+                  <p className="text-sm font-medium text-on-surface">
+                    {profile.address}
+                  </p>
+                </div>
+              </div>
+            )}
+            {profile.emergencyContact?.name && (
+              <div className="py-3 flex items-center gap-3">
+                <Phone className="w-4 h-4 text-amber-600 shrink-0" />
+                <div>
+                  <p className="text-[11px] text-secondary">Kontak Darurat</p>
+                  <p className="text-sm font-medium text-on-surface">
+                    {profile.emergencyContact.name} •{" "}
+                    <span className="font-mono">
+                      {profile.emergencyContact.phone}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            )}
+            {profile.role === "kurir" && (
+              <div className="py-3 flex items-center gap-3">
+                <Banknote className="w-4 h-4 text-primary shrink-0" />
+                <div>
+                  <p className="text-[11px] text-secondary">Tarif Operasional</p>
+                  <p className="text-sm font-medium text-on-surface font-mono">
+                    {formatRupiah(profile.dailyRate || 150000)}/hari
+                  </p>
+                </div>
+              </div>
+            )}
+            <div className="py-3 flex items-center gap-3">
+              <Calendar className="w-4 h-4 text-primary shrink-0" />
+              <div>
+                <p className="text-[11px] text-secondary">Bergabung Sejak</p>
+                <p className="text-sm font-medium text-on-surface">
+                  {formatDateId(profile.joinDate)}
+                </p>
+              </div>
             </div>
           </div>
         )}
-        {profile.role === "kurir" && (
-          <div className="py-3 flex items-center gap-3">
-            <Banknote className="w-4 h-4 text-primary shrink-0" />
-            <div>
-              <p className="text-[11px] text-secondary">Tarif Operasional</p>
-              <p className="text-sm font-medium text-on-surface font-mono">
-                {formatRupiah(profile.dailyRate || 150000)}/shift •{" "}
-                {formatRupiah(profile.tarifPerJam || 18750)}/jam
-              </p>
-            </div>
+        {isCourier && (
+          <div className="pt-3">
+            <button
+              type="button"
+              aria-expanded={showAccountDetail}
+              aria-controls="courier-account-extra-details"
+              onClick={() => setShowAccountDetail((prev) => !prev)}
+              data-testid="toggle-profile-detail-btn"
+              className="w-full min-h-10 rounded-xl bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <span>
+                {showAccountDetail ? "Sembunyikan Detail" : "Lihat Detail Akun"}
+              </span>
+              {showAccountDetail ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
           </div>
         )}
-        <div className="py-3 flex items-center gap-3">
-          <Calendar className="w-4 h-4 text-primary shrink-0" />
-          <div>
-            <p className="text-[11px] text-secondary">Bergabung Sejak</p>
-            <p className="text-sm font-medium text-on-surface">
-              {formatDateId(profile.joinDate)}
-            </p>
-          </div>
-        </div>
       </section>
 
       <ChangePasswordCard

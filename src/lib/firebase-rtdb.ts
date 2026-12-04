@@ -277,6 +277,10 @@ export function normalizeUser(
       : role === "administrator"
         ? 0
         : DEFAULT_SHIFT_RULES.dailyRate;
+  const invoicingRate =
+    typeof raw.invoicingRate === "number" && raw.invoicingRate >= 0
+      ? raw.invoicingRate
+      : null;
   const tarifPerJam =
     typeof raw.tarifPerJam === "number"
       ? raw.tarifPerJam
@@ -312,6 +316,7 @@ export function normalizeUser(
     avatarUrl: String(raw.avatarUrl || ""),
     tarifPerJam,
     dailyRate,
+    invoicingRate,
     statusAktif,
     createdAt: String(raw.createdAt || nowIso),
     updatedAt: String(raw.updatedAt || nowIso),
@@ -341,6 +346,8 @@ export function normalizeUser(
     peran: role,
   };
 }
+
+export { sanitizeUserForActor } from "@/lib/domain/user-domain";
 
 export function computeSlaFromClockIn(
   clockInIso: string,
@@ -619,6 +626,10 @@ export function normalizeAttendanceRecord(
     typeof raw.dailyRate === "number" && raw.dailyRate > 0
       ? raw.dailyRate
       : courier?.dailyRate || DEFAULT_SHIFT_RULES.dailyRate;
+  const invoicingRate =
+    typeof raw.invoicingRate === "number" && raw.invoicingRate > 0
+      ? raw.invoicingRate
+      : null;
   const hourlyRate =
     typeof raw.hourlyRate === "number" && raw.hourlyRate > 0
       ? raw.hourlyRate
@@ -681,6 +692,7 @@ export function normalizeAttendanceRecord(
     employeeId: String(raw.employeeId || courier?.employeeId || "-"),
     hourlyRate,
     dailyRate,
+    invoicingRate,
     checkpointId: raw.checkpointId ? String(raw.checkpointId) : null,
     checkpointName: raw.checkpointName ? String(raw.checkpointName) : null,
     clockInDistanceMeters:
@@ -835,43 +847,38 @@ export function resolveActiveShiftsByUser(
   raw: RtdbSchema["activeShifts"] | Record<string, unknown> | null | undefined,
   targetDate: string = formatDateYmd(),
 ): Record<string, ActiveShiftRecord> {
-  if (!raw || typeof raw !== "object") return {};
+  if (!raw || typeof raw !== "object" || !targetDate) return {};
   const result: Record<string, ActiveShiftRecord> = {};
 
-  // Pertama muat entri legacy (`activeShifts/{userId}`)
+  // Muat entri legacy (`activeShifts/{userId}`) HANYA jika berasal dari `targetDate`
   for (const [key, value] of Object.entries(raw)) {
     if (!value || typeof value !== "object") continue;
     const obj = value as Record<string, unknown>;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(key) && typeof obj.status === "string") {
-      result[key] = normalizeActiveShift(obj, targetDate, key);
+      const legacyDate = obj.date
+        ? String(obj.date)
+        : obj.clockInAt
+          ? formatDateYmd(new Date(String(obj.clockInAt)))
+          : "";
+      if (legacyDate === targetDate) {
+        result[key] = normalizeActiveShift(obj, targetDate, key);
+      }
     }
   }
 
-  // Kemudian muat entri PRD v2 (`activeShifts/{tanggal}/{userId}`) urut kronologis agar terbaru menimpa lama
-  const dateKeys = Object.keys(raw)
-    .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))
-    .sort();
-
-  for (const dateKey of dateKeys) {
-    const byUser = raw[dateKey];
-    if (!byUser || typeof byUser !== "object") continue;
+  // Muat entri PRD v2 hanya untuk tanggal target (`activeShifts/{targetDate}/{userId}`),
+  // tidak pernah membawa shift "working" dari hari sebelumnya melewati pergantian hari WIB.
+  const byUser = (raw as Record<string, unknown>)[targetDate];
+  if (byUser && typeof byUser === "object") {
     for (const [uid, shiftVal] of Object.entries(
       byUser as Record<string, unknown>,
     )) {
       if (!shiftVal || typeof shiftVal !== "object") continue;
-      const normalized = normalizeActiveShift(
+      result[uid] = normalizeActiveShift(
         shiftVal as Record<string, unknown>,
-        dateKey,
+        targetDate,
         uid,
       );
-      // Prioritaskan tanggal target atau entri terbaru
-      if (
-        !result[uid] ||
-        dateKey >= result[uid].date ||
-        dateKey === targetDate
-      ) {
-        result[uid] = normalized;
-      }
     }
   }
 

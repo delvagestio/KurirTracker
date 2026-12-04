@@ -17,6 +17,7 @@ import {
 import {
   formatCoordPair,
   formatDistanceMeters,
+  isActiveOpenShiftOnWibDate,
 } from "@/lib/geo-distance";
 import {
   formatDateId,
@@ -122,7 +123,9 @@ export function OwnerRouteMonitorView({
   );
 
   const activeShiftCount = useMemo(
-    () => records.filter((r) => !r.clockOutAt).length,
+    () =>
+      records.filter((r) => isActiveOpenShiftOnWibDate(r, getTodayYmdClient()))
+        .length,
     [records],
   );
 

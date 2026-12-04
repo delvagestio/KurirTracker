@@ -217,6 +217,40 @@ test("leaveService prevents overlapping pending/approved requests and allows re-
     true,
   );
 
+  // getMyScheduleOverview defaults to weekly (<= 7 days) per month unless custom range is active
+  const weeklyDefault = await scheduleService.getMyScheduleOverview(c1);
+  assert.equal("days" in weeklyDefault, true);
+  if ("days" in weeklyDefault) {
+    assert.equal(weeklyDefault.mode, "week");
+    assert.ok(weeklyDefault.days.length >= 1 && weeklyDefault.days.length <= 7);
+  }
+
+  const weeklyMonth = await scheduleService.getMyScheduleOverview(c1, {
+    month: "2026-07",
+  });
+  assert.equal("days" in weeklyMonth, true);
+  if ("days" in weeklyMonth) {
+    assert.equal(weeklyMonth.mode, "week");
+    assert.equal(weeklyMonth.days.length, 7);
+    assert.equal(weeklyMonth.days[0].date, "2026-07-01");
+    assert.equal(weeklyMonth.days[6].date, "2026-07-07");
+  }
+
+  // getMyScheduleOverview supports custom startDate..endDate range
+  const monthlyRange = await scheduleService.getMyScheduleOverview(c1, {
+    startDate: "2026-07-01",
+    endDate: "2026-07-15",
+  });
+  assert.equal("days" in monthlyRange, true);
+  if ("days" in monthlyRange) {
+    assert.equal(monthlyRange.mode, "range");
+    assert.equal(monthlyRange.days.length, 15);
+    assert.equal(monthlyRange.days[0].date, "2026-07-01");
+    assert.equal(monthlyRange.days[14].date, "2026-07-15");
+    const leaveDay = monthlyRange.days.find((d) => d.date === "2026-07-10");
+    assert.equal(leaveDay?.status, "on_leave");
+  }
+
   // Courier leave API exposes decision metadata
   const courierLeaves = await leaveService.listLeaveRequests(c1);
   assert.equal("requests" in courierLeaves, true);

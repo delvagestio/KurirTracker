@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sanitizeUserForActor } from "@/lib/firebase-rtdb";
 import { requireKurirAuth, withPrivateNoStore } from "@/lib/kurir-auth";
 import { getDefaultHomeRoute } from "@/lib/kurir-routes";
 import { getProfileCompletenessReport } from "@/services/account.service";
@@ -10,12 +11,13 @@ export async function GET(request: NextRequest) {
   const auth = await requireKurirAuth(request);
   if ("response" in auth) return auth.response;
 
+  const safeUser = sanitizeUserForActor(auth.user);
   return withPrivateNoStore(
     NextResponse.json(
       {
-        user: auth.user,
-        redirectTo: getDefaultHomeRoute(auth.user.role),
-        profileCompleteness: getProfileCompletenessReport(auth.user),
+        user: safeUser,
+        redirectTo: getDefaultHomeRoute(safeUser.role),
+        profileCompleteness: getProfileCompletenessReport(safeUser),
       },
       { status: 200 },
     ),

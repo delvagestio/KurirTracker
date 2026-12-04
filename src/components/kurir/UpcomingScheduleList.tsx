@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -39,11 +39,23 @@ const DAY_STATUS_BADGE: Record<
 interface UpcomingScheduleListProps {
   days: CourierScheduleDayItem[];
   onSelectDay: (day: CourierScheduleDayItem) => void;
+  title?: string;
+  subtitle?: string;
+  headerRight?: ReactNode;
+  headerBelow?: ReactNode;
+  todayDate?: string;
+  emptyMessage?: string;
 }
 
 export function UpcomingScheduleList({
   days,
   onSelectDay,
+  title = "Jadwal Mendatang",
+  subtitle,
+  headerRight,
+  headerBelow,
+  todayDate,
+  emptyMessage = "Tidak ada jadwal mendatang untuk filter ini.",
 }: UpcomingScheduleListProps) {
   const [filter, setFilter] = useState<"all" | CourierDayStatus>("all");
 
@@ -64,48 +76,50 @@ export function UpcomingScheduleList({
 
   return (
     <section aria-label="Daftar Jadwal Mendatang" className="space-y-3">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <h3 className="font-headline font-bold text-sm text-on-surface flex items-center gap-1.5">
           <CalendarDays className="w-4 h-4 text-primary" />
-          Jadwal Mendatang
+          {title}
         </h3>
-        <span className="text-[11px] font-semibold text-secondary">
-          {days.length} hari ke depan
-        </span>
+        {headerRight ? (
+          headerRight
+        ) : (
+          <span className="text-[11px] font-semibold text-secondary">
+            {subtitle ?? `${days.length} hari ke depan`}
+          </span>
+        )}
       </div>
 
-      {/* Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-        {(
-          [
-            { id: "all", label: `Semua (${counts.all})` },
-            { id: "scheduled", label: `Shift (${counts.scheduled})` },
-            { id: "on_leave", label: `Izin (${counts.on_leave})` },
-            { id: "off", label: `Libur (${counts.off})` },
-          ] as const
-        ).map((tab) => {
-          const active = filter === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border whitespace-nowrap transition-colors ${
-                active
-                  ? "bg-primary-container text-white border-primary-container"
-                  : "bg-surface-container-lowest text-secondary border-surface-variant hover:text-on-surface"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      {headerBelow}
+
+      <div className="flex items-center justify-between gap-2 px-1">
+        <span className="text-[11px] font-medium text-secondary">
+          Status Jadwal
+        </span>
+        <div>
+          <label htmlFor="schedule-status-filter" className="sr-only">
+            Filter Status Jadwal
+          </label>
+          <select
+            id="schedule-status-filter"
+            name="scheduleStatus"
+            value={filter}
+            onChange={(e) =>
+              setFilter(e.target.value as "all" | CourierDayStatus)
+            }
+            className="min-h-9 rounded-xl bg-surface-container-lowest border border-surface-variant px-3 text-xs font-semibold text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <option value="all">Semua ({counts.all})</option>
+            <option value="scheduled">Shift ({counts.scheduled})</option>
+            <option value="on_leave">Izin ({counts.on_leave})</option>
+            <option value="off">Libur ({counts.off})</option>
+          </select>
+        </div>
       </div>
 
       {filteredDays.length === 0 ? (
         <div className="bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-6 text-center text-xs text-secondary">
-          Tidak ada jadwal mendatang untuk filter ini.
+          {emptyMessage}
         </div>
       ) : (
         <div className="space-y-2">
@@ -136,6 +150,11 @@ export function UpcomingScheduleList({
                     <p className="font-semibold text-xs text-on-surface truncate">
                       {formatDateId(day.date)}
                     </p>
+                    {todayDate && day.date === todayDate && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-fixed/80 text-primary">
+                        Hari Ini
+                      </span>
+                    )}
                     <span
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${badge.className}`}
                     >

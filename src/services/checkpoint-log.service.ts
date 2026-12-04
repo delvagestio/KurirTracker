@@ -11,23 +11,33 @@ import {
   rtdbQueryByChildEqual,
 } from "@/lib/firebase-rtdb";
 import {
-  calculateSegmentDistance,
   checkpointBelongsToShift,
+  isActiveOpenShiftOnWibDate,
 } from "@/lib/geo-distance";
 import { hasPermission } from "@/lib/permissions";
+import {
+  appendCheckpointToRoute,
+  rebuildRouteAfterCheckpointChange,
+} from "@/lib/route-chain";
 import { createAuditLogEntry } from "@/services/auth.service";
+import { enrichAttendanceRecord } from "@/services/kurir.service";
 import type {
+  ActiveShiftRecord,
   AttendanceRecord,
   CheckpointLogRecord,
+  EnrichedAttendanceRecord,
   KurirUser,
-  RouteLegSummary,
   SafeKurirUser,
 } from "@/types/kurir";
-import type { CheckpointScanInput } from "@/validators/kurir";
+import {
+  checkpointIdParamSchema,
+  type CheckpointScanInput,
+} from "@/validators/kurir";
 
 export async function createCheckpointScan(
   actor: SafeKurirUser,
   input: CheckpointScanInput,
+  options: { now?: Date } = {},
 ): Promise<{ record: CheckpointLogRecord } | { error: string; status: number }> {
   if (!hasPermission(actor.role, "checkpoints", "scan")) {
     return {
@@ -38,7 +48,11 @@ export async function createCheckpointScan(
 
   await ensureRtdbSeeded();
 
-  // Wajib sudah Clock-In (memiliki shift aktif yang belum Clock-Out)
+  const now = options.now ?? new Date();
+  const nowIso = now.toISOString();
+  const todayStr = formatDateYmd(now);
+
+  // Wajib sudah Clock-In pada tanggal WIB aktif (tidak mengaitkan ke shift hari sebelumnya yang lupa Clock-Out)
   const [rawUserAttendance, rawUserLogs] = await Promise.all([
     rtdbQueryByChildEqual<AttendanceRecord>("attendance", "userId", actor.id),
     rtdbQueryByChildEqual<Record<string, unknown>>(
@@ -57,7 +71,7 @@ export async function createCheckpointScan(
   );
 
   const openShift = allAttendance.find(
-    (r) => r.userId === actor.id && !r.clockOutAt,
+    (r) => r.userId === actor.id && isActiveOpenShiftOnWibDate(r, todayStr),
   );
   if (!openShift) {
     return {
@@ -67,10 +81,7 @@ export async function createCheckpointScan(
     };
   }
 
-  const now = new Date();
-  const nowIso = now.toISOString();
-  const todayStr = formatDateYmd(now);
-  const id = `chk-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
+  const id = `chk-${now.getTime()}-${crypto.randomBytes(3).toString("hex")}`;
   const lat = Number(input.lat.toFixed(6));
   const lng = Number(input.lng.toFixed(6));
   const accuracy =
@@ -78,115 +89,41 @@ export async function createCheckpointScan(
       ? Math.max(0, Math.round(input.accuracy))
       : 0;
 
+  const locationLabel = input.locationLabel?.trim();
+  if (!locationLabel) {
+    return { error: "Lokasi Checkpoint wajib diisi.", status: 422 };
+  }
+
   // Ambil checkpoint sebelumnya dalam shift aktif ini
   const shiftCheckpoints = Object.entries(rawUserLogs || {})
     .filter(([, val]) => val && typeof val === "object")
     .map(([k, val]) => normalizeCheckpointLogRecord(val, k))
-    .filter((cp) => checkpointBelongsToShift(cp, openShift))
-    .sort((a, b) => {
-      const seqDiff = (a.sequence ?? 0) - (b.sequence ?? 0);
-      if (seqDiff !== 0) return seqDiff;
-      return a.waktu.localeCompare(b.waktu);
-    });
+    .filter((cp) => checkpointBelongsToShift(cp, openShift));
 
-  const lastCp = shiftCheckpoints[shiftCheckpoints.length - 1] ?? null;
-  const sequence = shiftCheckpoints.length + 1;
-  const prevLat = lastCp ? lastCp.lat : openShift.clockInLat;
-  const prevLng = lastCp ? lastCp.lng : openShift.clockInLng;
-  const prevLabel = lastCp
-    ? lastCp.locationLabel
-    : openShift.clockInAddress || "Titik Clock-In";
-  const prevCumulative = lastCp
-    ? (lastCp.cumulativeDistanceMeters ?? 0)
-    : 0;
-
-  const seg = await calculateSegmentDistance(
-    { lat: prevLat, lng: prevLng },
-    { lat, lng },
-  );
-  const cumulativeDistanceMeters = prevCumulative + seg.distanceMeters;
-  const locationLabel =
-    input.locationLabel?.trim() || `Checkpoint #${sequence}`;
-
-  const record: CheckpointLogRecord = {
-    id,
-    userId: actor.id,
-    courierName: actor.name,
-    employeeId: actor.employeeId,
-    attendanceId: openShift.id,
-    shiftId: openShift.shiftId,
-    sequence,
-    date: openShift.date || todayStr,
-    tanggal: openShift.date || todayStr,
-    waktu: nowIso,
-    lat,
-    lng,
-    accuracy,
-    locationLabel,
-    note: input.note?.trim() || null,
-    photoDataUrl: input.photoDataUrl,
-    prevLat,
-    prevLng,
-    prevLabel,
-    distanceFromPrevMeters: seg.distanceMeters,
-    cumulativeDistanceMeters,
-    distanceMethod: seg.method,
-    createdAt: nowIso,
-  };
-
-  // Bangun ulang routeLegs ringan pada attendance shift aktif
-  const existingLegs: RouteLegSummary[] =
-    openShift.routeLegs && openShift.routeLegs.length > 0
-      ? openShift.routeLegs.filter((l) => l.type !== "clock_out")
-      : [
-          {
-            type: "clock_in",
-            sequence: 0,
-            checkpointLogId: null,
-            label: openShift.clockInAddress || "Titik Clock-In",
-            time: openShift.clockInAt,
-            lat: openShift.clockInLat,
-            lng: openShift.clockInLng,
-            distanceFromPrevMeters: 0,
-            cumulativeDistanceMeters: 0,
-            distanceMethod: "origin",
-          },
-          ...shiftCheckpoints.map((cp, idx) => ({
-            type: "checkpoint" as const,
-            sequence: cp.sequence ?? idx + 1,
-            checkpointLogId: cp.id,
-            label: cp.locationLabel,
-            time: cp.waktu,
-            lat: cp.lat,
-            lng: cp.lng,
-            distanceFromPrevMeters: cp.distanceFromPrevMeters ?? 0,
-            cumulativeDistanceMeters: cp.cumulativeDistanceMeters ?? 0,
-            distanceMethod: (cp.distanceMethod ?? "haversine") as "road" | "haversine",
-          })),
-        ];
-
-  const nextLegs: RouteLegSummary[] = [
-    ...existingLegs,
-    {
-      type: "checkpoint",
-      sequence,
-      checkpointLogId: id,
-      label: locationLabel,
-      time: nowIso,
-      lat,
-      lng,
-      distanceFromPrevMeters: seg.distanceMeters,
-      cumulativeDistanceMeters,
-      distanceMethod: seg.method,
-    },
-  ];
-
-  const updatedAttendance: AttendanceRecord = {
-    ...openShift,
+  const {
+    record,
+    routeLegs: nextLegs,
     checkpointCount: sequence,
     totalDistanceMeters: cumulativeDistanceMeters,
-    routeLegs: nextLegs,
-  };
+    updatedAttendance,
+  } = await appendCheckpointToRoute({
+    openShift,
+    existingCheckpoints: shiftCheckpoints,
+    checkpoint: {
+      id,
+      userId: actor.id,
+      courierName: actor.name,
+      employeeId: actor.employeeId,
+      lat,
+      lng,
+      accuracy,
+      locationLabel,
+      note: input.note?.trim() || null,
+      photoDataUrl: input.photoDataUrl,
+      nowIso,
+      date: openShift.date || todayStr,
+    },
+  });
 
   const userSameDayRecords = allAttendance
     .filter((r) => r.userId === actor.id && r.date === openShift.date)
@@ -210,9 +147,9 @@ export async function createCheckpointScan(
       lng: record.lng,
       accuracy: record.accuracy,
       locationLabel: record.locationLabel,
-      distanceFromPrevMeters: seg.distanceMeters,
+      distanceFromPrevMeters: record.distanceFromPrevMeters,
       cumulativeDistanceMeters,
-      distanceMethod: seg.method,
+      distanceMethod: record.distanceMethod,
     },
     nowIso,
   );
@@ -284,4 +221,262 @@ export async function listCheckpointScans(
     .sort((a, b) => b.waktu.localeCompare(a.waktu));
 
   return { records };
+}
+
+async function resolveShiftForCheckpoint(
+  rawUserAttendance: Record<string, unknown> | null,
+  usersMap: Record<string, KurirUser>,
+  actorId: string,
+  target: CheckpointLogRecord,
+): Promise<{
+  shift: AttendanceRecord | null;
+  attendancePath: string | null;
+  flatRecords: AttendanceRecord[];
+}> {
+  let flatRecords = flattenAttendanceRecords(rawUserAttendance, usersMap);
+  let shift =
+    flatRecords.find((r) => checkpointBelongsToShift(target, r)) || null;
+  let attendancePath: string | null = shift ? `attendance/${shift.id}` : null;
+
+  const bucketDate = shift?.date || target.date;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(bucketDate)) {
+    return { shift, attendancePath, flatRecords };
+  }
+
+  const rawDateBucket = await rtdbGet<Record<string, unknown>>(
+    `attendance/${bucketDate}`,
+  );
+  if (!rawDateBucket || typeof rawDateBucket !== "object") {
+    return { shift, attendancePath, flatRecords };
+  }
+
+  const legacyRecords = flattenAttendanceRecords(
+    { [bucketDate]: rawDateBucket },
+    usersMap,
+  ).filter((r) => r.userId === actorId);
+  if (legacyRecords.length === 0) {
+    return { shift, attendancePath, flatRecords };
+  }
+
+  const mergedById = new Map<string, AttendanceRecord>();
+  for (const r of flatRecords) mergedById.set(r.id, r);
+  for (const r of legacyRecords) {
+    if (!mergedById.has(r.id)) mergedById.set(r.id, r);
+  }
+  flatRecords = Array.from(mergedById.values());
+
+  if (!shift) {
+    shift =
+      legacyRecords.find((r) => checkpointBelongsToShift(target, r)) || null;
+    if (shift) {
+      attendancePath = `attendance/${shift.date}/${shift.id}`;
+    }
+  }
+
+  return { shift, attendancePath, flatRecords };
+}
+
+async function applyRebuiltShiftUpdates(params: {
+  shift: AttendanceRecord;
+  attendancePath: string;
+  flatRecords: AttendanceRecord[];
+  rawUserLogs: Record<string, Record<string, unknown>> | null;
+  deletedCheckpointId: string;
+  actorId: string;
+  todayStr: string;
+  nowIso: string;
+  updates: Record<string, unknown>;
+}): Promise<AttendanceRecord> {
+  const {
+    shift,
+    attendancePath,
+    flatRecords,
+    rawUserLogs,
+    deletedCheckpointId,
+    actorId,
+    todayStr,
+    nowIso,
+    updates,
+  } = params;
+
+  const originalShiftLogs = Object.entries(rawUserLogs || {})
+    .filter(([, val]) => val && typeof val === "object")
+    .map(([k, val]) => normalizeCheckpointLogRecord(val, k))
+    .filter((cp) => checkpointBelongsToShift(cp, shift));
+
+  const { updatedShift, changedCheckpoints, lastRemaining } =
+    await rebuildRouteAfterCheckpointChange({
+      shift,
+      originalCheckpoints: originalShiftLogs,
+      deletedCheckpointId,
+    });
+
+  for (const updatedCp of changedCheckpoints) {
+    updates[`checkpointLogs/${updatedCp.id}`] = updatedCp;
+  }
+
+  updates[`${attendancePath}/checkpointCount`] = updatedShift.checkpointCount;
+  updates[`${attendancePath}/returnLegDistanceMeters`] =
+    updatedShift.returnLegDistanceMeters;
+  updates[`${attendancePath}/returnLegMethod`] = updatedShift.returnLegMethod;
+  updates[`${attendancePath}/totalDistanceMeters`] =
+    updatedShift.totalDistanceMeters;
+  updates[`${attendancePath}/routeLegs`] = updatedShift.routeLegs;
+
+  const userSameDayRecords = flatRecords
+    .filter((r) => r.userId === actorId && r.date === shift.date)
+    .map((r) => (r.id === shift.id ? updatedShift : r));
+  updates[`dailySummary/${shift.date}/${actorId}`] = buildDailyUserSummary(
+    shift.date,
+    actorId,
+    userSameDayRecords,
+  );
+
+  if (isActiveOpenShiftOnWibDate(shift, todayStr)) {
+    const activeShift = await rtdbGet<ActiveShiftRecord>(
+      `activeShifts/${shift.date}/${actorId}`,
+    );
+    if (
+      activeShift &&
+      activeShift.status === "working" &&
+      activeShift.recordId === shift.id
+    ) {
+      updates[`activeShifts/${shift.date}/${actorId}/lastLat`] = lastRemaining
+        ? lastRemaining.lat
+        : shift.clockInLat;
+      updates[`activeShifts/${shift.date}/${actorId}/lastLng`] = lastRemaining
+        ? lastRemaining.lng
+        : shift.clockInLng;
+      updates[`activeShifts/${shift.date}/${actorId}/lastAddress`] =
+        lastRemaining ? lastRemaining.locationLabel : shift.clockInAddress;
+      updates[`activeShifts/${shift.date}/${actorId}/updatedAt`] = nowIso;
+    }
+  }
+
+  return updatedShift;
+}
+
+export async function deleteCheckpointScan(
+  actor: SafeKurirUser,
+  rawCheckpointId: string,
+  options: { now?: Date } = {},
+): Promise<
+  | {
+      deletedCheckpointId: string;
+      attendanceId: string | null;
+      updatedShift: EnrichedAttendanceRecord | null;
+    }
+  | { error: string; status: number }
+> {
+  if (!hasPermission(actor.role, "checkpoints", "delete-own")) {
+    return {
+      error:
+        "Akses ditolak. Hanya kurir yang diizinkan menghapus checkpoint.",
+      status: 403,
+    };
+  }
+
+  const parsedId = checkpointIdParamSchema.safeParse(rawCheckpointId);
+  if (!parsedId.success) {
+    return {
+      error: parsedId.error.issues[0]?.message || "ID checkpoint tidak valid.",
+      status: 422,
+    };
+  }
+  const checkpointId = parsedId.data;
+
+  await ensureRtdbSeeded();
+
+  const rawTarget = await rtdbGet<Record<string, unknown>>(
+    `checkpointLogs/${checkpointId}`,
+  );
+  if (!rawTarget || typeof rawTarget !== "object") {
+    return {
+      error: "Checkpoint tidak ditemukan.",
+      status: 404,
+    };
+  }
+
+  const target = normalizeCheckpointLogRecord(rawTarget, checkpointId);
+  if (target.userId !== actor.id) {
+    return {
+      error:
+        "Akses ditolak. Anda hanya dapat menghapus checkpoint milik Anda sendiri.",
+      status: 403,
+    };
+  }
+
+  const [rawUserAttendance, rawUserLogs] = await Promise.all([
+    rtdbQueryByChildEqual<AttendanceRecord>("attendance", "userId", actor.id),
+    rtdbQueryByChildEqual<Record<string, unknown>>(
+      "checkpointLogs",
+      "userId",
+      actor.id,
+    ),
+  ]);
+
+  const usersMap: Record<string, KurirUser> = { [actor.id]: actor };
+  const { shift, attendancePath, flatRecords } = await resolveShiftForCheckpoint(
+    rawUserAttendance,
+    usersMap,
+    actor.id,
+    target,
+  );
+
+  const now = options.now ?? new Date();
+  const nowIso = now.toISOString();
+  const todayStr = formatDateYmd(now);
+
+  const updates: Record<string, unknown> = {
+    [`checkpointLogs/${checkpointId}`]: null,
+  };
+
+  let updatedShift: AttendanceRecord | null = null;
+  if (shift && attendancePath) {
+    updatedShift = await applyRebuiltShiftUpdates({
+      shift,
+      attendancePath,
+      flatRecords,
+      rawUserLogs,
+      deletedCheckpointId: checkpointId,
+      actorId: actor.id,
+      todayStr,
+      nowIso,
+      updates,
+    });
+  }
+
+  const auditEntry = createAuditLogEntry(
+    actor.id,
+    "checkpoint_delete",
+    {
+      checkpointLogId: checkpointId,
+      attendanceId: shift?.id ?? target.attendanceId ?? null,
+      shiftId: shift?.shiftId ?? target.shiftId ?? null,
+      date: shift?.date ?? target.date,
+      locationLabel: target.locationLabel,
+      remainingCheckpoints: updatedShift?.checkpointCount ?? 0,
+      totalDistanceMeters: updatedShift?.totalDistanceMeters ?? 0,
+    },
+    nowIso,
+  );
+  updates[`auditLog/${auditEntry.id}`] = auditEntry;
+
+  await rtdbMultiUpdate(updates);
+
+  const includeInvoicing = hasPermission(actor.role, "reports", "export-csv");
+
+  return {
+    deletedCheckpointId: checkpointId,
+    attendanceId: shift?.id ?? target.attendanceId ?? null,
+    updatedShift: updatedShift
+      ? enrichAttendanceRecord(
+          updatedShift,
+          usersMap,
+          false,
+          todayStr,
+          includeInvoicing,
+        )
+      : null,
+  };
 }

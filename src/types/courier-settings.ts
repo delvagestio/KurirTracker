@@ -19,10 +19,43 @@ export interface CourierWorkLocation {
   radiusMeters: number;
 }
 
+export const ALL_AREA_WORK_LOCATION_PROFILE_ID = "all-area";
+
+export interface WorkLocationProfileRecord {
+  id: string;
+  name: string;
+  isAllArea: boolean;
+  lat: number | null;
+  lng: number | null;
+  radiusMeters: number | null;
+  description?: string | null;
+  isDefault?: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE: WorkLocationProfileRecord = {
+  id: ALL_AREA_WORK_LOCATION_PROFILE_ID,
+  name: "All Area",
+  isAllArea: true,
+  lat: null,
+  lng: null,
+  radiusMeters: null,
+  description:
+    "Default — kurir dapat absen di mana saja tanpa batasan radius lokasi.",
+  isDefault: true,
+  createdBy: "system",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
 export interface CourierWorkSettings {
   courierId: string;
   shiftProfileId?: string | null;
   shiftProfileName?: string | null;
+  workLocationProfileId?: string | null;
+  workLocationProfileName?: string | null;
   workDays: number[]; // 0 = Minggu .. 6 = Sabtu
   defaultStartTime: string; // HH:mm
   defaultEndTime: string; // HH:mm
@@ -51,6 +84,7 @@ export interface ManagedCourierAccount {
   deactivatedAt: string | null;
   profileCompletenessPct: number;
   dailyRate: number;
+  invoicingRate?: number | null;
   mustChangePassword?: boolean;
   settings: CourierWorkSettings;
   activeShift?: ActiveShiftRecord | null;

@@ -12,7 +12,6 @@ import {
   MapPin,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   Settings2,
   Trash2,
@@ -30,6 +29,10 @@ import {
   OwnerCreateCourierModal,
   type CreateCourierFormValues,
 } from "@/components/kurir/OwnerCreateCourierModal";
+import {
+  WorkLocationProfilesTab,
+  type WorkLocationProfileFormPayload,
+} from "@/components/kurir/WorkLocationProfilesTab";
 import { isShiftOnWibDate } from "@/lib/geo-distance";
 import {
   formatTimeWib,
@@ -37,9 +40,11 @@ import {
   kurirApi,
 } from "@/lib/kurir-client-api";
 import { WORK_DAY_OPTIONS } from "@/lib/schedule-helpers";
-import type {
-  CourierWorkSettings,
-  ManagedCourierAccount,
+import {
+  DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE,
+  type CourierWorkSettings,
+  type ManagedCourierAccount,
+  type WorkLocationProfileRecord,
 } from "@/types/courier-settings";
 import type { ShiftProfileRecord } from "@/types/schedule";
 
@@ -59,13 +64,15 @@ export function OwnerCourierManagementView({
   onBack,
   onOpenCourierSchedule,
 }: OwnerCourierManagementViewProps) {
-  const [sectionTab, setSectionTab] = useState<"couriers" | "shift-profiles">(
-    "couriers",
-  );
+  const [sectionTab, setSectionTab] = useState<
+    "couriers" | "shift-profiles" | "work-locations"
+  >("couriers");
   const [couriers, setCouriers] = useState<ManagedCourierAccount[]>([]);
   const [shiftProfiles, setShiftProfiles] = useState<ShiftProfileRecord[]>([]);
+  const [workLocationProfiles, setWorkLocationProfiles] = useState<
+    WorkLocationProfileRecord[]
+  >([DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -96,19 +103,23 @@ export function OwnerCourierManagementView({
   const [spLocRadius, setSpLocRadius] = useState("200");
 
   const loadAll = useCallback(async (silent = false) => {
-    if (silent) {
-      setRefreshing(true);
-    } else {
+    if (!silent) {
       setLoading(true);
       setErrorMsg(null);
     }
     try {
-      const [courierRes, profileRes] = await Promise.all([
+      const [courierRes, profileRes, workLocRes] = await Promise.all([
         kurirApi.managedCouriers(true),
         kurirApi.shiftProfiles(),
+        kurirApi.workLocationProfiles(),
       ]);
       setCouriers(courierRes.couriers);
       setShiftProfiles(profileRes.profiles);
+      setWorkLocationProfiles(
+        workLocRes.profiles.length > 0
+          ? workLocRes.profiles
+          : [DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE],
+      );
     } catch (err) {
       if (!silent) {
         setErrorMsg(
@@ -118,9 +129,7 @@ export function OwnerCourierManagementView({
         );
       }
     } finally {
-      if (silent) {
-        setRefreshing(false);
-      } else {
+      if (!silent) {
         setLoading(false);
       }
     }
@@ -130,13 +139,19 @@ export function OwnerCourierManagementView({
     let active = true;
     async function init() {
       try {
-        const [courierRes, profileRes] = await Promise.all([
+        const [courierRes, profileRes, workLocRes] = await Promise.all([
           kurirApi.managedCouriers(true),
           kurirApi.shiftProfiles(),
+          kurirApi.workLocationProfiles(),
         ]);
         if (!active) return;
         setCouriers(courierRes.couriers);
         setShiftProfiles(profileRes.profiles);
+        setWorkLocationProfiles(
+          workLocRes.profiles.length > 0
+            ? workLocRes.profiles
+            : [DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE],
+        );
       } catch (err) {
         if (!active) return;
         setErrorMsg(
@@ -179,6 +194,8 @@ export function OwnerCourierManagementView({
         phone: values.phone,
         area: values.area,
         vehicle: values.vehicle,
+        dailyRate: values.dailyRate,
+        invoicingRate: values.invoicingRate ?? null,
         temporaryPassword: values.temporaryPassword,
       });
       setShowCreateModal(false);
@@ -231,6 +248,8 @@ export function OwnerCourierManagementView({
       const res = await kurirApi.updateCourierSettings(courierId, {
         shiftProfileId: nextSettings.shiftProfileId ?? null,
         shiftProfileName: nextSettings.shiftProfileName ?? null,
+        workLocationProfileId: nextSettings.workLocationProfileId ?? null,
+        workLocationProfileName: nextSettings.workLocationProfileName ?? null,
         workDays: nextSettings.workDays,
         defaultStartTime: nextSettings.defaultStartTime,
         defaultEndTime: nextSettings.defaultEndTime,
@@ -475,6 +494,79 @@ export function OwnerCourierManagementView({
     }
   }
 
+  async function handleCreateWorkLocationProfile(
+    payload: WorkLocationProfileFormPayload,
+  ): Promise<boolean> {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const res = await kurirApi.createWorkLocationProfile(payload);
+      setWorkLocationProfiles((prev) => [...prev, res.profile]);
+      setFeedback(
+        `Profil lokasi kerja "${res.profile.name}" berhasil ditambahkan.`,
+      );
+      return true;
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Gagal menambahkan profil lokasi kerja.",
+      );
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUpdateWorkLocationProfile(
+    profileId: string,
+    payload: WorkLocationProfileFormPayload,
+  ): Promise<boolean> {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const res = await kurirApi.updateWorkLocationProfile(profileId, payload);
+      setWorkLocationProfiles((prev) =>
+        prev.map((item) => (item.id === profileId ? res.profile : item)),
+      );
+      setFeedback(
+        `Profil lokasi kerja "${res.profile.name}" berhasil diperbarui.`,
+      );
+      return true;
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Gagal memperbarui profil lokasi kerja.",
+      );
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteWorkLocationProfile(
+    profile: WorkLocationProfileRecord,
+  ): Promise<void> {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await kurirApi.deleteWorkLocationProfile(profile.id);
+      setWorkLocationProfiles((prev) =>
+        prev.filter((item) => item.id !== profile.id),
+      );
+      setFeedback(`Profil lokasi kerja "${profile.name}" berhasil dihapus.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Gagal menghapus profil lokasi kerja.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const counts = useMemo(
     () => ({
       all: couriers.length,
@@ -515,59 +607,58 @@ export function OwnerCourierManagementView({
               </button>
             )}
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
-                Manajemen Armada
+              <p className="text-[11px] font-semibold tracking-wide text-teal-100/90">
+                Courier Management
               </p>
               <h1 className="font-headline font-bold text-lg text-white truncate">
                 Kelola Kurir &amp; Shift
               </h1>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => void loadAll()}
-            disabled={loading || refreshing}
-            data-testid="refresh-couriers-btn"
-            aria-label="Muat Ulang Data Kurir"
-            className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-semibold text-white flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-60"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${loading || refreshing ? "animate-spin" : ""}`}
-            />
-            <span>Muat Ulang</span>
-          </button>
         </div>
       </section>
 
       <div className="w-full px-4 -mt-5 relative z-20 space-y-4">
-      {/* Section Switcher: Akun & Lokasi Kurir vs Profil Shift */}
-      <div className="grid grid-cols-2 rounded-2xl bg-surface-container-lowest border border-surface-variant/60 p-1.5 gap-1.5 shadow-sm">
+      {/* Section Switcher: Akun Kurir vs Profil Shift vs Lokasi Kerja */}
+      <div className="grid grid-cols-3 rounded-2xl bg-surface-container-lowest border border-surface-variant/60 p-1.5 gap-1 shadow-sm">
         <button
           type="button"
           data-testid="owner-tab-couriers"
           onClick={() => setSectionTab("couriers")}
-          className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+          className={`flex items-center justify-center gap-1 px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all ${
             sectionTab === "couriers"
               ? "bg-primary-container text-white shadow-xs"
               : "text-secondary hover:text-on-surface"
           }`}
         >
-          <UserCog className="w-4 h-4 shrink-0" />
-          <span className="truncate">Akun &amp; Lokasi Kurir</span>
+          <UserCog className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="truncate">Akun Kurir</span>
         </button>
         <button
           type="button"
           data-testid="owner-tab-shift-profiles"
           onClick={() => setSectionTab("shift-profiles")}
-          className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+          className={`flex items-center justify-center gap-1 px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all ${
             sectionTab === "shift-profiles"
               ? "bg-primary-container text-white shadow-xs"
               : "text-secondary hover:text-on-surface"
           }`}
         >
-          <CalendarClock className="w-4 h-4 shrink-0" />
+          <CalendarClock className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
           <span className="truncate">Profil Shift ({shiftProfiles.length})</span>
+        </button>
+        <button
+          type="button"
+          data-testid="owner-tab-work-locations"
+          onClick={() => setSectionTab("work-locations")}
+          className={`flex items-center justify-center gap-1 px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all ${
+            sectionTab === "work-locations"
+              ? "bg-primary-container text-white shadow-xs"
+              : "text-secondary hover:text-on-surface"
+          }`}
+        >
+          <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="truncate">Lokasi Kerja</span>
         </button>
       </div>
 
@@ -670,7 +761,10 @@ export function OwnerCourierManagementView({
                 const todayYmd = getTodayYmdClient();
                 const shift = courier.activeShift ?? null;
                 const isWorkingNow = Boolean(
-                  shift && shift.status === "working" && shift.clockInAt,
+                  shift &&
+                    shift.status === "working" &&
+                    shift.clockInAt &&
+                    shift.date === todayYmd,
                 );
                 const isCompletedToday = Boolean(
                   shift &&
@@ -817,7 +911,8 @@ export function OwnerCourierManagementView({
                         </p>
                         <p className="font-semibold text-on-surface truncate">
                           {courier.settings.workLocation?.name ||
-                            "Belum diatur"}
+                            courier.settings.workLocationProfileName ||
+                            "All Area"}
                         </p>
                         <p className="text-[10px] text-secondary">
                           {activeCheckpoints} checkpoint aktif
@@ -874,7 +969,7 @@ export function OwnerCourierManagementView({
             </section>
           )}
         </>
-      ) : (
+      ) : sectionTab === "shift-profiles" ? (
         /* Shift Profiles Tab */
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-2 bg-surface-container-lowest p-3.5 rounded-2xl border border-surface-variant/60">
@@ -1155,6 +1250,15 @@ export function OwnerCourierManagementView({
             </div>
           )}
         </section>
+      ) : (
+        <WorkLocationProfilesTab
+          profiles={workLocationProfiles}
+          saving={saving}
+          onError={setErrorMsg}
+          onCreate={handleCreateWorkLocationProfile}
+          onUpdate={handleUpdateWorkLocationProfile}
+          onDelete={handleDeleteWorkLocationProfile}
+        />
       )}
 
       {showCreateModal && (
@@ -1170,6 +1274,7 @@ export function OwnerCourierManagementView({
           key={editingCourier.id}
           courier={editingCourier}
           shiftProfiles={shiftProfiles}
+          workLocationProfiles={workLocationProfiles}
           saving={saving}
           onSaveProfile={handleSaveProfile}
           onSaveSettings={handleSaveSettings}

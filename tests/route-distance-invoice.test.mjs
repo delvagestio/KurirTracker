@@ -18,6 +18,7 @@ const geo = await import("../src/lib/geo-distance.ts");
 const authService = await import("../src/services/auth.service.ts");
 const kurirService = await import("../src/services/kurir.service.ts");
 const checkpointService = await import("../src/services/checkpoint-log.service.ts");
+const { checkpointScanSchema } = await import("../src/validators/kurir.ts");
 const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
 
 const SAMPLE_PNG =
@@ -145,13 +146,33 @@ test("full shift distance chain: checkpoint blocked before Clock-In, chained dis
   if (!("record" in clockInRes)) return;
   assert.equal(clockInRes.record.routeLegs?.length, 1);
   assert.equal(clockInRes.record.totalDistanceMeters, 0);
+  assert.equal("invoicingFee" in clockInRes.record, false);
+  assert.equal("invoicingRate" in clockInRes.record, false);
 
   // 3. listAttendanceRecords mengembalikan serverDate + currentShift aktif
   const attList = await kurirService.listAttendanceRecords(courierLogin.user);
   assert.ok(attList.serverDate);
   assert.equal(attList.currentShift?.id, clockInRes.record.id);
 
-  // 4. Checkpoint #1 (berjarak ~2-3 km dari titik Clock-In)
+  // 4. Validasi schema & Checkpoint #1 (berjarak ~2-3 km dari titik Clock-In)
+  const emptyLocationParse = checkpointScanSchema.safeParse({
+    photoDataUrl: SAMPLE_PNG,
+    lat: -6.24152,
+    lng: 106.81564,
+    accuracy: 12,
+    locationLabel: "   ",
+  });
+  assert.equal(emptyLocationParse.success, false);
+
+  const validLocationParse = checkpointScanSchema.safeParse({
+    photoDataUrl: SAMPLE_PNG,
+    lat: -6.24152,
+    lng: 106.81564,
+    accuracy: 12,
+    locationLabel: "PT Klien Satu",
+  });
+  assert.equal(validLocationParse.success, true);
+
   const cp1Res = await checkpointService.createCheckpointScan(
     courierLogin.user,
     {
@@ -298,6 +319,40 @@ test("full shift distance chain: checkpoint blocked before Clock-In, chained dis
   if (!("record" in shift2Out)) return;
   assert.equal(shift2Out.record.checkpointCount, 1);
   assert.equal(shift2Out.record.routeLegs?.length, 3); // IN -> CP1 -> OUT (tidak termasuk CP dari Shift 1)
+
+  // 10. Tarif Invoicing terpisah dari Tarif Operasional dan hanya tampak untuk Owner
+  await rtdb.rtdbMultiUpdate({
+    [`users/${courierLogin.user.id}/dailyRate`]: 150000,
+    [`users/${courierLogin.user.id}/invoicingRate`]: 185000,
+  });
+  const courierAttList = await kurirService.listAttendanceRecords(
+    courierLogin.user,
+    { startDate: todayYmd, endDate: todayYmd },
+  );
+  assert.equal("invoicingFee" in courierAttList.records[0], false);
+  assert.equal("invoicingRate" in courierAttList.records[0], false);
+
+  const ownerAttList = await kurirService.listAttendanceRecords(
+    ownerLogin.user,
+    { startDate: todayYmd, endDate: todayYmd, courierId: courierLogin.user.id },
+  );
+  assert.equal(ownerAttList.records[0].dailyFee, 150000);
+  assert.equal(ownerAttList.records[0].invoicingFee, 185000);
+
+  const invWithCustomRate = await kurirService.createInvoiceForOwner(
+    ownerLogin.user,
+    {
+      invoiceNumber: "INV-RATE-185",
+      clientName: "PT Tarif Invoicing",
+      startDate: todayYmd,
+      endDate: todayYmd,
+      courierId: courierLogin.user.id,
+    },
+  );
+  assert.equal("invoice" in invWithCustomRate, true);
+  if ("invoice" in invWithCustomRate) {
+    assert.equal(invWithCustomRate.invoice.totalAmount, 2 * 185000);
+  }
 });
 
 test("isShiftOnWibDate and checkpointBelongsToShift handle cross-midnight shifts and same-day shift isolation", () => {

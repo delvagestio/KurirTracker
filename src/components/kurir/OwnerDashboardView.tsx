@@ -7,10 +7,10 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Compass,
   FileCheck2,
   FileSpreadsheet,
   MapPin,
-  MapPinned,
   Receipt,
   RefreshCw,
   Route,
@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import {
   formatDistanceMeters,
+  isActiveOpenShiftOnWibDate,
   isShiftOnWibDate,
 } from "@/lib/geo-distance";
 import {
@@ -216,7 +217,10 @@ export function OwnerDashboardView({
                 {couriers.map((c) => {
                   const shift = c.activeShift;
                   const isWorking = Boolean(
-                    shift && shift.status === "working" && shift.clockInAt,
+                    shift &&
+                      shift.status === "working" &&
+                      shift.clockInAt &&
+                      shift.date === todayStr,
                   );
                   const isCompletedToday = Boolean(
                     shift &&
@@ -296,7 +300,7 @@ export function OwnerDashboardView({
         </section>
       </div>
 
-      {/* 2. Button Shortcut (6 Menu Cepat 3x2, Peta Live menggantikan Kesesuaian) */}
+      {/* 2. Button Shortcut (6 Menu Cepat 3x2) */}
       <section
         data-testid="owner-quick-menu"
         className="w-full mt-4 bg-surface-container-lowest border-y border-surface-variant/60 px-3 py-4"
@@ -308,44 +312,38 @@ export function OwnerDashboardView({
               label: "Kurir",
               Icon: UserCog,
               onClick: onGoCouriers,
-              featured: false,
             },
             {
               id: "jadwal",
               label: "Jadwal",
               Icon: CalendarDays,
               onClick: onGoSchedule,
-              featured: false,
             },
             {
               id: "timeoff",
               label: "Time Off",
               Icon: FileCheck2,
               onClick: onGoTimeOff,
-              featured: false,
             },
             {
               id: "rute",
-              label: "Peta Live",
-              Icon: MapPinned,
+              label: "Live Map",
+              Icon: Compass,
               onClick: onGoLiveMap,
-              featured: true,
             },
             {
               id: "ekspor",
               label: "Invoicing",
               Icon: Receipt,
               onClick: onGoExport,
-              featured: false,
             },
             {
               id: "profil",
               label: "Profil",
               Icon: UserCheck,
               onClick: onGoProfile,
-              featured: false,
             },
-          ].map(({ id, label, Icon, onClick, featured }) => (
+          ].map(({ id, label, Icon, onClick }) => (
             <button
               key={id}
               type="button"
@@ -353,22 +351,10 @@ export function OwnerDashboardView({
               data-testid={`owner-menu-${id}`}
               className="flex flex-col items-center gap-1.5 py-1.5 rounded-2xl hover:bg-surface-container-low active:scale-[0.97] transition-all"
             >
-              <span
-                className={`w-11 h-11 rounded-2xl flex items-center justify-center ${
-                  featured
-                    ? "bg-gradient-to-br from-teal-900 via-primary-container to-teal-600 text-white shadow-[0_4px_12px_rgba(15,118,110,0.28)]"
-                    : "bg-primary-fixed/80 text-primary ring-1 ring-primary/10"
-                }`}
-              >
+              <span className="w-11 h-11 rounded-2xl flex items-center justify-center bg-primary-fixed/80 text-primary ring-1 ring-primary/10">
                 <Icon className="w-5 h-5" />
               </span>
-              <span
-                className={`text-[11px] leading-tight text-center ${
-                  featured
-                    ? "font-bold text-primary"
-                    : "font-semibold text-on-surface"
-                }`}
-              >
+              <span className="text-[11px] leading-tight text-center font-semibold text-on-surface">
                 {label}
               </span>
             </button>
@@ -476,7 +462,9 @@ export function OwnerDashboardView({
                           <span className="font-mono font-semibold text-on-surface">
                             {rec.durationHours != null
                               ? `${rec.durationHours} jam`
-                              : "Sedang Bertugas"}
+                              : isActiveOpenShiftOnWibDate(rec, todayStr)
+                                ? "Sedang Bertugas"
+                                : "Tanpa Clock-Out"}
                           </span>
                         </p>
                       </div>
@@ -486,10 +474,16 @@ export function OwnerDashboardView({
                         className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                           rec.clockOutAt
                             ? "bg-primary-fixed text-on-primary-fixed-variant"
-                            : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : isActiveOpenShiftOnWibDate(rec, todayStr)
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-amber-50 text-amber-800 border border-amber-200"
                         }`}
                       >
-                        {rec.clockOutAt ? "Selesai" : "Aktif"}
+                        {rec.clockOutAt
+                          ? "Selesai"
+                          : isActiveOpenShiftOnWibDate(rec, todayStr)
+                            ? "Aktif"
+                            : "Tanpa Clock-Out"}
                       </span>
                       {isExpanded ? (
                         <ChevronUp className="w-4 h-4 text-secondary" />
@@ -511,10 +505,17 @@ export function OwnerDashboardView({
                     <div>
                       <p className="text-[10px] text-secondary font-medium">
                         Pulang:{" "}
-                        {rec.clockOutAt ? formatTimeWib(rec.clockOutAt) : "Aktif"}
+                        {rec.clockOutAt
+                          ? formatTimeWib(rec.clockOutAt)
+                          : isActiveOpenShiftOnWibDate(rec, todayStr)
+                            ? "Aktif"
+                            : "Tanpa Clock-Out"}
                       </p>
                       <p className="font-semibold text-on-surface truncate mt-0.5">
-                        {rec.clockOutAddress || "Sedang bertugas"}
+                        {rec.clockOutAddress ||
+                          (isActiveOpenShiftOnWibDate(rec, todayStr)
+                            ? "Sedang bertugas"
+                            : "Belum Clock-Out")}
                       </p>
                     </div>
                   </div>

@@ -1,14 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  ArrowLeft,
-  Ban,
-  Calendar,
-  ChevronRight,
-  FileText,
-  Plus,
-} from "lucide-react";
+import { ArrowLeft, Ban, Calendar, ChevronRight, Plus } from "lucide-react";
 import { LeaveDetailSheet } from "@/components/kurir/LeaveDetailSheet";
 import {
   LeaveRequestFormModal,
@@ -26,7 +19,9 @@ import {
 } from "@/lib/kurir-client-api";
 import {
   addDaysYmd,
+  buildMonthOptions,
   countDaysInclusive,
+  shiftMonthYm,
   type LeaveItem,
 } from "@/lib/schedule-helpers";
 import type {
@@ -41,6 +36,40 @@ const LEAVE_TYPE_LABEL: Record<LeaveRequestType, string> = {
   cuti: "Cuti",
 };
 
+function leaveOverlapsMonth(item: LeaveItem, monthYm: string): boolean {
+  const startYm = item.startDate.slice(0, 7);
+  const endYm = item.endDate.slice(0, 7);
+  return startYm <= monthYm && endYm >= monthYm;
+}
+
+function buildLeaveMonthOptions(
+  todayYmd: string,
+  items: LeaveItem[],
+): Array<{ value: string; label: string }> {
+  const extraMonths: string[] = [];
+  for (const item of items) {
+    const startYm = item.startDate.slice(0, 7);
+    const endYm = item.endDate.slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(startYm) || !/^\d{4}-\d{2}$/.test(endYm)) {
+      continue;
+    }
+    let cursor = startYm;
+    let guard = 0;
+    while (cursor <= endYm && guard < 24) {
+      extraMonths.push(cursor);
+      cursor = shiftMonthYm(cursor, 1);
+      guard += 1;
+    }
+  }
+  return buildMonthOptions({
+    baseYm: todayYmd.slice(0, 7),
+    minOffset: -5,
+    maxOffset: 0,
+    extraMonths,
+    descending: true,
+  });
+}
+
 interface CourierLeaveViewProps {
   user: SafeKurirUser;
   onBack?: () => void;
@@ -50,6 +79,9 @@ export function CourierLeaveView({ user, onBack }: CourierLeaveViewProps) {
   const todayStr = useMemo(() => getTodayYmdClient(), []);
   const [requests, setRequests] = useState<LeaveItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [monthFilter, setMonthFilter] = useState<string>(() =>
+    todayStr.slice(0, 7),
+  );
   const [statusFilter, setStatusFilter] = useState<"all" | LeaveRequestStatus>(
     "all",
   );
@@ -90,14 +122,25 @@ export function CourierLeaveView({ user, onBack }: CourierLeaveViewProps) {
     [requests, selectedRequestId],
   );
 
-  const pendingCount = requests.filter((r) => r.status === "pending").length;
-  const approvedCount = requests.filter((r) => r.status === "approved").length;
+  const monthOptions = useMemo(
+    () => buildLeaveMonthOptions(todayStr, requests),
+    [todayStr, requests],
+  );
+
+  const monthFilteredRequests = useMemo(
+    () =>
+      monthFilter === "all"
+        ? requests
+        : requests.filter((r) => leaveOverlapsMonth(r, monthFilter)),
+    [requests, monthFilter],
+  );
+
   const filteredRequests = useMemo(
     () =>
       statusFilter === "all"
-        ? requests
-        : requests.filter((r) => r.status === statusFilter),
-    [requests, statusFilter],
+        ? monthFilteredRequests
+        : monthFilteredRequests.filter((r) => r.status === statusFilter),
+    [monthFilteredRequests, statusFilter],
   );
 
   async function handleCreateRequest(values: LeaveFormSubmission) {
@@ -137,7 +180,7 @@ export function CourierLeaveView({ user, onBack }: CourierLeaveViewProps) {
 
   return (
     <div className="flex flex-col w-full pb-6">
-      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white pt-5 pb-10 rounded-b-[28px] shadow-md">
+      <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white pt-5 pb-5 rounded-b-[28px] shadow-md">
         <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {onBack && (
@@ -153,7 +196,7 @@ export function CourierLeaveView({ user, onBack }: CourierLeaveViewProps) {
             )}
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
-                Izin &amp; Cuti Kurir
+                Approval Timeoff
               </p>
               <h2 className="font-headline font-bold text-lg text-white truncate">
                 Riwayat &amp; Pengajuan
@@ -171,57 +214,7 @@ export function CourierLeaveView({ user, onBack }: CourierLeaveViewProps) {
         </div>
       </section>
 
-      <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 -mt-5 relative z-20 space-y-4">
-      {/* Header Summary Card */}
-      <section className="bg-surface-container-lowest rounded-3xl border border-surface-variant/60 p-4 shadow-sm space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-start gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center shrink-0">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
-                  Ringkasan Pengajuan
-                </p>
-              </div>
-              <h3 className="font-headline font-bold text-sm text-on-surface mt-0.5">
-                {loading
-                  ? "Memuat status izin..."
-                  : "Status Izin & Cuti Anda"}
-              </h3>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70 text-center">
-            <p className="text-[10px] font-semibold text-amber-800 uppercase">
-              Menunggu
-            </p>
-            <p className="font-headline font-bold text-lg text-amber-900">
-              {pendingCount}
-            </p>
-          </div>
-          <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70 text-center">
-            <p className="text-[10px] font-semibold text-emerald-800 uppercase">
-              Disetujui
-            </p>
-            <p className="font-headline font-bold text-lg text-emerald-900">
-              {approvedCount}
-            </p>
-          </div>
-          <div className="p-2.5 rounded-xl bg-surface-container-low border border-surface-variant/60 text-center">
-            <p className="text-[10px] font-semibold text-secondary uppercase">
-              Total
-            </p>
-            <p className="font-headline font-bold text-lg text-on-surface">
-              {requests.length}
-            </p>
-          </div>
-        </div>
-      </section>
-
+      <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 mt-4 relative z-20 space-y-4">
       {feedback && (
         <div
           role="status"
@@ -238,19 +231,36 @@ export function CourierLeaveView({ user, onBack }: CourierLeaveViewProps) {
         </div>
       )}
 
-      {/* Leave History List */}
       <section aria-label="Daftar Pengajuan Izin" className="space-y-2.5">
-        <div className="flex items-center justify-between px-1">
+        <div className="flex items-center justify-between gap-2 px-1">
           <h3 className="font-headline font-bold text-sm text-on-surface">
             Riwayat Pengajuan ({filteredRequests.length})
           </h3>
+          <div className="shrink-0">
+            <label htmlFor="timeoff-month-filter" className="sr-only">
+              Filter Bulan
+            </label>
+            <select
+              id="timeoff-month-filter"
+              name="month"
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              className="min-h-9 rounded-xl bg-surface-container-lowest border border-surface-variant px-3 text-xs font-semibold text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <option value="all">Semua Bulan</option>
+              {monthOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {/* Status Filter Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {(
             [
-              { id: "all", label: `Semua (${requests.length})` },
+              { id: "all", label: `Semua (${monthFilteredRequests.length})` },
               { id: "pending", label: "Menunggu" },
               { id: "approved", label: "Disetujui" },
               { id: "rejected", label: "Ditolak" },
@@ -276,9 +286,13 @@ export function CourierLeaveView({ user, onBack }: CourierLeaveViewProps) {
           })}
         </div>
 
-        {filteredRequests.length === 0 ? (
+        {loading ? (
           <div className="bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-6 text-center text-xs text-secondary">
-            Tidak ada pengajuan izin untuk status ini.
+            Memuat riwayat pengajuan izin...
+          </div>
+        ) : filteredRequests.length === 0 ? (
+          <div className="bg-surface-container-lowest rounded-2xl border border-surface-variant/60 p-6 text-center text-xs text-secondary">
+            Tidak ada pengajuan izin untuk periode dan status ini.
           </div>
         ) : (
           <div className="space-y-2.5">

@@ -10,7 +10,11 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import { isShiftOnWibDate } from "@/lib/geo-distance";
+import {
+  getMsUntilNextWibMidnight,
+  isActiveOpenShiftOnWibDate,
+  isShiftOnWibDate,
+} from "@/lib/geo-distance";
 import {
   clearKurirApiCache,
   getDaysAgoYmdClient,
@@ -141,14 +145,18 @@ export function KurirSessionProvider({
         );
         return next;
       });
-      setCurrentShiftState(record);
-      if (record.date) {
-        setServerDate((prev) => (record.date > prev ? record.date : prev));
+      setCurrentShiftState((prev) => {
+        if (prev && prev.id === record.id) return record;
+        if (isShiftOnWibDate(record, serverDate)) return record;
+        return prev;
+      });
+      if (record.date && record.date > serverDate) {
+        setServerDate(record.date);
       }
       setLastSyncedAt(new Date().toISOString());
       setSyncError(null);
     },
-    [],
+    [serverDate],
   );
 
   const loadData = useCallback(
@@ -244,6 +252,11 @@ export function KurirSessionProvider({
       ) {
         return;
       }
+      const clientToday = getTodayYmdClient();
+      if (clientToday !== serverDate) {
+        clearKurirApiCache();
+        setServerDate(clientToday);
+      }
       void loadData(activeUser, { silent: true });
     };
 
@@ -251,10 +264,20 @@ export function KurirSessionProvider({
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
+        const clientToday = getTodayYmdClient();
+        if (clientToday !== serverDate) {
+          clearKurirApiCache();
+          setServerDate(clientToday);
+        }
         void loadData(activeUser, { silent: true });
       }
     };
     const handleFocus = () => {
+      const clientToday = getTodayYmdClient();
+      if (clientToday !== serverDate) {
+        clearKurirApiCache();
+        setServerDate(clientToday);
+      }
       void loadData(activeUser, { silent: true });
     };
 
@@ -266,7 +289,20 @@ export function KurirSessionProvider({
       document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [user, loadData]);
+  }, [user, loadData, serverDate]);
+
+  // Timer pergantian hari tepat pukul 00:00 WIB: reset status/tampilan Clock-In otomatis tanpa perlu reload halaman
+  useEffect(() => {
+    const delayMs = getMsUntilNextWibMidnight(new Date()) + 50;
+    const timerId = window.setTimeout(() => {
+      clearKurirApiCache();
+      setServerDate(getTodayYmdClient());
+      if (user) {
+        void loadData(user, { silent: true });
+      }
+    }, delayMs);
+    return () => window.clearTimeout(timerId);
+  }, [serverDate, user, loadData]);
 
   const handleLoginSuccess = useCallback(
     async (loggedInUser: SafeKurirUser) => {
@@ -290,13 +326,18 @@ export function KurirSessionProvider({
   }, [clearClientSession, router]);
 
   const openShift = useMemo(() => {
-    const fromRecords = records.find((r) => !r.clockOutAt);
+    const fromRecords = records.find((r) =>
+      isActiveOpenShiftOnWibDate(r, serverDate),
+    );
     if (fromRecords) return fromRecords;
-    if (currentShiftState && !currentShiftState.clockOutAt) {
+    if (
+      currentShiftState &&
+      isActiveOpenShiftOnWibDate(currentShiftState, serverDate)
+    ) {
       return currentShiftState;
     }
     return null;
-  }, [records, currentShiftState]);
+  }, [records, currentShiftState, serverDate]);
 
   const currentShift = useMemo(() => {
     if (openShift) return openShift;

@@ -108,7 +108,13 @@ export async function GET(
   const enrichedUsersMap: Record<string, KurirUser> = courier
     ? { [courier.id]: courier }
     : {};
-  const enrichedRecord = enrichAttendanceRecord(record, enrichedUsersMap);
+  const enrichedRecord = enrichAttendanceRecord(
+    record,
+    enrichedUsersMap,
+    false,
+    undefined,
+    canReadAny,
+  );
 
   return withPrivateNoStore(
     NextResponse.json(

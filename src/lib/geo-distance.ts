@@ -108,6 +108,30 @@ export function isShiftOnWibDate(
 }
 
 /**
+ * Menentukan apakah sebuah shift masih aktif/terbuka pada tanggal WIB target.
+ * Shift hari sebelumnya yang belum Clock-Out tidak lagi dianggap aktif pada hari baru.
+ */
+export function isActiveOpenShiftOnWibDate(
+  record: { date?: string | null; clockOutAt?: string | null } | null | undefined,
+  targetYmd: string,
+): boolean {
+  if (!record || !targetYmd) return false;
+  return !record.clockOutAt && record.date === targetYmd;
+}
+
+/**
+ * Menghitung milidetik menuju pergantian hari berikutnya pukul 00:00:00 WIB (UTC+7, tanpa DST).
+ */
+export function getMsUntilNextWibMidnight(from: Date = new Date()): number {
+  const WIB_OFFSET_MS = 7 * 3_600_000;
+  const DAY_MS = 86_400_000;
+  const wibMs = from.getTime() + WIB_OFFSET_MS;
+  const remainder = ((wibMs % DAY_MS) + DAY_MS) % DAY_MS;
+  const msUntilMidnight = DAY_MS - remainder;
+  return msUntilMidnight > 0 ? msUntilMidnight : DAY_MS;
+}
+
+/**
  * Menentukan kepemilikan checkpoint terhadap sebuah shift secara akurat.
  * Jika `attendanceId` tersedia, pencocokan wajib eksak berdasarkan `attendanceId`
  * agar tidak bocor antar-shift di hari yang sama.

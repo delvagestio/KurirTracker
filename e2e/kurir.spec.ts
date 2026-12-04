@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import fs from "node:fs";
+import { getWibDateYmd, getWibDaysAgoYmd } from "../src/lib/geo-distance";
 
 test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local Store)", () => {
   let e2eCourierEmployeeId = "";
@@ -360,6 +362,7 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     await expect(page.getByTestId("owner-activity-section")).toBeVisible();
     await expect(page.getByTestId("owner-menu-kurir")).toBeVisible();
     await expect(page.getByTestId("owner-menu-rute")).toBeVisible();
+    await expect(page.getByTestId("owner-menu-rute")).toContainText("Live Map");
     await expect(page.getByTestId("owner-menu-ekspor")).toBeVisible();
     await expect(page.getByTestId("owner-menu-kesesuaian")).toHaveCount(0);
     await expect(page.getByTestId("owner-menu-sla")).toHaveCount(0);
@@ -421,17 +424,32 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     await page.getByTestId("page-back-btn").click();
     await expect(page).toHaveURL(/\/dashboard$/);
 
-    // Navigate to Kurir management (/kurir), verify compact header refresh, dropdown filter + Tambah Kurir, @username·area + realtime Clock-In/Out activity, and Shift Profile creation
+    // Navigate to Kurir management (/kurir), verify Courier Management header without Muat Ulang button, 3 tabs (Akun Kurir, Profil Shift, Lokasi Kerja), dropdown filter + Tambah Kurir, and Shift Profile creation
     await page.getByTestId("owner-menu-kurir").click();
     await expect(page).toHaveURL(/\/kurir$/);
+    await expect(page.getByText("Courier Management")).toBeVisible();
     await expect(page.getByText("Budi Santoso")).toBeVisible();
-    await expect(page.getByTestId("refresh-couriers-btn")).toBeVisible();
+    await expect(page.getByTestId("refresh-couriers-btn")).toHaveCount(0);
+    await expect(page.getByTestId("owner-tab-couriers")).toContainText(
+      "Akun Kurir",
+    );
+    await expect(page.getByTestId("owner-tab-work-locations")).toContainText(
+      "Lokasi Kerja",
+    );
     await expect(page.getByTestId("courier-status-filter")).toBeVisible();
     await expect(page.getByTestId("create-courier-btn")).toBeVisible();
     await expect(
       page.getByText("Kelola Kurir, Geo-Tagging & Profil Shift"),
     ).toHaveCount(0);
     await expect(page.getByText(/Masuk \d{2}[:.]\d{2}/)).toBeVisible();
+
+    // Verify Lokasi Kerja tab has default All Area profile
+    await page.getByTestId("owner-tab-work-locations").click();
+    await expect(page.getByTestId("work-locations-tab-panel")).toBeVisible();
+    await expect(
+      page.getByTestId("work-location-profile-card-all-area"),
+    ).toBeVisible();
+    await expect(page.getByTestId("owner-tab-couriers")).toBeVisible();
 
     await page.getByTestId("owner-tab-shift-profiles").click();
     await page.getByTestId("create-shift-profile-btn").click();
@@ -490,6 +508,504 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     await expect(page.getByTestId("page-back-btn")).toBeVisible();
     await page.getByTestId("logout-btn").click();
     await expect(page).toHaveURL(/\/login$/);
+
+    await context.close();
+  });
+
+  test("R1 daily WIB reset without auto clock-out: unclosed yesterday shift resets clock-in UI, preserves history, rolls over at midnight, and allows new clock-in", async ({
+    browser,
+  }) => {
+    const rtdbPath = process.env.KURIR_LOCAL_RTDB_PATH;
+    expect(rtdbPath).toBeTruthy();
+
+    const todayYmd = getWibDateYmd();
+    const yesterdayYmd = getWibDaysAgoYmd(1);
+    const tomorrowYmd = getWibDateYmd(new Date(Date.now() + 86_400_000));
+
+    // Seed an unclosed shift from yesterday WIB for delvagestio
+    const rtdbData = JSON.parse(fs.readFileSync(rtdbPath!, "utf8")) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    const staleAttId = "att-e2e-yesterday-unclosed";
+    rtdbData.attendance = rtdbData.attendance || {};
+    rtdbData.attendance[staleAttId] = {
+      id: staleAttId,
+      userId: "usr-delvagestio",
+      courierName: "Delva Gestio",
+      employeeId: "KTR-0001",
+      date: yesterdayYmd,
+      tanggal: yesterdayYmd,
+      waktu: `${yesterdayYmd}T09:00:00+07:00`,
+      tipe: "clock_in",
+      shiftId: `shift_${yesterdayYmd}_usr-delvagestio`,
+      clockInAt: `${yesterdayYmd}T09:00:00+07:00`,
+      clockInLat: -6.26152,
+      clockInLng: 106.81064,
+      clockInAccuracy: 10,
+      clockInAddress: "Gudang Kemarin E2E",
+      clockInPhoto:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      clockOutAt: null,
+      clockOutLat: null,
+      clockOutLng: null,
+      clockOutAccuracy: null,
+      clockOutAddress: null,
+      clockOutPhoto: null,
+      slaStatus: "on_time",
+      statusSla: "on_time",
+      lateMinutes: 0,
+      hourlyRate: 18750,
+      dailyRate: 150000,
+      checkpointCount: 0,
+      totalDistanceMeters: 0,
+      routeLegs: [
+        {
+          type: "clock_in",
+          sequence: 0,
+          checkpointLogId: null,
+          label: "Gudang Kemarin E2E",
+          time: `${yesterdayYmd}T09:00:00+07:00`,
+          lat: -6.26152,
+          lng: 106.81064,
+          distanceFromPrevMeters: 0,
+          cumulativeDistanceMeters: 0,
+          distanceMethod: "origin",
+        },
+      ],
+    };
+    rtdbData.activeShifts = rtdbData.activeShifts || {};
+    rtdbData.activeShifts[yesterdayYmd] = {
+      "usr-delvagestio": {
+        shiftId: `shift_${yesterdayYmd}_usr-delvagestio`,
+        userId: "usr-delvagestio",
+        status: "working",
+        recordId: staleAttId,
+        date: yesterdayYmd,
+        clockInAt: `${yesterdayYmd}T09:00:00+07:00`,
+        clockOutAt: null,
+        attendanceMasukId: staleAttId,
+        attendanceKeluarId: null,
+        totalMenit: 0,
+        statusSla: "on_time",
+        slaStatus: "on_time",
+        lastLat: -6.26152,
+        lastLng: 106.81064,
+        lastAddress: "Gudang Kemarin E2E",
+        updatedAt: `${yesterdayYmd}T09:00:00+07:00`,
+      },
+    };
+    fs.writeFileSync(rtdbPath!, JSON.stringify(rtdbData, null, 2), "utf8");
+
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+      permissions: ["geolocation"],
+      geolocation: { latitude: -6.26152, longitude: 106.81064, accuracy: 10 },
+    });
+    const page = await context.newPage();
+
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/login$/);
+    await page.fill("#login-identifier", "delvagestio");
+    await page.fill("#login-password", "password123");
+    await page.getByTestId("login-submit-btn").click();
+
+    await expect(page).toHaveURL(/\/beranda$/);
+    // Reset state on new WIB day
+    await expect(page.getByTestId("courier-shift-status")).toContainText(
+      "Belum Clock-In",
+    );
+    await expect(page.getByTestId("beranda-start-time")).toContainText("-");
+    await expect(page.getByTestId("beranda-end-time")).toContainText("-");
+    await expect(page.getByTestId("start-clock-in-btn")).toBeEnabled();
+    await expect(page.getByTestId("start-clock-out-btn")).toBeDisabled();
+    await expect(page.getByText("Gudang Kemarin E2E")).toBeVisible();
+    await expect(page.getByText("Tanpa Clock-Out")).toBeVisible();
+
+    // History preserves yesterday's unclosed shift as-is without fake clock-out
+    await page.getByTestId("see-all-attendance-btn").click();
+    await expect(page).toHaveURL(/\/riwayat$/);
+    await expect(page.getByText("Gudang Kemarin E2E")).toBeVisible();
+    await expect(page.getByText(/Tanpa Clock-Out/)).toBeVisible();
+    await page.getByTestId("page-back-btn").click();
+    await expect(page).toHaveURL(/\/beranda$/);
+
+    // Courier performs a fresh Clock-In on today
+    await page.getByTestId("start-clock-in-btn").click();
+    await expect(page).toHaveURL(/\/clock-in$/);
+    await expect(page.getByTestId("unified-photo-capture")).toBeVisible();
+    await page.getByTestId("camera-file-input").setInputFiles({
+      name: "clockin-day2.png",
+      mimeType: "image/png",
+      buffer: samplePngBuffer,
+    });
+    const ciResPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/kurir/attendance/clock-in") &&
+        res.request().method() === "POST",
+    );
+    await page.getByTestId("submit-attendance-btn").click();
+    expect((await ciResPromise).status()).toBe(201);
+
+    await expect(page).toHaveURL(/\/beranda$/);
+    await expect(page.getByTestId("courier-shift-status")).toContainText(
+      "Sedang Bertugas",
+    );
+
+    // Verify yesterday's record in RTDB was NEVER auto clocked-out
+    const rtdbAfterClockIn = JSON.parse(fs.readFileSync(rtdbPath!, "utf8")) as {
+      attendance: Record<string, Record<string, unknown>>;
+    };
+    const yesterdayRec = rtdbAfterClockIn.attendance[staleAttId];
+    expect(yesterdayRec).toBeTruthy();
+    expect(yesterdayRec.clockOutAt ?? null).toBeNull();
+    expect(yesterdayRec.tipe).toBe("clock_in");
+
+    // Verify open-tab automatic WIB midnight rollover using Playwright clock (23:59:55 -> 00:00:02 WIB)
+    const clockPage = await context.newPage();
+    let rolledOverServer = false;
+    await clockPage.route("**/api/kurir/attendance*", async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as Record<string, unknown>;
+      if (rolledOverServer) {
+        json.serverDate = tomorrowYmd;
+        json.currentShift = null;
+      } else {
+        json.serverDate = todayYmd;
+      }
+      await route.fulfill({ response, json });
+    });
+
+    await clockPage.clock.install({
+      time: new Date(`${todayYmd}T23:59:55+07:00`),
+    });
+    await clockPage.goto("/beranda");
+    await expect(clockPage.getByTestId("courier-shift-status")).toContainText(
+      "Sedang Bertugas",
+    );
+    await expect(clockPage.getByTestId("start-clock-in-btn")).toBeDisabled();
+
+    rolledOverServer = true;
+    await clockPage.clock.runFor(6_500);
+
+    await expect(clockPage.getByTestId("courier-shift-status")).toContainText(
+      "Belum Clock-In",
+    );
+    await expect(clockPage.getByTestId("start-clock-in-btn")).toBeEnabled();
+
+    await clockPage.close();
+    await context.close();
+  });
+
+  test("R2 courier checkpoint deletion: active shift & completed previous-day shift UI + route consistency + 403 for other courier & owner", async ({
+    browser,
+    request,
+    baseURL,
+  }) => {
+    const rtdbPath = process.env.KURIR_LOCAL_RTDB_PATH;
+    expect(rtdbPath).toBeTruthy();
+
+    const twoDaysAgoYmd = getWibDaysAgoYmd(2);
+    const prevShiftId = "att-e2e-prev-completed";
+    const prevCp1Id = "chk-e2e-prev-1";
+    const prevCp2Id = "chk-e2e-prev-2";
+
+    // Seed a completed shift from 2 days ago with 2 checkpoints for delvagestio
+    const rtdbData = JSON.parse(fs.readFileSync(rtdbPath!, "utf8")) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    rtdbData.checkpointLogs = rtdbData.checkpointLogs || {};
+    rtdbData.checkpointLogs[prevCp1Id] = {
+      id: prevCp1Id,
+      userId: "usr-delvagestio",
+      courierName: "Delva Gestio",
+      employeeId: "KTR-0001",
+      attendanceId: prevShiftId,
+      shiftId: `shift_${twoDaysAgoYmd}_usr-delvagestio`,
+      sequence: 1,
+      date: twoDaysAgoYmd,
+      tanggal: twoDaysAgoYmd,
+      waktu: `${twoDaysAgoYmd}T10:00:00+07:00`,
+      lat: -6.24152,
+      lng: 106.81564,
+      accuracy: 10,
+      locationLabel: "CP Lama Pertahankan",
+      note: null,
+      photoDataUrl:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      prevLat: -6.26152,
+      prevLng: 106.81064,
+      prevLabel: "Gudang Kemarin Selesai",
+      distanceFromPrevMeters: 2292,
+      cumulativeDistanceMeters: 2292,
+      distanceMethod: "haversine",
+      createdAt: `${twoDaysAgoYmd}T10:00:00+07:00`,
+    };
+    rtdbData.checkpointLogs[prevCp2Id] = {
+      id: prevCp2Id,
+      userId: "usr-delvagestio",
+      courierName: "Delva Gestio",
+      employeeId: "KTR-0001",
+      attendanceId: prevShiftId,
+      shiftId: `shift_${twoDaysAgoYmd}_usr-delvagestio`,
+      sequence: 2,
+      date: twoDaysAgoYmd,
+      tanggal: twoDaysAgoYmd,
+      waktu: `${twoDaysAgoYmd}T11:00:00+07:00`,
+      lat: -6.21152,
+      lng: 106.82564,
+      accuracy: 10,
+      locationLabel: "CP Lama Hapus",
+      note: null,
+      photoDataUrl:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      prevLat: -6.24152,
+      prevLng: 106.81564,
+      prevLabel: "CP Lama Pertahankan",
+      distanceFromPrevMeters: 3516,
+      cumulativeDistanceMeters: 5808,
+      distanceMethod: "haversine",
+      createdAt: `${twoDaysAgoYmd}T11:00:00+07:00`,
+    };
+    rtdbData.attendance = rtdbData.attendance || {};
+    rtdbData.attendance[prevShiftId] = {
+      id: prevShiftId,
+      userId: "usr-delvagestio",
+      courierName: "Delva Gestio",
+      employeeId: "KTR-0001",
+      date: twoDaysAgoYmd,
+      tanggal: twoDaysAgoYmd,
+      waktu: `${twoDaysAgoYmd}T17:00:00+07:00`,
+      tipe: "clock_out",
+      shiftId: `shift_${twoDaysAgoYmd}_usr-delvagestio`,
+      clockInAt: `${twoDaysAgoYmd}T08:00:00+07:00`,
+      clockInLat: -6.26152,
+      clockInLng: 106.81064,
+      clockInAccuracy: 10,
+      clockInAddress: "Gudang Kemarin Selesai",
+      clockInPhoto:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      clockOutAt: `${twoDaysAgoYmd}T17:00:00+07:00`,
+      clockOutLat: -6.26152,
+      clockOutLng: 106.81064,
+      clockOutAccuracy: 10,
+      clockOutAddress: "Gudang Kemarin Selesai",
+      clockOutPhoto:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      slaStatus: "on_time",
+      statusSla: "on_time",
+      lateMinutes: 0,
+      hourlyRate: 18750,
+      dailyRate: 150000,
+      checkpointCount: 2,
+      returnLegDistanceMeters: 5802,
+      returnLegMethod: "haversine",
+      totalDistanceMeters: 11610,
+      routeLegs: [
+        {
+          type: "clock_in",
+          sequence: 0,
+          checkpointLogId: null,
+          label: "Gudang Kemarin Selesai",
+          time: `${twoDaysAgoYmd}T08:00:00+07:00`,
+          lat: -6.26152,
+          lng: 106.81064,
+          distanceFromPrevMeters: 0,
+          cumulativeDistanceMeters: 0,
+          distanceMethod: "origin",
+        },
+        {
+          type: "checkpoint",
+          sequence: 1,
+          checkpointLogId: prevCp1Id,
+          label: "CP Lama Pertahankan",
+          time: `${twoDaysAgoYmd}T10:00:00+07:00`,
+          lat: -6.24152,
+          lng: 106.81564,
+          distanceFromPrevMeters: 2292,
+          cumulativeDistanceMeters: 2292,
+          distanceMethod: "haversine",
+        },
+        {
+          type: "checkpoint",
+          sequence: 2,
+          checkpointLogId: prevCp2Id,
+          label: "CP Lama Hapus",
+          time: `${twoDaysAgoYmd}T11:00:00+07:00`,
+          lat: -6.21152,
+          lng: 106.82564,
+          distanceFromPrevMeters: 3516,
+          cumulativeDistanceMeters: 5808,
+          distanceMethod: "haversine",
+        },
+        {
+          type: "clock_out",
+          sequence: 3,
+          checkpointLogId: null,
+          label: "Gudang Kemarin Selesai",
+          time: `${twoDaysAgoYmd}T17:00:00+07:00`,
+          lat: -6.26152,
+          lng: 106.81064,
+          distanceFromPrevMeters: 5802,
+          cumulativeDistanceMeters: 11610,
+          distanceMethod: "haversine",
+        },
+      ],
+    };
+    fs.writeFileSync(rtdbPath!, JSON.stringify(rtdbData, null, 2), "utf8");
+
+    const origin = new URL(baseURL || "http://127.0.0.1:3000").origin;
+
+    // Security check 1: Another courier (Budi) gets 403 trying to delete delvagestio's checkpoint
+    await request.post("/api/kurir/auth/login", {
+      headers: { Origin: origin },
+      data: { identifier: "budi.e2e@kurirtrack.id", password: "password123" },
+    });
+    const otherCourierDelRes = await request.delete(
+      `/api/kurir/checkpoints/${prevCp1Id}`,
+      { headers: { Origin: origin } },
+    );
+    expect(otherCourierDelRes.status()).toBe(403);
+    await request.post("/api/kurir/auth/logout", {
+      headers: { Origin: origin },
+    });
+
+    // Security check 2: Owner/Administrator gets 403 trying to delete a courier's checkpoint
+    await request.post("/api/kurir/auth/login", {
+      headers: { Origin: origin },
+      data: { identifier: "owner@kurirtrack.id", password: "password123" },
+    });
+    const ownerDelRes = await request.delete(
+      `/api/kurir/checkpoints/${prevCp1Id}`,
+      { headers: { Origin: origin } },
+    );
+    expect(ownerDelRes.status()).toBe(403);
+    await request.post("/api/kurir/auth/logout", {
+      headers: { Origin: origin },
+    });
+
+    // Courier Delva logs in on 390x844 mobile
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+      permissions: ["geolocation"],
+      geolocation: { latitude: -6.245, longitude: 106.815, accuracy: 10 },
+    });
+    const page = await context.newPage();
+
+    await page.goto("/");
+    await page.fill("#login-identifier", "delvagestio");
+    await page.fill("#login-password", "password123");
+    await page.getByTestId("login-submit-btn").click();
+    await expect(page).toHaveURL(/\/beranda$/);
+
+    // Record 2 checkpoints on today's active shift
+    await page.getByTestId("quick-menu-checkpoint").click();
+    await expect(page).toHaveURL(/\/checkpoint$/);
+    await expect(page.getByTestId("checkpoint-gps-section")).toHaveAttribute(
+      "data-gps-status",
+      "ready",
+    );
+
+    const createActiveCp = async (label: string) => {
+      await page.fill("#checkpoint-label", label);
+      await page.getByTestId("checkpoint-file-input").setInputFiles({
+        name: "cp.png",
+        mimeType: "image/png",
+        buffer: samplePngBuffer,
+      });
+      const cpPromise = page.waitForResponse(
+        (res) =>
+          res.url().includes("/api/kurir/checkpoints") &&
+          res.request().method() === "POST",
+      );
+      await page.getByTestId("submit-checkpoint-btn").click();
+      const cpRes = await cpPromise;
+      expect(cpRes.status()).toBe(201);
+      const cpJson = (await cpRes.json()) as { record: { id: string } };
+      return cpJson.record.id;
+    };
+
+    const activeCp1Id = await createActiveCp("CP Aktif Salah");
+    await context.setGeolocation({
+      latitude: -6.225,
+      longitude: 106.825,
+      accuracy: 10,
+    });
+    const activeCp2Id = await createActiveCp("CP Aktif Benar");
+
+    // Delete active shift's CP #1 via UI confirmation sheet
+    await page.getByTestId(`delete-checkpoint-btn-${activeCp1Id}`).click();
+    await expect(page.getByTestId("delete-checkpoint-sheet")).toBeVisible();
+    const delActivePromise = page.waitForResponse(
+      (res) =>
+        res.url().includes(`/api/kurir/checkpoints/${activeCp1Id}`) &&
+        res.request().method() === "DELETE",
+    );
+    await page.getByTestId("confirm-delete-checkpoint-btn").click();
+    expect((await delActivePromise).status()).toBe(200);
+
+    await expect(page.getByTestId("checkpoint-delete-success")).toBeVisible();
+    await expect(
+      page.getByTestId(`checkpoint-log-item-${activeCp1Id}`),
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId(`checkpoint-log-item-${activeCp2Id}`),
+    ).toContainText("#1 · CP Aktif Benar");
+
+    // Return to Beranda -> route summary reflects 1 Checkpoint immediately
+    await page.getByTestId("page-back-btn").click();
+    await expect(page).toHaveURL(/\/beranda$/);
+    await expect(page.getByTestId("beranda-route-summary")).toContainText(
+      "1 Checkpoint",
+    );
+
+    // Go to Riwayat (/riwayat) and delete CP#2 from the completed previous-day shift
+    await page.getByTestId("see-all-attendance-btn").click();
+    await expect(page).toHaveURL(/\/riwayat$/);
+    const prevRow = page
+      .getByTestId("history-attendance-row")
+      .filter({ hasText: "Gudang Kemarin Selesai" });
+    await expect(prevRow).toBeVisible();
+    await prevRow.getByTestId("history-row-toggle").click();
+    await expect(
+      prevRow.getByTestId(`history-delete-checkpoint-${prevCp2Id}`),
+    ).toBeVisible();
+
+    await prevRow
+      .getByTestId(`history-delete-checkpoint-${prevCp2Id}`)
+      .click();
+    await expect(
+      page.getByTestId("history-delete-checkpoint-sheet"),
+    ).toBeVisible();
+    const delPrevPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes(`/api/kurir/checkpoints/${prevCp2Id}`) &&
+        res.request().method() === "DELETE",
+    );
+    await page.getByTestId("history-confirm-delete-checkpoint-btn").click();
+    expect((await delPrevPromise).status()).toBe(200);
+
+    await expect(
+      page.getByTestId("history-checkpoint-delete-success"),
+    ).toBeVisible();
+    await expect(prevRow).toContainText("1 CP");
+    await expect(prevRow).not.toContainText("CP Lama Hapus");
+    await expect(prevRow).toContainText("CP Lama Pertahankan");
+
+    // Check zero horizontal overflow on 390px mobile and 1280px desktop
+    const mobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    );
+    expect(mobileOverflow).toBe(false);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const desktopOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    );
+    expect(desktopOverflow).toBe(false);
 
     await context.close();
   });

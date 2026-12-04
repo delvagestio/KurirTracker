@@ -52,8 +52,21 @@ export function verifyAttendanceLocation(params: {
   purpose: Exclude<CheckpointPurpose, "both">;
   checkpoints: CourierCheckpoint[];
   workLocation?: CourierWorkLocation | null;
+  allArea?: boolean;
   locationUnavailable?: boolean;
 }): LocationVerificationResult {
+  if (params.allArea) {
+    return {
+      locationStatus: "unconfigured",
+      checkpointId: "all-area",
+      checkpointName: "All Area",
+      distanceMeters: null,
+      checkpointRadiusMeters: null,
+      reason:
+        "All Area aktif — kurir dapat absen di mana saja tanpa batas radius lokasi.",
+    };
+  }
+
   const activeCheckpoints: CourierCheckpoint[] = params.checkpoints.filter(
     (cp) =>
       cp.active && (cp.purpose === "both" || cp.purpose === params.purpose),

@@ -20,6 +20,8 @@ export interface CreateCourierFormValues {
   vehicle: string;
   vehiclePlate?: string | null;
   address?: string | null;
+  dailyRate?: number;
+  invoicingRate?: number | null;
   temporaryPassword: string;
 }
 
@@ -46,6 +48,8 @@ export function OwnerCreateCourierModal({
   const [vehicle, setVehicle] = useState("");
   const [vehiclePlate, setVehiclePlate] = useState("");
   const [address, setAddress] = useState("");
+  const [dailyRate, setDailyRate] = useState("150000");
+  const [invoicingRate, setInvoicingRate] = useState("");
   const [temporaryPassword, setTemporaryPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -117,6 +121,28 @@ export function OwnerCreateCourierModal({
       return;
     }
 
+    const parsedDailyRate =
+      role === "kurir" ? Number.parseInt(dailyRate, 10) : 0;
+    const trimmedInvoicing = invoicingRate.trim();
+    const parsedInvoicingRate =
+      role === "kurir" && trimmedInvoicing
+        ? Number.parseInt(trimmedInvoicing, 10)
+        : null;
+    if (
+      role === "kurir" &&
+      (!Number.isFinite(parsedDailyRate) || parsedDailyRate < 0)
+    ) {
+      setError("Tarif operasional tidak valid.");
+      return;
+    }
+    if (
+      parsedInvoicingRate !== null &&
+      (!Number.isFinite(parsedInvoicingRate) || parsedInvoicingRate < 0)
+    ) {
+      setError("Tarif invoicing tidak valid.");
+      return;
+    }
+
     onCreate({
       firstName: cleanFirst,
       middleName: cleanMid || null,
@@ -131,6 +157,8 @@ export function OwnerCreateCourierModal({
       vehicle,
       vehiclePlate: vehicle ? vehiclePlate.trim().toUpperCase() : null,
       address: address.trim() || null,
+      dailyRate: parsedDailyRate,
+      invoicingRate: parsedInvoicingRate,
       temporaryPassword,
     });
   }
@@ -342,6 +370,41 @@ export function OwnerCreateCourierModal({
               className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-on-surface"
             />
           </div>
+
+          {role === "kurir" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor="new-courier-daily-rate" className="font-semibold">
+                  Tarif Operasional (Rp/hari)
+                </label>
+                <input
+                  id="new-courier-daily-rate"
+                  type="number"
+                  min={0}
+                  value={dailyRate}
+                  onChange={(e) => setDailyRate(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-mono text-on-surface"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="new-courier-invoicing-rate"
+                  className="font-semibold"
+                >
+                  Tarif Invoicing (Rp/hari)
+                </label>
+                <input
+                  id="new-courier-invoicing-rate"
+                  type="number"
+                  min={0}
+                  value={invoicingRate}
+                  onChange={(e) => setInvoicingRate(e.target.value)}
+                  placeholder="Contoh: 185000"
+                  className="w-full h-9 px-3 rounded-xl bg-surface-container-low border border-surface-variant font-mono text-on-surface"
+                />
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1">
             <label htmlFor="new-courier-pass" className="font-semibold">

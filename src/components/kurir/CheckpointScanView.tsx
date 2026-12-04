@@ -1,19 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   ArrowLeft,
+  CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
+  History,
   Loader2,
   LogIn,
   MapPin,
   MapPinCheck,
   RefreshCw,
   Route,
+  Trash2,
 } from "lucide-react";
+import { MobileBottomSheet } from "@/components/kurir/MobileBottomSheet";
 import { PhotoCaptureCard } from "@/components/kurir/PhotoCaptureCard";
 import {
   formatCoordPair,
@@ -22,9 +28,11 @@ import {
 import {
   formatDateId,
   formatTimeWib,
+  getTodayYmdClient,
   isUnauthorizedError,
   kurirApi,
 } from "@/lib/kurir-client-api";
+import { useGpsWatch } from "@/lib/use-gps-watch";
 import type {
   CheckpointLogRecord,
   EnrichedAttendanceRecord,
@@ -43,20 +51,15 @@ const RealtimeGeoMap = dynamic(
   },
 );
 
-type GpsStatus = "loading" | "ready" | "denied" | "unavailable";
-
-interface FreeCoords {
-  lat: number;
-  lng: number;
-  accuracy: number;
-}
-
 interface CheckpointScanViewProps {
   user: SafeKurirUser;
   openShift: EnrichedAttendanceRecord | null;
   onBack: () => void;
   onGoClockIn: () => void;
   onCheckpointSaved?: () => Promise<void> | void;
+  onCheckpointDeleted?: (
+    updatedShift: EnrichedAttendanceRecord | null,
+  ) => Promise<void> | void;
   onSessionExpired: (message?: string) => void;
 }
 
@@ -66,12 +69,24 @@ export function CheckpointScanView({
   onBack,
   onGoClockIn,
   onCheckpointSaved,
+  onCheckpointDeleted,
   onSessionExpired,
 }: CheckpointScanViewProps) {
-  const [gpsStatus, setGpsStatus] = useState<GpsStatus>("loading");
-  const [gpsMessage, setGpsMessage] = useState<string | null>(null);
-  const [coords, setCoords] = useState<FreeCoords | null>(null);
-  const [lastGpsUpdateAt, setLastGpsUpdateAt] = useState<string | null>(null);
+  const {
+    status: gpsStatus,
+    message: gpsMessage,
+    coords,
+    lastUpdatedAt: lastGpsUpdateAt,
+    refresh: handleRefreshGps,
+  } = useGpsWatch({
+    enabled: Boolean(openShift),
+    enableLowAccuracyFallback: true,
+    deniedMessage:
+      "Izin akses GPS ditolak. Aktifkan lokasi di pengaturan browser lalu tekan muat ulang.",
+    unavailableMessage:
+      "Sinyal GPS belum tersedia. Pastikan layanan lokasi perangkat aktif.",
+    unsupportedMessage: "Perangkat/browser tidak mendukung geolokasi GPS.",
+  });
 
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [locationLabel, setLocationLabel] = useState("");
@@ -79,101 +94,72 @@ export function CheckpointScanView({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"record" | "history">("record");
+  const [isPhotoFormOpen, setIsPhotoFormOpen] = useState(false);
   const [recentLogs, setRecentLogs] = useState<CheckpointLogRecord[]>([]);
+  const [historyMode, setHistoryMode] = useState<"active" | "range">(() =>
+    openShift ? "active" : "range",
+  );
+  const [historyStartDate, setHistoryStartDate] = useState<string>(() =>
+    getTodayYmdClient(),
+  );
+  const [historyEndDate, setHistoryEndDate] = useState<string>(() =>
+    getTodayYmdClient(),
+  );
+  const [historyLoadedKey, setHistoryLoadedKey] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CheckpointLogRecord | null>(
+    null,
+  );
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null);
 
-  const watchIdRef = useRef<number | null>(null);
-  const requestSeqRef = useRef(0);
+  const effectiveHistoryMode = openShift ? historyMode : "range";
+  const historyRequestKey =
+    effectiveHistoryMode === "active" && openShift
+      ? `${user.id}:active:${openShift.id}`
+      : `${user.id}:range:${historyStartDate}:${historyEndDate}`;
+  const historyLoading = historyLoadedKey !== historyRequestKey;
+
+  const buildHistoryParams = useCallback(() => {
+    if (effectiveHistoryMode === "active" && openShift) {
+      return { attendanceId: openShift.id };
+    }
+    return {
+      startDate: historyStartDate || undefined,
+      endDate: historyEndDate || undefined,
+    };
+  }, [effectiveHistoryMode, openShift, historyStartDate, historyEndDate]);
+
+  const refreshCheckpointLogs = useCallback(async () => {
+    const res = await kurirApi.checkpointLogs(buildHistoryParams());
+    setRecentLogs(res.records ?? []);
+  }, [buildHistoryParams]);
 
   useEffect(() => {
     let active = true;
     kurirApi
-      .checkpointLogs(openShift ? { attendanceId: openShift.id } : {})
+      .checkpointLogs(buildHistoryParams())
       .then((res) => {
-        if (active) setRecentLogs(res.records ?? []);
+        if (!active) return;
+        setRecentLogs(res.records ?? []);
+        setHistoryError(null);
+        setHistoryLoadedKey(historyRequestKey);
       })
-      .catch(() => {
-        // Abaikan error sementara saat muat awal
+      .catch((err) => {
+        if (!active) return;
+        setHistoryError(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat riwayat checkpoint.",
+        );
+        setHistoryLoadedKey(historyRequestKey);
       });
     return () => {
       active = false;
     };
-  }, [user.id, openShift]);
-
-  const stopGpsWatch = useCallback(() => {
-    if (
-      watchIdRef.current !== null &&
-      typeof navigator !== "undefined" &&
-      navigator.geolocation
-    ) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
-    }
-  }, []);
-
-  const startGpsWatch = useCallback(
-    (seq: number) => {
-      stopGpsWatch();
-
-      if (typeof navigator === "undefined" || !navigator.geolocation) {
-        queueMicrotask(() => {
-          if (requestSeqRef.current !== seq) return;
-          setCoords(null);
-          setGpsStatus("unavailable");
-          setGpsMessage("Perangkat/browser tidak mendukung geolokasi GPS.");
-        });
-        return;
-      }
-
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          if (requestSeqRef.current !== seq) return;
-          const lat = Number(pos.coords.latitude.toFixed(6));
-          const lng = Number(pos.coords.longitude.toFixed(6));
-          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-          const accuracy = Math.max(0, Math.round(pos.coords.accuracy || 10));
-          setCoords({ lat, lng, accuracy });
-          setLastGpsUpdateAt(new Date().toISOString());
-          setGpsStatus("ready");
-          setGpsMessage(null);
-        },
-        (geoErr) => {
-          if (requestSeqRef.current !== seq) return;
-          setCoords(null);
-          if (geoErr && geoErr.code === 1) {
-            setGpsStatus("denied");
-            setGpsMessage(
-              "Izin akses GPS ditolak. Aktifkan lokasi di pengaturan browser lalu tekan muat ulang.",
-            );
-          } else {
-            setGpsStatus("unavailable");
-            setGpsMessage(
-              "Sinyal GPS belum tersedia. Pastikan layanan lokasi perangkat aktif.",
-            );
-          }
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 },
-      );
-    },
-    [stopGpsWatch],
-  );
-
-  const handleRefreshGps = useCallback(() => {
-    const seq = ++requestSeqRef.current;
-    setGpsStatus("loading");
-    setGpsMessage(null);
-    startGpsWatch(seq);
-  }, [startGpsWatch]);
-
-  useEffect(() => {
-    if (!openShift) return;
-    const seq = ++requestSeqRef.current;
-    startGpsWatch(seq);
-    const seqRef = requestSeqRef;
-    return () => {
-      seqRef.current += 1;
-      stopGpsWatch();
-    };
-  }, [openShift, startGpsWatch, stopGpsWatch]);
+  }, [historyRequestKey, buildHistoryParams]);
 
   async function handleSubmit() {
     if (!openShift) {
@@ -190,17 +176,23 @@ export function CheckpointScanView({
       setSubmitError("Ambil foto lokasi checkpoint terlebih dahulu.");
       return;
     }
+    const trimmedLocationLabel = locationLabel.trim();
+    if (!trimmedLocationLabel) {
+      setSubmitError("Lokasi Checkpoint wajib diisi.");
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError(null);
     setSubmitSuccess(null);
+    setDeleteSuccess(null);
     try {
       const res = await kurirApi.createCheckpointScan({
         photoDataUrl,
         lat: coords.lat,
         lng: coords.lng,
         accuracy: coords.accuracy,
-        locationLabel: locationLabel.trim() || null,
+        locationLabel: trimmedLocationLabel,
         note: note.trim() || null,
       });
       setRecentLogs((prev) => [res.record, ...prev]);
@@ -230,12 +222,42 @@ export function CheckpointScanView({
     }
   }
 
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeletingId(deleteTarget.id);
+    setDeleteError(null);
+    setDeleteSuccess(null);
+    try {
+      const res = await kurirApi.deleteCheckpointScan(deleteTarget.id);
+      const removedLabel = deleteTarget.locationLabel;
+      setDeleteTarget(null);
+      await refreshCheckpointLogs();
+      await onCheckpointDeleted?.(res.updatedShift ?? null);
+      setDeleteSuccess(`Checkpoint "${removedLabel}" berhasil dihapus.`);
+    } catch (err) {
+      if (isUnauthorizedError(err)) {
+        setDeleteTarget(null);
+        onSessionExpired(err instanceof Error ? err.message : undefined);
+        return;
+      }
+      setDeleteError(
+        err instanceof Error ? err.message : "Gagal menghapus checkpoint.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  const trimmedLocationLabel = locationLabel.trim();
+  const isLocationMissingAfterPhoto =
+    Boolean(photoDataUrl) && trimmedLocationLabel.length === 0;
   const canSubmit =
     Boolean(openShift) &&
     !submitting &&
     gpsStatus === "ready" &&
     Boolean(coords) &&
-    Boolean(photoDataUrl);
+    Boolean(photoDataUrl) &&
+    trimmedLocationLabel.length > 0;
 
   return (
     <div
@@ -261,7 +283,7 @@ export function CheckpointScanView({
             </button>
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-100/90">
-                Pencatatan Rute &amp; Jarak Tempuh
+                Checkpoint Tracker
               </p>
               <h2 className="font-headline font-bold text-lg text-white truncate">
                 Checkpoint Rute
@@ -269,7 +291,7 @@ export function CheckpointScanView({
             </div>
           </div>
 
-          {openShift && (
+          {openShift && activeTab === "record" && (
             <button
               type="button"
               onClick={handleRefreshGps}
@@ -286,8 +308,55 @@ export function CheckpointScanView({
       </section>
 
       <div className="w-full px-4 -mt-5 relative z-20 space-y-4">
-        {/* Gate: Wajib Clock-In Terlebih Dahulu */}
-        {!openShift ? (
+        {/* Segmented Navigation: Rekam vs Riwayat Checkpoint */}
+        <div
+          role="tablist"
+          aria-label="Menu Halaman Checkpoint"
+          className="grid grid-cols-2 gap-1.5 rounded-2xl bg-surface-container-lowest p-1.5 shadow-sm border border-surface-variant/60"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "record"}
+            onClick={() => setActiveTab("record")}
+            data-testid="checkpoint-tab-record"
+            className={`min-h-10 rounded-xl px-3 text-xs font-headline font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+              activeTab === "record"
+                ? "bg-primary-container text-white shadow-xs"
+                : "text-secondary hover:text-on-surface hover:bg-surface-container-low"
+            }`}
+          >
+            <MapPinCheck className="w-4 h-4 shrink-0" />
+            <span>Rekam Checkpoint</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "history"}
+            onClick={() => setActiveTab("history")}
+            data-testid="checkpoint-tab-history"
+            className={`min-h-10 rounded-xl px-3 text-xs font-headline font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+              activeTab === "history"
+                ? "bg-primary-container text-white shadow-xs"
+                : "text-secondary hover:text-on-surface hover:bg-surface-container-low"
+            }`}
+          >
+            <History className="w-4 h-4 shrink-0" />
+            <span>Riwayat Checkpoint</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                activeTab === "history"
+                  ? "bg-white/20 text-white"
+                  : "bg-surface-container-low text-secondary"
+              }`}
+            >
+              {recentLogs.length}
+            </span>
+          </button>
+        </div>
+
+        {activeTab === "record" ? (
+          !openShift ? (
           <section
             data-testid="checkpoint-clockin-required"
             className="bg-surface-container-lowest rounded-3xl p-6 shadow-sm border border-amber-200 text-center space-y-3"
@@ -410,131 +479,288 @@ export function CheckpointScanView({
               )}
             </section>
 
-            {/* Unified Photo Capture Card (Default Rear Camera) */}
+            {/* Inline Collapsible Photo Capture Card (Default Closed) */}
             <section className="bg-surface-container-lowest rounded-3xl p-4 shadow-sm border border-surface-variant/60 space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-primary-fixed/80 text-primary flex items-center justify-center shrink-0">
-                  <MapPinCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-headline font-bold text-on-surface">
-                    Foto Bukti Checkpoint
-                  </h3>
-                  <p className="text-[11px] text-secondary">
-                    Modul kamera seragam (default kamera belakang)
-                  </p>
-                </div>
-              </div>
-
-              <PhotoCaptureCard
-                mode="checkpoint"
-                photoDataUrl={photoDataUrl}
-                onCapture={setPhotoDataUrl}
-                fileInputTestId="checkpoint-file-input"
-                captureButtonTestId="capture-checkpoint-btn"
-              />
-
-              {/* Label & Note */}
-              <div className="space-y-2.5 pt-1">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="checkpoint-label"
-                    className="text-xs font-semibold text-on-surface-variant"
-                  >
-                    Nama Titik / Lokasi Pengantaran (opsional)
-                  </label>
-                  <input
-                    id="checkpoint-label"
-                    type="text"
-                    maxLength={120}
-                    value={locationLabel}
-                    onChange={(e) => setLocationLabel(e.target.value)}
-                    placeholder="Contoh: PT Maju Jaya, Drop Point Sudirman, dll."
-                    className="w-full h-11 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-xs text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container/30"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label
-                    htmlFor="checkpoint-note"
-                    className="text-xs font-semibold text-on-surface-variant"
-                  >
-                    Catatan Lapangan (opsional)
-                  </label>
-                  <textarea
-                    id="checkpoint-note"
-                    rows={2}
-                    maxLength={300}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Tambahkan keterangan penerima atau paket..."
-                    className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-surface-variant text-xs text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container/30 resize-none"
-                  />
-                </div>
-              </div>
-
-              {submitError && (
-                <div
-                  role="alert"
-                  className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-medium text-red-700"
-                >
-                  {submitError}
-                </div>
-              )}
-
-              {submitSuccess && (
-                <div
-                  role="status"
-                  data-testid="checkpoint-save-success"
-                  className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-800 flex items-center gap-2"
-                >
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-                  <span>{submitSuccess}</span>
-                </div>
-              )}
-
               <button
                 type="button"
-                onClick={handleSubmit}
-                disabled={!canSubmit}
-                data-testid="submit-checkpoint-btn"
-                className="w-full min-h-12 rounded-2xl bg-gradient-to-r from-teal-900 via-primary-container to-teal-700 hover:brightness-105 text-white font-headline font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-all active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none"
+                aria-expanded={isPhotoFormOpen}
+                aria-controls="checkpoint-photo-panel"
+                onClick={() => setIsPhotoFormOpen((prev) => !prev)}
+                data-testid="toggle-checkpoint-photo-btn"
+                className="w-full flex items-center justify-between gap-3 text-left min-h-11"
               >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Menghitung Jarak &amp; Menyimpan...</span>
-                  </>
-                ) : (
-                  <>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-primary-fixed/80 text-primary flex items-center justify-center shrink-0">
                     <MapPinCheck className="w-4 h-4" />
-                    <span>Simpan Checkpoint</span>
-                  </>
-                )}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-headline font-bold text-on-surface">
+                      Foto Bukti Checkpoint
+                    </h3>
+                    <p className="text-[11px] text-secondary truncate">
+                      {isPhotoFormOpen
+                        ? "Ketuk untuk menyembunyikan form foto"
+                        : "Ketuk untuk membuka kamera & catat lokasi"}
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-surface-container-low text-[11px] font-semibold text-primary shrink-0">
+                  <span>{isPhotoFormOpen ? "Tutup" : "Buka"}</span>
+                  {isPhotoFormOpen ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" />
+                  )}
+                </span>
               </button>
+
+              {isPhotoFormOpen && (
+                <div
+                  id="checkpoint-photo-panel"
+                  className="pt-3 border-t border-surface-variant/50 space-y-3"
+                >
+                  <PhotoCaptureCard
+                    mode="checkpoint"
+                    photoDataUrl={photoDataUrl}
+                    onCapture={setPhotoDataUrl}
+                    fileInputTestId="checkpoint-file-input"
+                    captureButtonTestId="capture-checkpoint-btn"
+                  />
+
+                  <div className="space-y-2.5 pt-1">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="checkpoint-label"
+                        className="text-xs font-semibold text-on-surface-variant"
+                      >
+                        Lokasi Checkpoint{" "}
+                        <span className="text-red-600" aria-hidden="true">
+                          *
+                        </span>
+                      </label>
+                      <input
+                        id="checkpoint-label"
+                        name="locationLabel"
+                        type="text"
+                        required
+                        maxLength={120}
+                        value={locationLabel}
+                        onChange={(e) => setLocationLabel(e.target.value)}
+                        aria-invalid={
+                          isLocationMissingAfterPhoto ? "true" : "false"
+                        }
+                        aria-describedby={
+                          isLocationMissingAfterPhoto
+                            ? "checkpoint-label-hint"
+                            : undefined
+                        }
+                        placeholder="Contoh: PT Maju Jaya, Drop Point Sudirman, dll."
+                        className={`w-full h-11 px-3 rounded-xl bg-surface-container-low border text-xs text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 ${
+                          isLocationMissingAfterPhoto
+                            ? "border-amber-400 focus:ring-amber-500/30"
+                            : "border-surface-variant focus:ring-primary-container/30"
+                        }`}
+                      />
+                      {isLocationMissingAfterPhoto && (
+                        <p
+                          id="checkpoint-label-hint"
+                          className="text-[11px] font-medium text-amber-700"
+                        >
+                          Wajib diisi sebelum menyimpan checkpoint.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="checkpoint-note"
+                        className="text-xs font-semibold text-on-surface-variant"
+                      >
+                        Catatan Lapangan (opsional)
+                      </label>
+                      <textarea
+                        id="checkpoint-note"
+                        rows={2}
+                        maxLength={300}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        placeholder="Tambahkan keterangan penerima atau paket..."
+                        className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-surface-variant text-xs text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container/30 resize-none"
+                      />
+                    </div>
+                  </div>
+
+                  {submitError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-medium text-red-700"
+                    >
+                      {submitError}
+                    </div>
+                  )}
+
+                  {submitSuccess && (
+                    <div
+                      role="status"
+                      data-testid="checkpoint-save-success"
+                      className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-800 flex items-center gap-2"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                      <span>{submitSuccess}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleSubmit}
+                    disabled={!canSubmit}
+                    data-testid="submit-checkpoint-btn"
+                    className="w-full min-h-12 rounded-2xl bg-gradient-to-r from-teal-900 via-primary-container to-teal-700 hover:brightness-105 text-white font-headline font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-all active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Menghitung Jarak &amp; Menyimpan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <MapPinCheck className="w-4 h-4" />
+                        <span>Simpan Checkpoint</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
             </section>
           </>
-        )}
+          )
+        ) : (
+          <section
+            data-testid="checkpoint-history-section"
+            className="bg-surface-container-lowest rounded-3xl p-4 shadow-xs border border-surface-variant/50 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-headline font-bold text-on-surface">
+                Riwayat Checkpoint
+              </h3>
+              <span className="text-[11px] font-medium text-secondary">
+                {historyLoading
+                  ? "Memuat..."
+                  : `${recentLogs.length} tercatat`}
+              </span>
+            </div>
 
-        {/* Recent Checkpoint Scans */}
-        <section className="bg-surface-container-lowest rounded-3xl p-4 shadow-xs border border-surface-variant/50 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-headline font-bold text-on-surface">
-              Riwayat Checkpoint {openShift ? "Shift Ini" : "Terkini"}
-            </h3>
-            <span className="text-[11px] font-medium text-secondary">
-              {recentLogs.length} tercatat
-            </span>
-          </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {openShift && (
+                <button
+                  type="button"
+                  onClick={() => setHistoryMode("active")}
+                  data-testid="checkpoint-scope-active"
+                  className={`compact-chip px-3 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                    effectiveHistoryMode === "active"
+                      ? "bg-primary-container text-white shadow-xs"
+                      : "bg-surface-container-low text-secondary hover:text-on-surface"
+                  }`}
+                >
+                  Shift Aktif
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setHistoryMode("range")}
+                data-testid="checkpoint-scope-range"
+                className={`compact-chip inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                  effectiveHistoryMode === "range"
+                    ? "bg-primary-container text-white shadow-xs"
+                    : "bg-surface-container-low text-secondary hover:text-on-surface"
+                }`}
+              >
+                <CalendarDays className="w-3.5 h-3.5" />
+                <span>Pilih Rentang Tanggal</span>
+              </button>
+            </div>
 
-          {recentLogs.length === 0 ? (
-            <p className="text-xs text-secondary py-5 text-center">
-              Belum ada checkpoint tercatat.
-            </p>
-          ) : (
+            {effectiveHistoryMode === "range" && (
+              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-surface-container-low p-3 border border-surface-variant/50">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="checkpoint-history-start"
+                    className="block text-[10px] font-semibold uppercase tracking-wide text-secondary"
+                  >
+                    Dari Tanggal
+                  </label>
+                  <input
+                    id="checkpoint-history-start"
+                    type="date"
+                    value={historyStartDate}
+                    max={historyEndDate || undefined}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setHistoryStartDate(nextStart);
+                      if (historyEndDate && nextStart > historyEndDate) {
+                        setHistoryEndDate(nextStart);
+                      }
+                    }}
+                    className="w-full h-10 px-2.5 rounded-xl bg-surface-container-lowest border border-surface-variant text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="checkpoint-history-end"
+                    className="block text-[10px] font-semibold uppercase tracking-wide text-secondary"
+                  >
+                    Sampai Tanggal
+                  </label>
+                  <input
+                    id="checkpoint-history-end"
+                    type="date"
+                    value={historyEndDate}
+                    min={historyStartDate || undefined}
+                    onChange={(e) => {
+                      const nextEnd = e.target.value;
+                      setHistoryEndDate(nextEnd);
+                      if (historyStartDate && nextEnd < historyStartDate) {
+                        setHistoryStartDate(nextEnd);
+                      }
+                    }}
+                    className="w-full h-10 px-2.5 rounded-xl bg-surface-container-lowest border border-surface-variant text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/30"
+                  />
+                </div>
+              </div>
+            )}
+
+            {historyError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-800"
+              >
+                {historyError}
+              </div>
+            )}
+
+            {deleteSuccess && (
+              <div
+                role="status"
+                data-testid="checkpoint-delete-success"
+                className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-800 flex items-center gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                <span>{deleteSuccess}</span>
+              </div>
+            )}
+
+            {recentLogs.length === 0 ? (
+              <p className="text-xs text-secondary py-5 text-center">
+                Belum ada checkpoint tercatat pada filter ini.
+              </p>
+            ) : (
             <div className="divide-y divide-surface-variant/60">
-              {recentLogs.slice(0, 12).map((log) => (
-                <div key={log.id} className="py-2.5 flex items-start gap-3">
+              {recentLogs.slice(0, 50).map((log) => (
+                <div
+                  key={log.id}
+                  data-testid={`checkpoint-log-item-${log.id}`}
+                  className="py-2.5 flex items-start gap-3"
+                >
                   {log.photoDataUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
@@ -548,18 +774,34 @@ export function CheckpointScanView({
                     </div>
                   )}
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-on-surface truncate">
-                        {log.sequence ? `#${log.sequence} · ` : ""}
-                        {log.locationLabel}
-                      </p>
-                      <span className="text-[10px] font-mono text-secondary shrink-0">
-                        {formatTimeWib(log.waktu)}
-                      </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-on-surface truncate">
+                          {log.sequence ? `#${log.sequence} · ` : ""}
+                          {log.locationLabel}
+                        </p>
+                        <p className="text-[10px] text-secondary">
+                          {formatDateId(log.date)} ·{" "}
+                          <span className="font-mono">
+                            {formatTimeWib(log.waktu)}
+                          </span>{" "}
+                          · Akurasi ±{log.accuracy ?? 0}m
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteTarget(log);
+                        }}
+                        disabled={deletingId === log.id}
+                        aria-label={`Hapus checkpoint ${log.locationLabel}`}
+                        data-testid={`delete-checkpoint-btn-${log.id}`}
+                        className="w-10 h-10 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200/80 text-rose-700 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                    <p className="text-[10px] text-secondary">
-                      {formatDateId(log.date)} · Akurasi ±{log.accuracy ?? 0}m
-                    </p>
                     {typeof log.distanceFromPrevMeters === "number" && (
                       <p className="text-[10px] font-semibold text-primary flex items-center gap-1">
                         <Route className="w-3 h-3 shrink-0" />
@@ -595,9 +837,83 @@ export function CheckpointScanView({
                 </div>
               ))}
             </div>
-          )}
-        </section>
+            )}
+          </section>
+        )}
       </div>
+
+      {deleteTarget && (
+        <MobileBottomSheet
+          open={Boolean(deleteTarget)}
+          title="Hapus Checkpoint?"
+          subtitle={`${deleteTarget.sequence ? `#${deleteTarget.sequence} · ` : ""}${deleteTarget.locationLabel}`}
+          eyebrow="Konfirmasi Penghapusan"
+          dismissible={!deletingId}
+          testId="delete-checkpoint-sheet"
+          onClose={() => {
+            if (!deletingId) {
+              setDeleteError(null);
+              setDeleteTarget(null);
+            }
+          }}
+          footer={
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteTarget(null);
+                }}
+                disabled={Boolean(deletingId)}
+                data-testid="cancel-delete-checkpoint-btn"
+                className="min-h-11 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={Boolean(deletingId)}
+                data-testid="confirm-delete-checkpoint-btn"
+                className="min-h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                {deletingId ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Menghapus...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4" />
+                    <span>Ya, Hapus</span>
+                  </>
+                )}
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-2.5 text-xs text-secondary">
+            <p className="leading-relaxed">
+              Checkpoint pada{" "}
+              <strong className="text-on-surface">
+                {formatDateId(deleteTarget.date)} pukul{" "}
+                {formatTimeWib(deleteTarget.waktu)}
+              </strong>{" "}
+              akan dihapus permanen. Urutan dan total jarak tempuh rute shift
+              terkait akan dihitung ulang secara otomatis.
+            </p>
+            {deleteError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-800 flex items-center gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+          </div>
+        </MobileBottomSheet>
+      )}
     </div>
   );
 }

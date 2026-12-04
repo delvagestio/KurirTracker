@@ -212,7 +212,7 @@ test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked 
     await assert.rejects(
       () =>
         staticApiFetch("/api/kurir/checkpoints", "POST", {
-          checkpointName: "Titik Sebelum Clock-In",
+          locationLabel: "Titik Sebelum Clock-In",
           lat: -6.201,
           lng: 106.821,
           photoDataUrl: SAMPLE_PNG_DATA_URL,
@@ -249,7 +249,19 @@ test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked 
     assert.equal(detailOpen.record.clockOutLng, null);
     assert.equal(detailOpen.checkpoints.length, 0);
 
-    // 6. Log 2 Checkpoints (chained distance)
+    // 6. Log 2 Checkpoints (chained distance) and reject blank locationLabel
+    await assert.rejects(
+      () =>
+        staticApiFetch("/api/kurir/checkpoints", "POST", {
+          locationLabel: "   ",
+          lat: -6.21,
+          lng: 106.83,
+          accuracy: 15,
+          photoDataUrl: SAMPLE_PNG_DATA_URL,
+        }),
+      (err) => err && err.status === 422,
+    );
+
     const cp1 = await staticApiFetch("/api/kurir/checkpoints", "POST", {
       locationLabel: "PT Klien Alpha",
       lat: -6.21,
@@ -341,6 +353,56 @@ test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked 
     assert.equal(couriersRes.couriers[0].id, "usr-delva");
     assert.equal(couriersRes.couriers[0].role, "kurir");
 
+    // 9b. Owner sets invoicingRate: 185000 -> invoice uses 185000 while courier never sees invoicingRate
+    const updatedCourier = await staticApiFetch(
+      "/api/kurir/couriers/usr-delva",
+      "PUT",
+      { dailyRate: 150000, invoicingRate: 185000 },
+    );
+    assert.equal(updatedCourier.courier.invoicingRate, 185000);
+    const inv185 = await staticApiFetch("/api/kurir/invoices", "POST", {
+      clientName: "PT Tarif Khusus",
+      invoiceNumber: "INV-STATIC-185",
+      startDate: today,
+      endDate: today,
+      courierId: "usr-delva",
+    });
+    assert.equal(inv185.invoice.totalAmount, 185000);
+
+    await staticApiFetch("/api/kurir/auth/logout", "POST");
+    const courierCheck = await staticApiFetch("/api/kurir/auth/login", "POST", {
+      identifier: "delvagestio",
+      password: "DelvaRealPass!99",
+    });
+    assert.equal("invoicingRate" in courierCheck.user, false);
+    const courierAttCheck = await staticApiFetch("/api/kurir/attendance", "GET");
+    assert.equal("invoicingFee" in courierAttCheck.records[0], false);
+    const weeklyDefaultSched = await staticApiFetch(
+      "/api/kurir/schedules/my",
+      "GET",
+    );
+    assert.equal(weeklyDefaultSched.mode, "week");
+    assert.ok(
+      weeklyDefaultSched.days.length >= 1 && weeklyDefaultSched.days.length <= 7,
+    );
+    const monthWeeklySched = await staticApiFetch(
+      "/api/kurir/schedules/my?month=2026-07",
+      "GET",
+    );
+    assert.equal(monthWeeklySched.mode, "week");
+    assert.equal(monthWeeklySched.days.length, 7);
+    const monthlySched = await staticApiFetch(
+      `/api/kurir/schedules/my?startDate=${today}&endDate=${today}`,
+      "GET",
+    );
+    assert.equal(monthlySched.mode, "range");
+    assert.equal(monthlySched.days.length, 1);
+    await staticApiFetch("/api/kurir/auth/logout", "POST");
+    await staticApiFetch("/api/kurir/auth/login", "POST", {
+      identifier: "owner",
+      password: "OwnerRealPass!99",
+    });
+
     // 10. Compliance endpoint is removed (returns 404)
     await assert.rejects(
       () => staticApiFetch(`/api/kurir/compliance/usr-delva?date=${today}`, "GET"),
@@ -407,7 +469,213 @@ test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked 
     });
     assert.equal(co2.record.checkpointCount, 0);
     assert.equal(co2.record.routeLegs?.length, 2); // IN -> OUT only
+
+    // 14. R2 parity: DELETE /api/kurir/checkpoints/:id (owner 403, missing 404, courier deletes from completed shift & re-chains)
+    await staticApiFetch("/api/kurir/auth/logout", "POST");
+    await staticApiFetch("/api/kurir/auth/login", "POST", {
+      identifier: "owner",
+      password: "OwnerRealPass!99",
+    });
+    await assert.rejects(
+      () => staticApiFetch(`/api/kurir/checkpoints/${cp1.record.id}`, "DELETE"),
+      (err) => err && err.status === 403,
+    );
+
+    await staticApiFetch("/api/kurir/auth/logout", "POST");
+    await staticApiFetch("/api/kurir/auth/login", "POST", {
+      identifier: "delvagestio",
+      password: "DelvaRealPass!99",
+    });
+    await assert.rejects(
+      () => staticApiFetch("/api/kurir/checkpoints/chk_missing_999", "DELETE"),
+      (err) => err && err.status === 404,
+    );
+    const delCpRes = await staticApiFetch(
+      `/api/kurir/checkpoints/${cp1.record.id}`,
+      "DELETE",
+    );
+    assert.equal(delCpRes.ok, true);
+    assert.equal(delCpRes.deletedCheckpointId, cp1.record.id);
+    assert.equal(delCpRes.updatedShift?.checkpointCount, 1);
+    assert.equal(delCpRes.updatedShift?.routeLegs?.length, 3); // IN -> CP2 (re-indexed #1) -> OUT
+    assert.equal(store.checkpointLogs[cp1.record.id], undefined);
+    assert.equal(store.checkpointLogs[cp2.record.id].sequence, 1);
+
+    // 15. R1 parity: prior-day unclosed shift does NOT block new-day Clock-In and is NOT auto clocked-out
+    const { getWibDaysAgoYmd } = await import("../src/lib/geo-distance.ts");
+    const yesterday = getWibDaysAgoYmd(1);
+    const staleAttId = "att-yesterday-unclosed";
+    store.attendance = {
+      [staleAttId]: {
+        id: staleAttId,
+        userId: "usr-delva",
+        courierName: "Delva Gestio",
+        employeeId: "KRR-001",
+        date: yesterday,
+        tanggal: yesterday,
+        clockInAt: `${yesterday}T08:00:00+07:00`,
+        clockInLat: -6.2,
+        clockInLng: 106.82,
+        clockInAddress: "Gudang Kemarin",
+        clockOutAt: null,
+        tipe: "clock_in",
+      },
+    };
+    store.activeShifts = {
+      [yesterday]: {
+        "usr-delva": {
+          shiftId: `shift_${yesterday}_usr-delva`,
+          userId: "usr-delva",
+          status: "working",
+          recordId: staleAttId,
+          date: yesterday,
+          clockInAt: `${yesterday}T08:00:00+07:00`,
+          clockOutAt: null,
+        },
+      },
+    };
+
+    const attAfterMidnight = await staticApiFetch(
+      "/api/kurir/attendance",
+      "GET",
+    );
+    assert.equal(attAfterMidnight.currentShift, null);
+    const staleInList = attAfterMidnight.records.find(
+      (r) => r.id === staleAttId,
+    );
+    assert.ok(staleInList);
+    assert.equal(staleInList.clockOutAt, null);
+    assert.equal(staleInList.status, "Tanpa Clock-Out");
+
+    await assert.rejects(
+      () =>
+        staticApiFetch("/api/kurir/checkpoints", "POST", {
+          locationLabel: "Should Fail",
+          lat: -6.21,
+          lng: 106.83,
+          photoDataUrl: SAMPLE_PNG_DATA_URL,
+        }),
+      (err) => err && err.status === 409,
+    );
+    await assert.rejects(
+      () =>
+        staticApiFetch("/api/kurir/attendance/clock-out", "POST", {
+          lat: -6.2,
+          lng: 106.82,
+          photoDataUrl: SAMPLE_PNG_DATA_URL,
+        }),
+      (err) => err && err.status === 409,
+    );
+
+    await staticApiFetch("/api/kurir/auth/logout", "POST");
+    await staticApiFetch("/api/kurir/auth/login", "POST", {
+      identifier: "owner",
+      password: "OwnerRealPass!99",
+    });
+    const couriersAfterMidnight = await staticApiFetch(
+      "/api/kurir/couriers",
+      "GET",
+    );
+    assert.equal(couriersAfterMidnight.couriers[0].activeShift, null);
+
+    await staticApiFetch("/api/kurir/auth/logout", "POST");
+    await staticApiFetch("/api/kurir/auth/login", "POST", {
+      identifier: "delvagestio",
+      password: "DelvaRealPass!99",
+    });
+    const newDayIn = await staticApiFetch(
+      "/api/kurir/attendance/clock-in",
+      "POST",
+      {
+        lat: -6.2,
+        lng: 106.82,
+        accuracy: 10,
+        addressLabel: "Gudang Hari Baru",
+        photoDataUrl: SAMPLE_PNG_DATA_URL,
+      },
+    );
+    assert.equal(newDayIn.record.date, attAfterMidnight.serverDate);
+    assert.equal(store.attendance[staleAttId].clockOutAt ?? null, null);
   } finally {
+    restore();
+  }
+});
+
+test("static-rtdb-client generates collision-free attId, shiftId, and checkpoint IDs even within the same millisecond", async () => {
+  const { handleStaticApiRequest: staticApiFetch } = await import(
+    "../src/lib/static-rtdb-client.ts"
+  );
+
+  const nowIso = new Date().toISOString();
+  const store = {
+    users: {
+      "usr-delva": {
+        id: "usr-delva",
+        username: "delvagestio",
+        name: "Delva Gestio",
+        email: "delvagestio@kurirtracker.id",
+        phone: "081200000002",
+        role: "kurir",
+        employeeId: "KRR-001",
+        area: "Operasional",
+        statusAktif: true,
+        dailyRate: 150000,
+        createdAt: nowIso,
+      },
+    },
+    clientCredentials: {
+      "usr-delva": { sha256: sha256("DelvaRealPass!99"), updatedAt: nowIso },
+    },
+  };
+  const restore = installBrowserShims(store);
+  const origDateNow = Date.now;
+  Date.now = () => 1764730000000;
+
+  try {
+    await staticApiFetch("/api/kurir/auth/login", "POST", {
+      identifier: "delvagestio",
+      password: "DelvaRealPass!99",
+    });
+
+    const ci1 = await staticApiFetch("/api/kurir/attendance/clock-in", "POST", {
+      lat: -6.2,
+      lng: 106.82,
+      accuracy: 10,
+      photoDataUrl: SAMPLE_PNG_DATA_URL,
+    });
+    const cp1 = await staticApiFetch("/api/kurir/checkpoints", "POST", {
+      locationLabel: "CP SameMs 1",
+      lat: -6.205,
+      lng: 106.825,
+      accuracy: 10,
+      photoDataUrl: SAMPLE_PNG_DATA_URL,
+    });
+    const cp2 = await staticApiFetch("/api/kurir/checkpoints", "POST", {
+      locationLabel: "CP SameMs 2",
+      lat: -6.208,
+      lng: 106.828,
+      accuracy: 10,
+      photoDataUrl: SAMPLE_PNG_DATA_URL,
+    });
+    await staticApiFetch("/api/kurir/attendance/clock-out", "POST", {
+      lat: -6.2,
+      lng: 106.82,
+      accuracy: 10,
+      photoDataUrl: SAMPLE_PNG_DATA_URL,
+    });
+
+    const ci2 = await staticApiFetch("/api/kurir/attendance/clock-in", "POST", {
+      lat: -6.2,
+      lng: 106.82,
+      accuracy: 10,
+      photoDataUrl: SAMPLE_PNG_DATA_URL,
+    });
+
+    assert.notEqual(ci1.record.id, ci2.record.id);
+    assert.notEqual(ci1.record.shiftId, ci2.record.shiftId);
+    assert.notEqual(cp1.record.id, cp2.record.id);
+  } finally {
+    Date.now = origDateNow;
     restore();
   }
 });

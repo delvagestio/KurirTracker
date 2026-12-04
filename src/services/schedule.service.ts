@@ -10,13 +10,17 @@ import {
 } from "@/lib/firebase-rtdb";
 import {
   addDaysYmd,
+  buildScheduleDays,
   getMondayOfWeekYmd,
-  getWeekDatesYmd,
+  resolveScheduleWindow,
 } from "@/lib/schedule-helpers";
+import { resolveAllAreaMode } from "@/lib/domain/user-domain";
 import { hasPermission } from "@/lib/permissions";
 import { createAuditLogEntry } from "@/services/auth.service";
-import type {
-  CourierWorkSettings,
+import {
+  ALL_AREA_WORK_LOCATION_PROFILE_ID,
+  type CourierWorkSettings,
+  type WorkLocationProfileRecord,
 } from "@/types/courier-settings";
 import type {
   KurirUser,
@@ -507,14 +511,35 @@ export async function cancelShiftSchedule(
  */
 export async function getMyScheduleOverview(
   actor: SafeKurirUser,
-  daysAhead = 7,
+  options:
+    | number
+    | {
+        daysAhead?: number;
+        month?: string;
+        startDate?: string;
+        endDate?: string;
+      } = {},
 ) {
   const todayStr = formatDateYmd();
-  const endDate = addDaysYmd(todayStr, Math.max(1, Math.min(daysAhead, 30)));
+  const windowParams =
+    typeof options === "number"
+      ? { daysAhead: options }
+      : {
+          daysAhead: options.daysAhead,
+          month: options.month,
+          startDate: options.startDate,
+          endDate: options.endDate,
+        };
+  const { startDate: rangeStart, endDate: rangeEnd, mode } =
+    resolveScheduleWindow({
+      todayYmd: todayStr,
+      ...windowParams,
+    });
+
   const [res, rawSettings] = await Promise.all([
     listSchedules(actor, {
-      startDate: todayStr,
-      endDate,
+      startDate: rangeStart,
+      endDate: rangeEnd,
       courierId: actor.id,
       includeCancelled: "false",
     }),
@@ -530,56 +555,45 @@ export async function getMyScheduleOverview(
     area,
   };
 
-  const dates = getWeekDatesYmd(todayStr).slice(0, Math.min(daysAhead + 1, 7));
-  const fullDates: string[] = [];
-  for (let i = 0; i <= Math.min(daysAhead, 30); i += 1) {
-    fullDates.push(addDaysYmd(todayStr, i));
-  }
-  const activeDates = fullDates.length > 0 ? fullDates : dates;
-
-  const days = activeDates.map((date) => {
-    const shift = res.shifts.find((s) => s.date === date) ?? null;
-    const leave =
-      res.leaves.find((lv) => lv.startDate <= date && date <= lv.endDate) ??
-      null;
-    const status: "scheduled" | "on_leave" | "off" = leave
-      ? "on_leave"
-      : shift
-        ? "scheduled"
-        : "off";
-
-    return {
-      id: `my-day-${date}`,
-      date,
-      status,
-      shift: shift
-        ? {
-            shiftId: shift.shiftId,
-            startTime: shift.startTime,
-            endTime: shift.endTime,
-            toleranceMinutes: shift.toleranceMinutes,
-            note: shift.note,
-            area: shift.area,
-          }
-        : null,
-      leave: leave
-        ? {
-            id: leave.id,
-            type: leave.type,
-            startDate: leave.startDate,
-            endDate: leave.endDate,
-            reason: leave.reason,
-            reviewNote: leave.reviewNote ?? null,
-          }
-        : null,
-    };
+  const { days, today: todayItem, upcoming } = buildScheduleDays({
+    startDate: rangeStart,
+    endDate: rangeEnd,
+    todayYmd: todayStr,
+    shifts: res.shifts,
+    leaves: res.leaves,
+    defaultToleranceMinutes:
+      rawSettings?.lateToleranceMinutes ?? DEFAULT_SHIFT_RULES.lateToleranceMinutes,
+    fallbackArea: area,
   });
 
+  const workLocation = rawSettings?.workLocation ?? null;
+  const workLocationProfileId =
+    rawSettings?.workLocationProfileId ??
+    (workLocation ? null : ALL_AREA_WORK_LOCATION_PROFILE_ID);
+  const workLocationProfileName =
+    rawSettings?.workLocationProfileName ??
+    (workLocation ? null : "All Area");
+
+  const workLocationIsAllArea = await resolveAllAreaMode(
+    { workLocation, workLocationProfileId },
+    (profileId) =>
+      rtdbGet<WorkLocationProfileRecord | null>(
+        `workLocationProfiles/${profileId}`,
+      ),
+  );
+
   return {
-    today: days[0],
-    upcoming: days.slice(1),
+    today: todayItem,
+    upcoming,
+    days,
+    startDate: rangeStart,
+    endDate: rangeEnd,
+    mode,
     defaultShift,
-    workLocation: rawSettings?.workLocation ?? null,
+    workLocationProfileId,
+    workLocationProfileName,
+    workLocationIsAllArea,
+    workLocation,
     checkpoints: rawSettings?.checkpoints ?? [],
   };
 }
