@@ -18,3 +18,12 @@ ui-debug.log*
 .vercel/
 .claude/settings.local.json
 .codex/config.local.toml
+
+# Android / Capacitor build artifacts & signing secrets
+android/app/build/
+android/.gradle/
+android/build/
+android/local.properties
+android/app/src/main/assets/public/
+*.jks
+*.keystore

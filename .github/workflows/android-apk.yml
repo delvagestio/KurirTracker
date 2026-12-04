@@ -1,0 +1,128 @@
+name: Build Android APK (KurirTracker)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Jenis build Android (debug = langsung uji coba & kirim WA, release = signed untuk distribusi/Play Store)"
+        required: true
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release-apk
+          - release-aab
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build Android App
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static web export
+        env:
+          NEXT_PUBLIC_FIREBASE_RTDB_URL: ${{ vars.NEXT_PUBLIC_FIREBASE_RTDB_URL }}
+        run: npm run build:export
+
+      - name: Sync web bundle into Capacitor Android
+        run: npx cap sync android
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x android/gradlew
+
+      - name: Build Debug APK
+        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'debug'
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Prepare Debug APK artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'debug'
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk KurirTracker-debug.apk
+
+      - name: Upload KurirTracker-debug.apk
+        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: KurirTracker-android-debug
+          path: KurirTracker-debug.apk
+          retention-days: 30
+
+      - name: Validate release signing secrets
+        if: inputs.build_type == 'release-apk' || inputs.build_type == 'release-aab' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "Secret penandatanganan rilis belum lengkap. Tambahkan ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, dan ANDROID_KEY_PASSWORD di GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Build Signed Release APK or AAB
+        if: inputs.build_type == 'release-apk' || inputs.build_type == 'release-aab' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > android/app/release-keystore.jks
+          trap 'rm -f android/app/release-keystore.jks' EXIT
+          cd android
+          if [ "${{ inputs.build_type }}" = "release-apk" ]; then
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/android/app/release-keystore.jks" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASS"
+            cp app/build/outputs/apk/release/app-release.apk ../KurirTracker-release.apk
+          else
+            ./gradlew bundleRelease \
+              -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/android/app/release-keystore.jks" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASS"
+            cp app/build/outputs/bundle/release/app-release.aab ../KurirTracker-release.aab
+          fi
+
+      - name: Upload KurirTracker-release.apk
+        if: inputs.build_type == 'release-apk'
+        uses: actions/upload-artifact@v4
+        with:
+          name: KurirTracker-android-release-apk
+          path: KurirTracker-release.apk
+          retention-days: 30
+
+      - name: Upload KurirTracker-release.aab
+        if: inputs.build_type == 'release-aab' || startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: KurirTracker-android-release-aab
+          path: KurirTracker-release.aab
+          retention-days: 30

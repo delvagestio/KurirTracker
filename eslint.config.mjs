@@ -7,6 +7,8 @@ export default defineConfig([
   ...nextTs,
   globalIgnores([
     ".next/**",
+    "out/**",
+    "android/**",
     "node_modules/**",
     "next-env.d.ts",
     "playwright-report/**",

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KurirTracker</string>
+    <string name="title_activity_main">KurirTracker</string>
+    <string name="package_name">com.kurirtracker.app</string>
+    <string name="custom_url_scheme">com.kurirtracker.app</string>
+</resources>
