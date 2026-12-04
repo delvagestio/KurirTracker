@@ -51,7 +51,9 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
     img.onload = () => resolve(img);
     img.onerror = () =>
       reject(
-        new Error("Gagal membaca gambar. Pastikan format foto JPG, PNG, atau WebP."),
+        new Error(
+          "Gagal membaca gambar. Pastikan format foto JPG, PNG, atau WebP.",
+        ),
       );
     img.src = src;
   });
@@ -111,7 +113,11 @@ function drawWatermarkBar(
     const labelFontSize = Math.max(8, Math.round(barHeight * 0.25));
     ctx.font = `700 ${labelFontSize}px "Google Sans", Arial, sans-serif`;
     ctx.fillStyle = "#99F6E4";
-    ctx.fillText(watermark.label.toUpperCase(), width - padX, y + barHeight * 0.33);
+    ctx.fillText(
+      watermark.label.toUpperCase(),
+      width - padX,
+      y + barHeight * 0.33,
+    );
     ctx.font = `600 ${tsFontSize}px "Google Sans Code", "Google Sans", monospace`;
     ctx.fillStyle = "#FFFFFF";
     ctx.fillText(tsText, width - padX, y + barHeight * 0.69);

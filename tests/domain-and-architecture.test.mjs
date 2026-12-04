@@ -14,17 +14,15 @@ delete process.env.FIREBASE_DATABASE_URL;
 delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
-const { workLocationProfileIdParamSchema } = await import(
-  "../src/validators/kurir.ts"
-);
-const attendanceDomain = await import(
-  "../src/lib/domain/attendance-domain.ts"
-);
+const { workLocationProfileIdParamSchema } =
+  await import("../src/validators/kurir.ts");
+const attendanceDomain = await import("../src/lib/domain/attendance-domain.ts");
 const userDomain = await import("../src/lib/domain/user-domain.ts");
 const scheduleHelpers = await import("../src/lib/schedule-helpers.ts");
 const routeChain = await import("../src/lib/route-chain.ts");
 const kurirService = await import("../src/services/kurir.service.ts");
-const checkpointService = await import("../src/services/checkpoint-log.service.ts");
+const checkpointService =
+  await import("../src/services/checkpoint-log.service.ts");
 const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
 
 const SAMPLE_PNG =
@@ -37,12 +35,27 @@ test.after(() => {
 test("workLocationProfileIdParamSchema validates safe IDs and rejects traversal or invalid characters", () => {
   const validIds = ["all-area", "wlp_1760000000_abc", "hub-jkt-01"];
   for (const id of validIds) {
-    assert.equal(workLocationProfileIdParamSchema.safeParse(id).success, true, id);
+    assert.equal(
+      workLocationProfileIdParamSchema.safeParse(id).success,
+      true,
+      id,
+    );
   }
 
-  const invalidIds = ["", "ab", "../users", "wlp/bad", "id with spaces", "a".repeat(129)];
+  const invalidIds = [
+    "",
+    "ab",
+    "../users",
+    "wlp/bad",
+    "id with spaces",
+    "a".repeat(129),
+  ];
   for (const id of invalidIds) {
-    assert.equal(workLocationProfileIdParamSchema.safeParse(id).success, false, id);
+    assert.equal(
+      workLocationProfileIdParamSchema.safeParse(id).success,
+      false,
+      id,
+    );
   }
 });
 
@@ -183,7 +196,10 @@ test("resolveScheduleWindow returns 7 inclusive days for daysAhead=7 and respect
   });
   assert.equal(days7.startDate, "2026-12-04");
   assert.equal(days7.endDate, "2026-12-10");
-  assert.equal(scheduleHelpers.countDaysInclusive(days7.startDate, days7.endDate), 7);
+  assert.equal(
+    scheduleHelpers.countDaysInclusive(days7.startDate, days7.endDate),
+    7,
+  );
   assert.equal(days7.mode, "week");
 
   const monthWin = scheduleHelpers.resolveScheduleWindow({

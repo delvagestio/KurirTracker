@@ -44,8 +44,8 @@ export function KurirAppShell({ allowedRoles, children }: KurirAppShellProps) {
 
   const roleMismatch = Boolean(
     user &&
-      ((allowedRoles && !allowedRoles.includes(user.role)) ||
-        !isRouteAllowedForRole(pathname, user.role)),
+    ((allowedRoles && !allowedRoles.includes(user.role)) ||
+      !isRouteAllowedForRole(pathname, user.role)),
   );
 
   useEffect(() => {

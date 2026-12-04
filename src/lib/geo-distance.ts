@@ -83,7 +83,10 @@ export function getWibDateYmd(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-export function getWibDaysAgoYmd(days: number, from: Date = new Date()): string {
+export function getWibDaysAgoYmd(
+  days: number,
+  from: Date = new Date(),
+): string {
   const dt = new Date(from.getTime() - days * 86_400_000);
   return getWibDateYmd(dt);
 }
@@ -112,7 +115,8 @@ export function isShiftOnWibDate(
  * Shift hari sebelumnya yang belum Clock-Out tidak lagi dianggap aktif pada hari baru.
  */
 export function isActiveOpenShiftOnWibDate(
-  record: { date?: string | null; clockOutAt?: string | null } | null | undefined,
+  record:
+    { date?: string | null; clockOutAt?: string | null } | null | undefined,
   targetYmd: string,
 ): boolean {
   if (!record || !targetYmd) return false;
@@ -153,9 +157,9 @@ export function checkpointBelongsToShift(
   }
   return Boolean(
     cp.shiftId &&
-      shift.shiftId &&
-      cp.shiftId === shift.shiftId &&
-      cp.date === shift.date,
+    shift.shiftId &&
+    cp.shiftId === shift.shiftId &&
+    cp.date === shift.date,
   );
 }
 
@@ -182,9 +186,7 @@ export function computeHaversineMeters(
   const dLng = toRad(toLng - fromLng);
   const a =
     Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(fromLat)) *
-      Math.cos(toRad(toLat)) *
-      Math.sin(dLng / 2) ** 2;
+    Math.cos(toRad(fromLat)) * Math.cos(toRad(toLat)) * Math.sin(dLng / 2) ** 2;
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(R * c);
 }

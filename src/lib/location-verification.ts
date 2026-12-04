@@ -61,9 +61,7 @@ export function verifyAttendanceLocation(params: {
   const matchingShiftLocations: CourierCheckpoint[] = (
     params.shiftLocations ?? []
   )
-    .filter(
-      (loc) => loc.purpose === "both" || loc.purpose === params.purpose,
-    )
+    .filter((loc) => loc.purpose === "both" || loc.purpose === params.purpose)
     .map((loc) => ({
       id: loc.id,
       name: loc.name,
@@ -91,7 +89,8 @@ export function verifyAttendanceLocation(params: {
       ? matchingShiftLocations
       : params.checkpoints.filter(
           (cp) =>
-            cp.active && (cp.purpose === "both" || cp.purpose === params.purpose),
+            cp.active &&
+            (cp.purpose === "both" || cp.purpose === params.purpose),
         );
 
   // Fallback ke lokasi kerja utama jika belum ada lokasi shift / checkpoint khusus
@@ -114,7 +113,8 @@ export function verifyAttendanceLocation(params: {
       checkpointName: null,
       distanceMeters: null,
       checkpointRadiusMeters: null,
-      reason: "Kurir belum memiliki lokasi kerja atau checkpoint aktif untuk aksi ini.",
+      reason:
+        "Kurir belum memiliki lokasi kerja atau checkpoint aktif untuk aksi ini.",
     };
   }
 
@@ -154,7 +154,10 @@ export function verifyAttendanceLocation(params: {
 
   const maxAcceptableAccuracy = Math.max(nearest.radiusMeters * 3, 500);
 
-  if (!Number.isFinite(params.accuracy) || params.accuracy > maxAcceptableAccuracy) {
+  if (
+    !Number.isFinite(params.accuracy) ||
+    params.accuracy > maxAcceptableAccuracy
+  ) {
     return {
       locationStatus: "location_unavailable",
       checkpointId: nearest.id,
@@ -273,7 +276,12 @@ export function verifyCheckpointAreaLocation(params: {
 
   for (let i = 1; i < specificProfiles.length; i += 1) {
     const p = specificProfiles[i];
-    const dist = haversineDistanceMeters(params.lat, params.lng, p.lat!, p.lng!);
+    const dist = haversineDistanceMeters(
+      params.lat,
+      params.lng,
+      p.lat!,
+      p.lng!,
+    );
     if (dist < minDistance) {
       minDistance = dist;
       nearest = p;
@@ -282,7 +290,10 @@ export function verifyCheckpointAreaLocation(params: {
 
   const radius = nearest.radiusMeters!;
   const maxAcceptableAccuracy = Math.max(radius * 3, 500);
-  if (!Number.isFinite(params.accuracy) || params.accuracy > maxAcceptableAccuracy) {
+  if (
+    !Number.isFinite(params.accuracy) ||
+    params.accuracy > maxAcceptableAccuracy
+  ) {
     return {
       allowed: false,
       status: "location_unavailable",

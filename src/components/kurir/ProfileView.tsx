@@ -347,455 +347,463 @@ export function ProfileView({
           )}
         </section>
 
-      {saveMessage && (
-        <div
-          role="status"
-          data-testid="profile-save-success"
-          className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2"
-        >
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-          <span>{saveMessage}</span>
-        </div>
-      )}
-
-      {saveError && (
-        <div
-          role="alert"
-          className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700"
-        >
-          {saveError}
-        </div>
-      )}
-
-      {/* Form Edit Profil */}
-      {editing && (
-        <form
-          onSubmit={handleSaveProfile}
-          data-testid="profile-edit-form"
-          className="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-primary-container/30 space-y-3"
-        >
-          <h3 className="font-headline font-bold text-sm text-on-surface">
-            Ubah Data Pribadi
-          </h3>
-          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-surface-container-low border border-surface-variant/60">
-            <div className="flex items-center gap-3 min-w-0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={profile.avatarUrl}
-                alt={profile.name}
-                className="w-11 h-11 rounded-xl object-cover border border-surface-variant shrink-0"
-              />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-on-surface">
-                  Foto Profil
-                </p>
-                <p className="text-[11px] text-secondary truncate">
-                  JPG, PNG, atau WebP (otomatis dikompres)
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => avatarInputRef.current?.click()}
-              disabled={uploadingAvatar}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-fixed/70 hover:bg-primary-fixed text-on-primary-fixed-variant text-xs font-semibold shrink-0 transition-colors disabled:opacity-60"
-            >
-              {uploadingAvatar ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Camera className="w-3.5 h-3.5" />
-              )}
-              <span>{uploadingAvatar ? "Mengunggah..." : "Pilih Foto"}</span>
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="prof-employee-id"
-                  className="text-xs font-semibold text-on-surface-variant"
-                >
-                  ID Karyawan
-                </label>
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-secondary">
-                  <Lock className="w-3 h-3" />
-                  Hanya Administrator
-                </span>
-              </div>
-              <input
-                id="prof-employee-id"
-                type="text"
-                value={profile.employeeId}
-                readOnly
-                disabled
-                className="w-full h-10 px-3 rounded-xl bg-surface-container border border-surface-variant/70 text-sm text-secondary font-mono cursor-not-allowed"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="prof-username"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Username *
-              </label>
-              <input
-                id="prof-username"
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="contoh: budi.kurir"
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="prof-name"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Nama Lengkap *
-              </label>
-              <input
-                id="prof-name"
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="prof-email"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Email *
-              </label>
-              <input
-                id="prof-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@email.com"
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="prof-phone"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Nomor HP *
-              </label>
-              <input
-                id="prof-phone"
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface font-mono"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="prof-birth"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Tanggal Lahir *
-              </label>
-              <input
-                id="prof-birth"
-                type="date"
-                required
-                value={birthDate}
-                onChange={(e) => setBirthDate(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="prof-vehicle"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Kendaraan (Opsional)
-              </label>
-              <select
-                id="prof-vehicle"
-                value={vehicle}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setVehicle(val);
-                  if (!val) setVehiclePlate("");
-                }}
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
-              >
-                <option value="">Tidak ada / Pilih kendaraan</option>
-                {VEHICLE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="prof-vehicle-plate"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Nomor Kendaraan {vehicle ? "*" : "(Opsional)"}
-              </label>
-              <input
-                id="prof-vehicle-plate"
-                type="text"
-                required={Boolean(vehicle)}
-                disabled={!vehicle}
-                value={vehiclePlate}
-                onChange={(e) => setVehiclePlate(e.target.value.toUpperCase())}
-                placeholder={vehicle ? "B 1234 XYZ" : "Pilih kendaraan dulu"}
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm font-mono uppercase text-on-surface disabled:opacity-50"
-              />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <label
-                htmlFor="prof-address"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Alamat Domisili (Opsional)
-              </label>
-              <input
-                id="prof-address"
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="Jl. Merdeka No. 10, Jakarta"
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="prof-emg-name"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Nama Kontak Darurat
-              </label>
-              <input
-                id="prof-emg-name"
-                type="text"
-                value={emergencyName}
-                onChange={(e) => setEmergencyName(e.target.value)}
-                placeholder="Nama keluarga/kerabat"
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
-              />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <label
-                htmlFor="prof-emg-phone"
-                className="text-xs font-semibold text-on-surface-variant"
-              >
-                Nomor HP Kontak Darurat
-              </label>
-              <input
-                id="prof-emg-phone"
-                type="tel"
-                value={emergencyPhone}
-                onChange={(e) => setEmergencyPhone(e.target.value)}
-                placeholder="0812xxxxxxxx"
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface font-mono"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className="px-4 h-10 rounded-xl border border-surface-variant text-xs font-semibold text-on-surface-variant"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              data-testid="save-profile-btn"
-              className="px-4 h-10 rounded-xl bg-primary-container hover:bg-primary text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{saving ? "Menyimpan..." : "Simpan Perubahan"}</span>
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Detail Informasi Akun */}
-      <section className="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-surface-variant/60 divide-y divide-surface-variant/60">
-        <div className="py-3 flex items-center gap-3">
-          <UserCheck className="w-4 h-4 text-primary shrink-0" />
-          <div className="min-w-0">
-            <p className="text-[11px] text-secondary">Username</p>
-            <p className="text-sm font-medium text-on-surface truncate">
-              {profile.username || "-"}
-            </p>
-          </div>
-        </div>
-        <div className="py-3 flex items-center gap-3">
-          <Mail className="w-4 h-4 text-primary shrink-0" />
-          <div className="min-w-0">
-            <p className="text-[11px] text-secondary">Email</p>
-            <p className="text-sm font-medium text-on-surface truncate">
-              {profile.email}
-            </p>
-          </div>
-        </div>
-        <div className="py-3 flex items-center gap-3">
-          <Phone className="w-4 h-4 text-primary shrink-0" />
-          <div>
-            <p className="text-[11px] text-secondary">Nomor HP</p>
-            <p className="text-sm font-medium text-on-surface font-mono">
-              {profile.phone}
-            </p>
-          </div>
-        </div>
-        <div className="py-3 flex items-center gap-3">
-          <Building2 className="w-4 h-4 text-primary shrink-0" />
-          <div>
-            <p className="text-[11px] text-secondary">Area Operasional</p>
-            <p className="text-sm font-medium text-on-surface">{profile.area}</p>
-          </div>
-        </div>
-        {showAccountDetail && (
+        {saveMessage && (
           <div
-            id="courier-account-extra-details"
-            className="divide-y divide-surface-variant/60"
+            role="status"
+            data-testid="profile-save-success"
+            className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2"
           >
-            <div className="py-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <IdCard className="w-4 h-4 text-primary shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] text-secondary">ID Karyawan</p>
-                  <p
-                    data-testid="profile-employee-id"
-                    className="text-sm font-semibold text-on-surface font-mono"
-                  >
-                    {profile.employeeId}
-                  </p>
-                </div>
-              </div>
-              {profile.role === "kurir" && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-surface-container-low text-secondary border border-surface-variant/60 shrink-0">
-                  <Lock className="w-2.5 h-2.5" />
-                  Dikelola Administrator
-                </span>
-              )}
-            </div>
-            <div className="py-3 flex items-center gap-3">
-              <Bike className="w-4 h-4 text-primary shrink-0" />
-              <div>
-                <p className="text-[11px] text-secondary">Kendaraan</p>
-                <p className="text-sm font-medium text-on-surface">
-                  {profile.vehicle && profile.vehicle !== "-"
-                    ? profile.vehiclePlate
-                      ? `${profile.vehicle} · ${profile.vehiclePlate}`
-                      : profile.vehicle
-                    : "-"}
-                </p>
-              </div>
-            </div>
-            <div className="py-3 flex items-center gap-3">
-              <Calendar className="w-4 h-4 text-primary shrink-0" />
-              <div>
-                <p className="text-[11px] text-secondary">Tanggal Lahir</p>
-                <p className="text-sm font-medium text-on-surface">
-                  {profile.birthDate ? formatDateId(profile.birthDate) : "-"}
-                </p>
-              </div>
-            </div>
-            {profile.address && (
-              <div className="py-3 flex items-center gap-3">
-                <Home className="w-4 h-4 text-primary shrink-0" />
-                <div>
-                  <p className="text-[11px] text-secondary">Alamat Domisili</p>
-                  <p className="text-sm font-medium text-on-surface">
-                    {profile.address}
-                  </p>
-                </div>
-              </div>
-            )}
-            {profile.emergencyContact?.name && (
-              <div className="py-3 flex items-center gap-3">
-                <Phone className="w-4 h-4 text-amber-600 shrink-0" />
-                <div>
-                  <p className="text-[11px] text-secondary">Kontak Darurat</p>
-                  <p className="text-sm font-medium text-on-surface">
-                    {profile.emergencyContact.name} •{" "}
-                    <span className="font-mono">
-                      {profile.emergencyContact.phone}
-                    </span>
-                  </p>
-                </div>
-              </div>
-            )}
-            {profile.role === "kurir" && (
-              <div className="py-3 flex items-center gap-3">
-                <Banknote className="w-4 h-4 text-primary shrink-0" />
-                <div>
-                  <p className="text-[11px] text-secondary">Tarif Operasional</p>
-                  <p className="text-sm font-medium text-on-surface font-mono">
-                    {formatRupiah(profile.dailyRate || 150000)}/hari
-                  </p>
-                </div>
-              </div>
-            )}
-            <div className="py-3 flex items-center gap-3">
-              <Calendar className="w-4 h-4 text-primary shrink-0" />
-              <div>
-                <p className="text-[11px] text-secondary">Bergabung Sejak</p>
-                <p className="text-sm font-medium text-on-surface">
-                  {formatDateId(profile.joinDate)}
-                </p>
-              </div>
-            </div>
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <span>{saveMessage}</span>
           </div>
         )}
-        <div className="pt-3">
-          <button
-            type="button"
-            aria-expanded={showAccountDetail}
-            aria-controls="courier-account-extra-details"
-            onClick={() => setShowAccountDetail((prev) => !prev)}
-            data-testid="toggle-profile-detail-btn"
-            className="w-full min-h-10 rounded-xl bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors"
+
+        {saveError && (
+          <div
+            role="alert"
+            className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700"
           >
-            <span>
-              {showAccountDetail ? "Sembunyikan Detail" : "Lihat Detail Akun"}
-            </span>
-            {showAccountDetail ? (
-              <ChevronUp className="w-4 h-4" />
-            ) : (
-              <ChevronDown className="w-4 h-4" />
-            )}
-          </button>
-        </div>
-      </section>
+            {saveError}
+          </div>
+        )}
 
-      <ChangePasswordCard
-        mustChangePassword={Boolean(profile.mustChangePassword)}
-        onPasswordChanged={() => {
-          const updated = { ...profile, mustChangePassword: false };
-          setProfile(updated);
-          onUserUpdated?.(updated);
-        }}
-      />
+        {/* Form Edit Profil */}
+        {editing && (
+          <form
+            onSubmit={handleSaveProfile}
+            data-testid="profile-edit-form"
+            className="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-primary-container/30 space-y-3"
+          >
+            <h3 className="font-headline font-bold text-sm text-on-surface">
+              Ubah Data Pribadi
+            </h3>
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-surface-container-low border border-surface-variant/60">
+              <div className="flex items-center gap-3 min-w-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={profile.avatarUrl}
+                  alt={profile.name}
+                  className="w-11 h-11 rounded-xl object-cover border border-surface-variant shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-on-surface">
+                    Foto Profil
+                  </p>
+                  <p className="text-[11px] text-secondary truncate">
+                    JPG, PNG, atau WebP (otomatis dikompres)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => avatarInputRef.current?.click()}
+                disabled={uploadingAvatar}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-fixed/70 hover:bg-primary-fixed text-on-primary-fixed-variant text-xs font-semibold shrink-0 transition-colors disabled:opacity-60"
+              >
+                {uploadingAvatar ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Camera className="w-3.5 h-3.5" />
+                )}
+                <span>{uploadingAvatar ? "Mengunggah..." : "Pilih Foto"}</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="prof-employee-id"
+                    className="text-xs font-semibold text-on-surface-variant"
+                  >
+                    ID Karyawan
+                  </label>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-secondary">
+                    <Lock className="w-3 h-3" />
+                    Hanya Administrator
+                  </span>
+                </div>
+                <input
+                  id="prof-employee-id"
+                  type="text"
+                  value={profile.employeeId}
+                  readOnly
+                  disabled
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container border border-surface-variant/70 text-sm text-secondary font-mono cursor-not-allowed"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="prof-username"
+                  className="text-xs font-semibold text-on-surface-variant"
+                >
+                  Username *
+                </label>
+                <input
+                  id="prof-username"
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="contoh: budi.kurir"
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="prof-name"
+                  className="text-xs font-semibold text-on-surface-variant"
+                >
+                  Nama Lengkap *
+                </label>
+                <input
+                  id="prof-name"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="prof-email"
+                  className="text-xs font-semibold text-on-surface-variant"
+                >
+                  Email *
+                </label>
+                <input
+                  id="prof-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="prof-phone"
+                  className="text-xs font-semibold text-on-surface-variant"
+                >
+                  Nomor HP *
+                </label>
+                <input
+                  id="prof-phone"
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="prof-birth"
+                  className="text-xs font-semibold text-on-surface-variant"
+                >
+                  Tanggal Lahir *
+                </label>
+                <input
+                  id="prof-birth"
+                  type="date"
+                  required
+                  value={birthDate}
+                  onChange={(e) => setBirthDate(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="prof-vehicle"
+                  className="text-xs font-semibold text-on-surface-variant"
+                >
+                  Kendaraan (Opsional)
+                </label>
+                <select
+                  id="prof-vehicle"
+                  value={vehicle}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setVehicle(val);
+                    if (!val) setVehiclePlate("");
+                  }}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+                >
+                  <option value="">Tidak ada / Pilih kendaraan</option>
+                  {VEHICLE_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="prof-vehicle-plate"
+                  className="text-xs font-semibold text-on-surface-variant"
+                >
+                  Nomor Kendaraan {vehicle ? "*" : "(Opsional)"}
+                </label>
+                <input
+                  id="prof-vehicle-plate"
+                  type="text"
+                  required={Boolean(vehicle)}
+                  disabled={!vehicle}
+                  value={vehiclePlate}
+                  onChange={(e) =>
+                    setVehiclePlate(e.target.value.toUpperCase())
+                  }
+                  placeholder={vehicle ? "B 1234 XYZ" : "Pilih kendaraan dulu"}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm font-mono uppercase text-on-surface disabled:opacity-50"
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <label
+                  htmlFor="prof-address"
+                  className="text-xs font-semibold text-on-surface-variant"
+                >
+                  Alamat Domisili (Opsional)
+                </label>
+                <input
+                  id="prof-address"
+                  type="text"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Jl. Merdeka No. 10, Jakarta"
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="prof-emg-name"
+                  className="text-xs font-semibold text-on-surface-variant"
+                >
+                  Nama Kontak Darurat
+                </label>
+                <input
+                  id="prof-emg-name"
+                  type="text"
+                  value={emergencyName}
+                  onChange={(e) => setEmergencyName(e.target.value)}
+                  placeholder="Nama keluarga/kerabat"
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface"
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <label
+                  htmlFor="prof-emg-phone"
+                  className="text-xs font-semibold text-on-surface-variant"
+                >
+                  Nomor HP Kontak Darurat
+                </label>
+                <input
+                  id="prof-emg-phone"
+                  type="tel"
+                  value={emergencyPhone}
+                  onChange={(e) => setEmergencyPhone(e.target.value)}
+                  placeholder="0812xxxxxxxx"
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low border border-surface-variant text-sm text-on-surface font-mono"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="px-4 h-10 rounded-xl border border-surface-variant text-xs font-semibold text-on-surface-variant"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                data-testid="save-profile-btn"
+                className="px-4 h-10 rounded-xl bg-primary-container hover:bg-primary text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{saving ? "Menyimpan..." : "Simpan Perubahan"}</span>
+              </button>
+            </div>
+          </form>
+        )}
 
-      <button
-        type="button"
-        onClick={handleLogoutClick}
-        disabled={loggingOut}
-        data-testid="logout-btn"
-        className="w-full h-12 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-headline font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
-      >
-        <LogOut className="w-4 h-4" />
-        <span>{loggingOut ? "Keluar..." : "Keluar dari Akun"}</span>
-      </button>
+        {/* Detail Informasi Akun */}
+        <section className="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-surface-variant/60 divide-y divide-surface-variant/60">
+          <div className="py-3 flex items-center gap-3">
+            <UserCheck className="w-4 h-4 text-primary shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] text-secondary">Username</p>
+              <p className="text-sm font-medium text-on-surface truncate">
+                {profile.username || "-"}
+              </p>
+            </div>
+          </div>
+          <div className="py-3 flex items-center gap-3">
+            <Mail className="w-4 h-4 text-primary shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] text-secondary">Email</p>
+              <p className="text-sm font-medium text-on-surface truncate">
+                {profile.email}
+              </p>
+            </div>
+          </div>
+          <div className="py-3 flex items-center gap-3">
+            <Phone className="w-4 h-4 text-primary shrink-0" />
+            <div>
+              <p className="text-[11px] text-secondary">Nomor HP</p>
+              <p className="text-sm font-medium text-on-surface font-mono">
+                {profile.phone}
+              </p>
+            </div>
+          </div>
+          <div className="py-3 flex items-center gap-3">
+            <Building2 className="w-4 h-4 text-primary shrink-0" />
+            <div>
+              <p className="text-[11px] text-secondary">Area Operasional</p>
+              <p className="text-sm font-medium text-on-surface">
+                {profile.area}
+              </p>
+            </div>
+          </div>
+          {showAccountDetail && (
+            <div
+              id="courier-account-extra-details"
+              className="divide-y divide-surface-variant/60"
+            >
+              <div className="py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <IdCard className="w-4 h-4 text-primary shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-secondary">ID Karyawan</p>
+                    <p
+                      data-testid="profile-employee-id"
+                      className="text-sm font-semibold text-on-surface font-mono"
+                    >
+                      {profile.employeeId}
+                    </p>
+                  </div>
+                </div>
+                {profile.role === "kurir" && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-surface-container-low text-secondary border border-surface-variant/60 shrink-0">
+                    <Lock className="w-2.5 h-2.5" />
+                    Dikelola Administrator
+                  </span>
+                )}
+              </div>
+              <div className="py-3 flex items-center gap-3">
+                <Bike className="w-4 h-4 text-primary shrink-0" />
+                <div>
+                  <p className="text-[11px] text-secondary">Kendaraan</p>
+                  <p className="text-sm font-medium text-on-surface">
+                    {profile.vehicle && profile.vehicle !== "-"
+                      ? profile.vehiclePlate
+                        ? `${profile.vehicle} · ${profile.vehiclePlate}`
+                        : profile.vehicle
+                      : "-"}
+                  </p>
+                </div>
+              </div>
+              <div className="py-3 flex items-center gap-3">
+                <Calendar className="w-4 h-4 text-primary shrink-0" />
+                <div>
+                  <p className="text-[11px] text-secondary">Tanggal Lahir</p>
+                  <p className="text-sm font-medium text-on-surface">
+                    {profile.birthDate ? formatDateId(profile.birthDate) : "-"}
+                  </p>
+                </div>
+              </div>
+              {profile.address && (
+                <div className="py-3 flex items-center gap-3">
+                  <Home className="w-4 h-4 text-primary shrink-0" />
+                  <div>
+                    <p className="text-[11px] text-secondary">
+                      Alamat Domisili
+                    </p>
+                    <p className="text-sm font-medium text-on-surface">
+                      {profile.address}
+                    </p>
+                  </div>
+                </div>
+              )}
+              {profile.emergencyContact?.name && (
+                <div className="py-3 flex items-center gap-3">
+                  <Phone className="w-4 h-4 text-amber-600 shrink-0" />
+                  <div>
+                    <p className="text-[11px] text-secondary">Kontak Darurat</p>
+                    <p className="text-sm font-medium text-on-surface">
+                      {profile.emergencyContact.name} •{" "}
+                      <span className="font-mono">
+                        {profile.emergencyContact.phone}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              )}
+              {profile.role === "kurir" && (
+                <div className="py-3 flex items-center gap-3">
+                  <Banknote className="w-4 h-4 text-primary shrink-0" />
+                  <div>
+                    <p className="text-[11px] text-secondary">
+                      Tarif Operasional
+                    </p>
+                    <p className="text-sm font-medium text-on-surface font-mono">
+                      {formatRupiah(profile.dailyRate || 150000)}/hari
+                    </p>
+                  </div>
+                </div>
+              )}
+              <div className="py-3 flex items-center gap-3">
+                <Calendar className="w-4 h-4 text-primary shrink-0" />
+                <div>
+                  <p className="text-[11px] text-secondary">Bergabung Sejak</p>
+                  <p className="text-sm font-medium text-on-surface">
+                    {formatDateId(profile.joinDate)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="pt-3">
+            <button
+              type="button"
+              aria-expanded={showAccountDetail}
+              aria-controls="courier-account-extra-details"
+              onClick={() => setShowAccountDetail((prev) => !prev)}
+              data-testid="toggle-profile-detail-btn"
+              className="w-full min-h-10 rounded-xl bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <span>
+                {showAccountDetail ? "Sembunyikan Detail" : "Lihat Detail Akun"}
+              </span>
+              {showAccountDetail ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+        </section>
+
+        <ChangePasswordCard
+          mustChangePassword={Boolean(profile.mustChangePassword)}
+          onPasswordChanged={() => {
+            const updated = { ...profile, mustChangePassword: false };
+            setProfile(updated);
+            onUserUpdated?.(updated);
+          }}
+        />
+
+        <button
+          type="button"
+          onClick={handleLogoutClick}
+          disabled={loggingOut}
+          data-testid="logout-btn"
+          className="w-full h-12 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-headline font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>{loggingOut ? "Keluar..." : "Keluar dari Akun"}</span>
+        </button>
       </div>
 
       <PhotoPreviewModal

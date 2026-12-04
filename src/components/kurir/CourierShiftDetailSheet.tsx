@@ -110,80 +110,76 @@ export function CourierShiftDetailSheet({
         </div>
       }
     >
-
-        {/* Body */}
-        {day.shift ? (
-          <div className="space-y-3 text-xs">
-            <div className="p-3.5 rounded-xl bg-primary-fixed/20 border border-primary/20 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-secondary flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-primary" />
-                  Jam Shift
-                </span>
-                <span className="font-headline font-bold text-sm text-primary">
-                  {day.shift.startTime} – {day.shift.endTime} WIB
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-secondary">Batas Tepat Waktu</span>
-                <span className="font-semibold text-on-surface">
-                  {computeCutoffHm(
-                    day.shift.startTime,
-                    day.shift.toleranceMinutes,
-                  )}{" "}
-                  WIB (+{day.shift.toleranceMinutes} mnt)
-                </span>
-              </div>
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-secondary flex items-center gap-1.5 shrink-0">
-                  <MapPin className="w-3.5 h-3.5 text-primary" />
-                  Area Tugas
-                </span>
-                <span className="font-semibold text-on-surface text-right">
-                  {day.shift.area}
-                </span>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-surface-container-low border border-surface-variant/60 space-y-1.5">
-              <p className="text-[11px] font-semibold text-secondary flex items-center gap-1.5">
-                <MessageSquareText className="w-3.5 h-3.5 text-primary" />
-                Catatan dari Owner
-              </p>
-              <p className="text-xs text-on-surface leading-relaxed">
-                {day.shift.note ||
-                  "Tidak ada catatan khusus dari owner untuk shift ini."}
-              </p>
-            </div>
-          </div>
-        ) : day.leave ? (
-          <div className="p-4 rounded-xl bg-violet-50 border border-violet-200 text-xs text-violet-900 space-y-2">
+      {/* Body */}
+      {day.shift ? (
+        <div className="space-y-3 text-xs">
+          <div className="p-3.5 rounded-xl bg-primary-fixed/20 border border-primary/20 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="font-bold">
-                Izin {day.leave.type} Disetujui
+              <span className="text-secondary flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-primary" />
+                Jam Shift
               </span>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-100 text-violet-800">
-                {formatDateId(day.leave.startDate)}
-                {day.leave.endDate !== day.leave.startDate
-                  ? ` – ${formatDateId(day.leave.endDate)}`
-                  : ""}
+              <span className="font-headline font-bold text-sm text-primary">
+                {day.shift.startTime} – {day.shift.endTime} WIB
               </span>
             </div>
-            <p className="leading-relaxed">{day.leave.reason}</p>
-            {day.leave.reviewNote && (
-              <p className="pt-2 border-t border-violet-200/80 italic text-violet-800">
-                Catatan Owner: &ldquo;{day.leave.reviewNote}&rdquo;
-              </p>
-            )}
+            <div className="flex items-center justify-between">
+              <span className="text-secondary">Batas Tepat Waktu</span>
+              <span className="font-semibold text-on-surface">
+                {computeCutoffHm(
+                  day.shift.startTime,
+                  day.shift.toleranceMinutes,
+                )}{" "}
+                WIB (+{day.shift.toleranceMinutes} mnt)
+              </span>
+            </div>
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-secondary flex items-center gap-1.5 shrink-0">
+                <MapPin className="w-3.5 h-3.5 text-primary" />
+                Area Tugas
+              </span>
+              <span className="font-semibold text-on-surface text-right">
+                {day.shift.area}
+              </span>
+            </div>
           </div>
-        ) : (
-          <div className="p-4 rounded-xl bg-surface-container-low text-xs text-secondary leading-relaxed">
-            Tidak ada jadwal shift yang ditetapkan pada tanggal ini. Bila Anda
-            diminta bertugas secara mendadak, absensi tetap dapat dilakukan dan
-            akan ditandai sebagai <strong>Di Luar Jadwal</strong>.
-          </div>
-        )}
 
+          <div className="p-3.5 rounded-xl bg-surface-container-low border border-surface-variant/60 space-y-1.5">
+            <p className="text-[11px] font-semibold text-secondary flex items-center gap-1.5">
+              <MessageSquareText className="w-3.5 h-3.5 text-primary" />
+              Catatan dari Owner
+            </p>
+            <p className="text-xs text-on-surface leading-relaxed">
+              {day.shift.note ||
+                "Tidak ada catatan khusus dari owner untuk shift ini."}
+            </p>
+          </div>
+        </div>
+      ) : day.leave ? (
+        <div className="p-4 rounded-xl bg-violet-50 border border-violet-200 text-xs text-violet-900 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-bold">Izin {day.leave.type} Disetujui</span>
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-100 text-violet-800">
+              {formatDateId(day.leave.startDate)}
+              {day.leave.endDate !== day.leave.startDate
+                ? ` – ${formatDateId(day.leave.endDate)}`
+                : ""}
+            </span>
+          </div>
+          <p className="leading-relaxed">{day.leave.reason}</p>
+          {day.leave.reviewNote && (
+            <p className="pt-2 border-t border-violet-200/80 italic text-violet-800">
+              Catatan Owner: &ldquo;{day.leave.reviewNote}&rdquo;
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="p-4 rounded-xl bg-surface-container-low text-xs text-secondary leading-relaxed">
+          Tidak ada jadwal shift yang ditetapkan pada tanggal ini. Bila Anda
+          diminta bertugas secara mendadak, absensi tetap dapat dilakukan dan
+          akan ditandai sebagai <strong>Di Luar Jadwal</strong>.
+        </div>
+      )}
     </MobileBottomSheet>
   );
 }

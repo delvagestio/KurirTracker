@@ -152,8 +152,7 @@ export async function PUT(
       NextResponse.json(
         {
           error:
-            parsed.error.issues[0]?.message ||
-            "Daftar checkpoint tidak valid.",
+            parsed.error.issues[0]?.message || "Daftar checkpoint tidak valid.",
         },
         { status: 422 },
       ),

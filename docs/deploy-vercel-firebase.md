@@ -19,6 +19,7 @@ Dokumen ini merangkum seluruh persiapan produksi yang sudah dikonfigurasi di rep
 ## Langkah Deploy (Setelah Akun Vercel Siap)
 
 ### 1. Pastikan Instance Firebase RTDB Aktif & Rules Ter-deploy
+
 1. Buka [Firebase Console — Project `kurirtracker`](https://console.firebase.google.com/project/kurirtracker/database).
 2. Jika belum ada instance, klik **Create Database** -> pilih **Singapore (`asia-southeast1`)** -> **Start in locked mode**.
 3. Salin URL database (contoh: `https://kurirtracker-default-rtdb.asia-southeast1.firebasedatabase.app`).
@@ -28,6 +29,7 @@ Dokumen ini merangkum seluruh persiapan produksi yang sudah dikonfigurasi di rep
    ```
 
 ### 2. Unduh Service Account Key & Format Environment Variables
+
 1. Di Firebase Console, buka **Project Settings -> Service accounts -> Generate new private key**, lalu simpan file `.json` di luar folder project (misalnya di folder `Downloads`).
 2. Jalankan helper dari folder project:
    ```powershell
@@ -36,29 +38,34 @@ Dokumen ini merangkum seluruh persiapan produksi yang sudah dikonfigurasi di rep
 3. Salin nilai `FIREBASE_RTDB_URL` dan `FIREBASE_SERVICE_ACCOUNT_JSON` (format Base64, anti-error newline) yang tercetak di terminal.
 
 ### 3. Deploy ke Vercel
+
 **Opsi A — Lewat CLI (Paling Cepat):**
+
 ```powershell
 npx vercel login
 npx vercel --prod
 ```
 
 **Opsi B — Lewat Dashboard Vercel (GitHub):**
+
 1. Push kode ke GitHub (pastikan `.env.local` dan `.data/` tidak ikut — sudah diabaikan di `.gitignore`).
 2. Buka [vercel.com/new](https://vercel.com/new), impor repositori `KurirTracker`.
 
 ### 4. Masukkan Environment Variables di Dashboard Vercel
+
 Buka **Vercel Project -> Settings -> Environment Variables**, tambahkan untuk **Production** (dan Preview bila perlu):
 
-| Key | Value | Wajib |
-|---|---|---|
-| `FIREBASE_RTDB_URL` | URL Realtime Database Anda | Ya |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | Nilai Base64 dari `npm run vercel:env` *(atau gunakan 3 variabel terpisah: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`)* | Ya |
-| `KURIR_OWNER_EMAIL` | Email akun owner awal (default `owner@kurirtrack.id`) | Opsional |
-| `KURIR_OWNER_PASSWORD` | Sandi awal untuk akun `owner` & `delvagestio` | Opsional |
+| Key                             | Value                                                                                                                                               | Wajib    |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `FIREBASE_RTDB_URL`             | URL Realtime Database Anda                                                                                                                          | Ya       |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Nilai Base64 dari `npm run vercel:env` _(atau gunakan 3 variabel terpisah: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`)_ | Ya       |
+| `KURIR_OWNER_EMAIL`             | Email akun owner awal (default `owner@kurirtrack.id`)                                                                                               | Opsional |
+| `KURIR_OWNER_PASSWORD`          | Sandi awal untuk akun `owner` & `delvagestio`                                                                                                       | Opsional |
 
 > Jangan set `KURIR_STORAGE_MODE=local` di Vercel.
 
 ### 5. Redeploy & Verifikasi
+
 1. Klik **Redeploy** di Vercel (atau jalankan `npx vercel --prod`).
 2. Buka `https://<domain-vercel-anda>/api/kurir/health` — pastikan respons menunjukkan:
    ```json

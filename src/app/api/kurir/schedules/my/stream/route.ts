@@ -1,9 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import {
-  requireKurirPermission,
-  withPrivateNoStore,
-} from "@/lib/kurir-auth";
+import { requireKurirPermission, withPrivateNoStore } from "@/lib/kurir-auth";
 import { getMyScheduleOverview } from "@/services/schedule.service";
 
 export const runtime = "nodejs";

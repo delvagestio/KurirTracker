@@ -16,9 +16,8 @@ delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
 const permissions = await import("../src/lib/permissions.ts");
 const authService = await import("../src/services/auth.service.ts");
-const courierService = await import(
-  "../src/services/courier-settings.service.ts"
-);
+const courierService =
+  await import("../src/services/courier-settings.service.ts");
 const kurirService = await import("../src/services/kurir.service.ts");
 const rateLimit = await import("../src/lib/rate-limit.ts");
 const validators = await import("../src/validators/kurir.ts");
@@ -80,7 +79,8 @@ test("parseServiceAccountCredential supports raw JSON, base64 JSON, and split Ve
   const sample = {
     project_id: "kurirtracker",
     client_email: "firebase-adminsdk@kurirtracker.iam.gserviceaccount.com",
-    private_key: "-----BEGIN PRIVATE KEY-----\\nLINE2\\n-----END PRIVATE KEY-----\\n",
+    private_key:
+      "-----BEGIN PRIVATE KEY-----\\nLINE2\\n-----END PRIVATE KEY-----\\n",
   };
 
   const fromRaw = rtdb.parseServiceAccountCredential({
@@ -573,7 +573,11 @@ test("clockActionSchema rejects image/svg+xml data URLs and accepts raster PNG/J
 });
 
 test("RTDB rate limiter enforces fixed window quota and returns retryAfterSeconds", async () => {
-  const seed = { action: "unit_test_login", ip: "198.51.100.7", identifier: "demo" };
+  const seed = {
+    action: "unit_test_login",
+    ip: "198.51.100.7",
+    identifier: "demo",
+  };
   const first = await rateLimit.checkRateLimit(seed, 2, 60);
   const second = await rateLimit.checkRateLimit(seed, 2, 60);
   const third = await rateLimit.checkRateLimit(seed, 2, 60);
@@ -588,12 +592,28 @@ test("RTDB rate limiter enforces fixed window quota and returns retryAfterSecond
 
 test("RTDB indexed query helpers filter by equality and date range", async () => {
   await rtdb.rtdbMultiUpdate({
-    "attendance/att_q1": { id: "att_q1", userId: "u-q1", tanggal: "2026-04-01" },
-    "attendance/att_q2": { id: "att_q2", userId: "u-q1", tanggal: "2026-04-05" },
-    "attendance/att_q3": { id: "att_q3", userId: "u-q2", tanggal: "2026-04-10" },
+    "attendance/att_q1": {
+      id: "att_q1",
+      userId: "u-q1",
+      tanggal: "2026-04-01",
+    },
+    "attendance/att_q2": {
+      id: "att_q2",
+      userId: "u-q1",
+      tanggal: "2026-04-05",
+    },
+    "attendance/att_q3": {
+      id: "att_q3",
+      userId: "u-q2",
+      tanggal: "2026-04-10",
+    },
   });
 
-  const byUser = await rtdb.rtdbQueryByChildEqual("attendance", "userId", "u-q1");
+  const byUser = await rtdb.rtdbQueryByChildEqual(
+    "attendance",
+    "userId",
+    "u-q1",
+  );
   assert.deepEqual(Object.keys(byUser).sort(), ["att_q1", "att_q2"]);
 
   const byRange = await rtdb.rtdbQueryByChildRange("attendance", "tanggal", {

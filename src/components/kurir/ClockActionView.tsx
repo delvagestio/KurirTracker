@@ -25,10 +25,7 @@ import {
 } from "@/lib/kurir-client-api";
 import { verifyAttendanceLocation } from "@/lib/location-verification";
 import { useGpsWatch } from "@/lib/use-gps-watch";
-import type {
-  EnrichedAttendanceRecord,
-  SafeKurirUser,
-} from "@/types/kurir";
+import type { EnrichedAttendanceRecord, SafeKurirUser } from "@/types/kurir";
 import type { MyScheduleOverviewResponse } from "@/types/schedule";
 
 const RealtimeGeoMap = dynamic(
@@ -211,7 +208,8 @@ export function ClockActionView({
 
   const defaultArea =
     mySchedule?.defaultShift?.area || user.area || "Area Operasional";
-  const defaultLabel = mySchedule?.defaultShift?.label || `Shift ${defaultArea}`;
+  const defaultLabel =
+    mySchedule?.defaultShift?.label || `Shift ${defaultArea}`;
   const defaultStart = mySchedule?.defaultShift?.startTime || "08:00";
   const defaultEnd = mySchedule?.defaultShift?.endTime || "17:00";
 
@@ -230,7 +228,9 @@ export function ClockActionView({
   if (gpsStatus === "ready" && locationCheck) {
     if (locationCheck.locationStatus === "valid") {
       const targetName =
-        locationCheck.checkpointName || workLocation?.name || "Titik Penempatan";
+        locationCheck.checkpointName ||
+        workLocation?.name ||
+        "Titik Penempatan";
       const dist =
         typeof locationCheck.distanceMeters === "number"
           ? `${locationCheck.distanceMeters}m`
@@ -238,7 +238,9 @@ export function ClockActionView({
       mapBannerText = `Di dalam area penempatan (${dist} dari ${targetName})`;
     } else if (locationCheck.locationStatus === "outside_radius") {
       const targetName =
-        locationCheck.checkpointName || workLocation?.name || "Titik Penempatan";
+        locationCheck.checkpointName ||
+        workLocation?.name ||
+        "Titik Penempatan";
       const dist =
         typeof locationCheck.distanceMeters === "number"
           ? `${locationCheck.distanceMeters}m`

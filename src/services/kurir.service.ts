@@ -280,17 +280,15 @@ export async function performClockIn(
   await ensureRtdbSeeded();
   const now = options.now ?? new Date();
   const todayStr = formatDateYmd(now);
-  const [
-    rawUserAttendance,
-    rawDaySchedules,
-    rawSettings,
-    existingTodayShift,
-  ] = await Promise.all([
-    rtdbQueryByChildEqual<AttendanceRecord>("attendance", "userId", user.id),
-    rtdbGet<Record<string, ShiftScheduleRecord>>(`shiftSchedules/${todayStr}`),
-    rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${user.id}`),
-    rtdbGet<ActiveShiftRecord>(`activeShifts/${todayStr}/${user.id}`),
-  ]);
+  const [rawUserAttendance, rawDaySchedules, rawSettings, existingTodayShift] =
+    await Promise.all([
+      rtdbQueryByChildEqual<AttendanceRecord>("attendance", "userId", user.id),
+      rtdbGet<Record<string, ShiftScheduleRecord>>(
+        `shiftSchedules/${todayStr}`,
+      ),
+      rtdbGet<Partial<CourierWorkSettings>>(`courierSettings/${user.id}`),
+      rtdbGet<ActiveShiftRecord>(`activeShifts/${todayStr}/${user.id}`),
+    ]);
 
   const usersMap: Record<string, KurirUser> = { [user.id]: user };
   const allRecords = flattenAttendanceRecords(rawUserAttendance, usersMap);
@@ -747,8 +745,7 @@ export async function listInvoicesForOwner(
     return { error: "Akses ditolak.", status: 403 };
   }
   await ensureRtdbSeeded();
-  const raw =
-    (await rtdbGet<Record<string, InvoiceRecord>>("invoices")) || {};
+  const raw = (await rtdbGet<Record<string, InvoiceRecord>>("invoices")) || {};
   const invoices = Object.values(raw)
     .filter((inv) => inv && typeof inv === "object")
     .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));

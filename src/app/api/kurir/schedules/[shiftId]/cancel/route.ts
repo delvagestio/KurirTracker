@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  requireKurirPermission,
-  withPrivateNoStore,
-} from "@/lib/kurir-auth";
+import { requireKurirPermission, withPrivateNoStore } from "@/lib/kurir-auth";
 import { cancelShiftSchedule } from "@/services/schedule.service";
 
 export const runtime = "nodejs";

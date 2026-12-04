@@ -45,7 +45,9 @@ export async function createCheckpointScan(
   actor: SafeKurirUser,
   input: CheckpointScanInput,
   options: { now?: Date } = {},
-): Promise<{ record: CheckpointLogRecord } | { error: string; status: number }> {
+): Promise<
+  { record: CheckpointLogRecord } | { error: string; status: number }
+> {
   if (!hasPermission(actor.role, "checkpoints", "scan")) {
     return {
       error: "Hanya kurir yang dapat melakukan scan checkpoint.",
@@ -191,7 +193,8 @@ export async function createCheckpointScan(
   await rtdbMultiUpdate({
     [`checkpointLogs/${id}`]: record,
     [`attendance/${openShift.id}/checkpointCount`]: sequence,
-    [`attendance/${openShift.id}/totalDistanceMeters`]: cumulativeDistanceMeters,
+    [`attendance/${openShift.id}/totalDistanceMeters`]:
+      cumulativeDistanceMeters,
     [`attendance/${openShift.id}/routeLegs`]: nextLegs,
     [`activeShifts/${openShift.date}/${actor.id}/lastLat`]: lat,
     [`activeShifts/${openShift.date}/${actor.id}/lastLng`]: lng,
@@ -404,8 +407,7 @@ export async function deleteCheckpointScan(
 > {
   if (!hasPermission(actor.role, "checkpoints", "delete-own")) {
     return {
-      error:
-        "Akses ditolak. Hanya kurir yang diizinkan menghapus checkpoint.",
+      error: "Akses ditolak. Hanya kurir yang diizinkan menghapus checkpoint.",
       status: 403,
     };
   }
@@ -450,12 +452,13 @@ export async function deleteCheckpointScan(
   ]);
 
   const usersMap: Record<string, KurirUser> = { [actor.id]: actor };
-  const { shift, attendancePath, flatRecords } = await resolveShiftForCheckpoint(
-    rawUserAttendance,
-    usersMap,
-    actor.id,
-    target,
-  );
+  const { shift, attendancePath, flatRecords } =
+    await resolveShiftForCheckpoint(
+      rawUserAttendance,
+      usersMap,
+      actor.id,
+      target,
+    );
 
   const now = options.now ?? new Date();
   const nowIso = now.toISOString();

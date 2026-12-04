@@ -70,10 +70,7 @@ export function ClockLocationVerificationCard({
           )}
           Verifikasi Checkpoint
         </span>
-        <LocationStatusBadge
-          status={verification.locationStatus}
-          size="xs"
-        />
+        <LocationStatusBadge status={verification.locationStatus} size="xs" />
       </div>
 
       <p className="text-[11px] leading-relaxed">{verification.reason}</p>

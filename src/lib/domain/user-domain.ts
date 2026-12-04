@@ -17,11 +17,20 @@ export function getProfileCompleteness(user: Partial<KurirUser>): {
   missing: string[];
 } {
   const checks: Array<{ ok: boolean; label: string }> = [
-    { ok: Boolean(user.name && user.name.trim().length >= 2), label: "Nama Lengkap" },
+    {
+      ok: Boolean(user.name && user.name.trim().length >= 2),
+      label: "Nama Lengkap",
+    },
     { ok: Boolean(user.email && user.email.includes("@")), label: "Email" },
-    { ok: Boolean(user.phone && user.phone.trim().length >= 8), label: "Nomor HP" },
+    {
+      ok: Boolean(user.phone && user.phone.trim().length >= 8),
+      label: "Nomor HP",
+    },
     { ok: Boolean(user.area && user.area.trim().length >= 2), label: "Area" },
-    { ok: Boolean(user.vehicle && user.vehicle.trim().length >= 2), label: "Kendaraan" },
+    {
+      ok: Boolean(user.vehicle && user.vehicle.trim().length >= 2),
+      label: "Kendaraan",
+    },
     {
       ok: Boolean(user.avatarUrl && user.avatarUrl !== "/logo-icon.png"),
       label: "Foto Profil",
@@ -50,7 +59,10 @@ export function computeProfileCompletenessPct(
 
 export async function resolveAllAreaMode(
   settings:
-    | Pick<Partial<CourierWorkSettings>, "workLocation" | "workLocationProfileId">
+    | Pick<
+        Partial<CourierWorkSettings>,
+        "workLocation" | "workLocationProfileId"
+      >
     | null
     | undefined,
   loadProfileById: (

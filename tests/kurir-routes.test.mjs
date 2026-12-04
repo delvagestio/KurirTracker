@@ -15,14 +15,32 @@ test("isRouteAllowedForRole enforces courier, owner, and shared route boundaries
   assert.equal(routes.isRouteAllowedForRole("/clock-out", "kurir"), true);
   assert.equal(routes.isRouteAllowedForRole("/checkpoint", "kurir"), true);
   assert.equal(routes.isRouteAllowedForRole("/riwayat", "kurir"), true);
-  assert.equal(routes.isRouteAllowedForRole("/beranda", "administrator"), false);
-  assert.equal(routes.isRouteAllowedForRole("/clock-in", "administrator"), false);
-  assert.equal(routes.isRouteAllowedForRole("/checkpoint", "administrator"), false);
-  assert.equal(routes.isRouteAllowedForRole("/riwayat", "administrator"), false);
+  assert.equal(
+    routes.isRouteAllowedForRole("/beranda", "administrator"),
+    false,
+  );
+  assert.equal(
+    routes.isRouteAllowedForRole("/clock-in", "administrator"),
+    false,
+  );
+  assert.equal(
+    routes.isRouteAllowedForRole("/checkpoint", "administrator"),
+    false,
+  );
+  assert.equal(
+    routes.isRouteAllowedForRole("/riwayat", "administrator"),
+    false,
+  );
 
   // Owner-only routes
-  assert.equal(routes.isRouteAllowedForRole("/dashboard", "administrator"), true);
-  assert.equal(routes.isRouteAllowedForRole("/kesesuaian", "administrator"), false);
+  assert.equal(
+    routes.isRouteAllowedForRole("/dashboard", "administrator"),
+    true,
+  );
+  assert.equal(
+    routes.isRouteAllowedForRole("/kesesuaian", "administrator"),
+    false,
+  );
   assert.equal(routes.isRouteAllowedForRole("/kurir", "administrator"), true);
   assert.equal(routes.isRouteAllowedForRole("/ekspor", "administrator"), true);
   assert.equal(routes.isRouteAllowedForRole("/rute", "administrator"), true);

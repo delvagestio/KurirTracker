@@ -45,7 +45,9 @@ export function normalizeKurirPathname(pathname: string): string {
 }
 
 export function getDefaultHomeRoute(role: UserRole): KurirRoutePath {
-  return role === "administrator" ? KURIR_ROUTES.dashboard : KURIR_ROUTES.beranda;
+  return role === "administrator"
+    ? KURIR_ROUTES.dashboard
+    : KURIR_ROUTES.beranda;
 }
 
 export function isRouteAllowedForRole(

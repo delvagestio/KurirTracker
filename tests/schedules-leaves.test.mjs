@@ -13,9 +13,8 @@ delete process.env.FIREBASE_DATABASE_URL;
 delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
-const courierService = await import(
-  "../src/services/courier-settings.service.ts"
-);
+const courierService =
+  await import("../src/services/courier-settings.service.ts");
 const scheduleService = await import("../src/services/schedule.service.ts");
 const leaveService = await import("../src/services/leave.service.ts");
 const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
@@ -162,7 +161,10 @@ test("leaveService prevents overlapping pending/approved requests and allows re-
   assert.equal("request" in adjacent, true);
 
   // Other courier cannot cancel c1's request
-  const wrongCancel = await leaveService.cancelLeaveRequest(c2, req1.request.id);
+  const wrongCancel = await leaveService.cancelLeaveRequest(
+    c2,
+    req1.request.id,
+  );
   assert.equal("error" in wrongCancel, true);
   assert.equal(wrongCancel.status, 403);
 

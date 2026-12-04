@@ -11,9 +11,15 @@ export function getProfileCompletenessSummary(user: SafeKurirUser): {
   const checks: Array<{ ok: boolean; label: string }> = [
     { ok: Boolean(user.name && user.name.trim().length >= 2), label: "Nama" },
     { ok: Boolean(user.email && user.email.includes("@")), label: "Email" },
-    { ok: Boolean(user.phone && user.phone.trim().length >= 8), label: "No. HP" },
+    {
+      ok: Boolean(user.phone && user.phone.trim().length >= 8),
+      label: "No. HP",
+    },
     { ok: Boolean(user.area && user.area.trim().length >= 2), label: "Area" },
-    { ok: Boolean(user.vehicle && user.vehicle.trim().length >= 2), label: "Kendaraan" },
+    {
+      ok: Boolean(user.vehicle && user.vehicle.trim().length >= 2),
+      label: "Kendaraan",
+    },
     {
       ok: Boolean(user.avatarUrl && user.avatarUrl !== "/logo-icon.png"),
       label: "Foto Profil",
@@ -64,7 +70,8 @@ export function ProfileCompletenessBanner({
         </p>
         <p className="text-[11px] text-amber-900/80 truncate">
           Lengkapi {missing.slice(0, 3).join(", ")}
-          {missing.length > 3 ? ` +${missing.length - 3} lainnya` : ""} kapan saja.
+          {missing.length > 3 ? ` +${missing.length - 3} lainnya` : ""} kapan
+          saja.
         </p>
       </div>
       <button

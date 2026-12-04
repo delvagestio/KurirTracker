@@ -292,7 +292,8 @@ export function OwnerLeaveApprovalView({
                       <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
                         <span>
-                          Peringatan: Kurir sudah mencatat absensi pada tanggal ini.
+                          Peringatan: Kurir sudah mencatat absensi pada tanggal
+                          ini.
                         </span>
                       </div>
                     )}
@@ -308,7 +309,9 @@ export function OwnerLeaveApprovalView({
 
                     <div className="flex items-center justify-end pt-0.5">
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
-                        {req.status === "pending" ? "Tinjau & Putuskan" : "Detail"}
+                        {req.status === "pending"
+                          ? "Tinjau & Putuskan"
+                          : "Detail"}
                         <ChevronRight className="w-3.5 h-3.5" />
                       </span>
                     </div>

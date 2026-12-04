@@ -1,11 +1,15 @@
-export type DetectedIdentityKind = "email" | "phone" | "employeeId" | "username" | null;
+export type DetectedIdentityKind =
+  "email" | "phone" | "employeeId" | "username" | null;
 
 export function detectIdentityKind(raw: string): DetectedIdentityKind {
   const val = raw.trim();
   if (!val) return null;
   if (val.includes("@")) return "email";
   const digitsOnly = val.replace(/[\s\-+()]/g, "");
-  if (/^(08|628|\+?62)[0-9]{6,14}$/.test(digitsOnly) || /^[0-9]{9,15}$/.test(digitsOnly)) {
+  if (
+    /^(08|628|\+?62)[0-9]{6,14}$/.test(digitsOnly) ||
+    /^[0-9]{9,15}$/.test(digitsOnly)
+  ) {
     return "phone";
   }
   if (/^[A-Za-z]{2,5}-[0-9]{2,6}$/i.test(val)) {

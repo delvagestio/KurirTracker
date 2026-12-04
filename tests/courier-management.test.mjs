@@ -14,9 +14,8 @@ delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
 const authService = await import("../src/services/auth.service.ts");
-const courierService = await import(
-  "../src/services/courier-settings.service.ts"
-);
+const courierService =
+  await import("../src/services/courier-settings.service.ts");
 const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
 
 test.after(() => {

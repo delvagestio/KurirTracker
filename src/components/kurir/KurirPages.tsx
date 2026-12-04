@@ -51,10 +51,7 @@ export function LoginPageView() {
   }
 
   return (
-    <LoginView
-      onSuccess={handleLoginSuccess}
-      sessionMessage={sessionMessage}
-    />
+    <LoginView onSuccess={handleLoginSuccess} sessionMessage={sessionMessage} />
   );
 }
 

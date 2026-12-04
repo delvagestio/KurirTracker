@@ -37,7 +37,7 @@ export function MapClusterCard({
   );
   const totalDistanceMeters =
     routeLegs.length > 0
-      ? routeLegs[routeLegs.length - 1]?.cumulativeDistanceMeters ?? 0
+      ? (routeLegs[routeLegs.length - 1]?.cumulativeDistanceMeters ?? 0)
       : validRecords.reduce((sum, r) => sum + (r.totalDistanceMeters ?? 0), 0);
 
   const pointCount =
@@ -87,9 +87,7 @@ export function MapClusterCard({
       <div className="px-4 py-2 bg-surface-container-low flex items-center justify-between gap-2 text-[11px] text-secondary font-medium">
         <div className="flex items-center gap-1.5 min-w-0">
           <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0" />
-          <span className="truncate">
-            Peta GPS Real ({pointCount} titik)
-          </span>
+          <span className="truncate">Peta GPS Real ({pointCount} titik)</span>
         </div>
         {totalDistanceMeters > 0 && (
           <span className="font-mono font-bold text-primary shrink-0">

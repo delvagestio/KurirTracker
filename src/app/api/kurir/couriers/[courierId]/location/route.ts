@@ -16,12 +16,9 @@ const saveLocationPayloadSchema = z
     checkpoints: z.array(courierCheckpointSchema).max(15).optional(),
   })
   .strict()
-  .refine(
-    (d) => d.workLocation !== undefined || d.checkpoints !== undefined,
-    {
-      message: "Minimal lokasi kerja utama atau daftar checkpoint harus diisi.",
-    },
-  );
+  .refine((d) => d.workLocation !== undefined || d.checkpoints !== undefined, {
+    message: "Minimal lokasi kerja utama atau daftar checkpoint harus diisi.",
+  });
 
 async function handleLocationUpdate(
   request: NextRequest,

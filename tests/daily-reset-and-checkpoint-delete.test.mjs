@@ -19,13 +19,12 @@ const geo = await import("../src/lib/geo-distance.ts");
 const permissions = await import("../src/lib/permissions.ts");
 const authService = await import("../src/services/auth.service.ts");
 const kurirService = await import("../src/services/kurir.service.ts");
-const courierSettingsService = await import(
-  "../src/services/courier-settings.service.ts"
-);
-const checkpointService = await import("../src/services/checkpoint-log.service.ts");
-const checkpointDeleteRoute = await import(
-  "../src/app/api/kurir/checkpoints/[checkpointId]/route.ts"
-);
+const courierSettingsService =
+  await import("../src/services/courier-settings.service.ts");
+const checkpointService =
+  await import("../src/services/checkpoint-log.service.ts");
+const checkpointDeleteRoute =
+  await import("../src/app/api/kurir/checkpoints/[checkpointId]/route.ts");
 const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
 
 const SAMPLE_PNG =
@@ -274,7 +273,9 @@ test("R1 WIB midnight rollover (23:59:59 -> 00:00:00 WIB) resets active status w
   assert.equal(ciDay2.record.date, "2026-12-03");
   assert.notEqual(ciDay2.record.id, ciDay1.record.id);
 
-  const rawDay1AfterDay2In = await rtdb.rtdbGet(`attendance/${ciDay1.record.id}`);
+  const rawDay1AfterDay2In = await rtdb.rtdbGet(
+    `attendance/${ciDay1.record.id}`,
+  );
   assert.equal(rawDay1AfterDay2In?.clockOutAt ?? null, null);
   assert.equal(rawDay1AfterDay2In?.tipe, "clock_in");
 
@@ -470,7 +471,10 @@ test("R2 deleteCheckpointScan: active shift re-chaining, last-checkpoint deletio
   assert.equal(unauthRes.status, 401);
 
   // Owner/Administrator -> 403
-  const ownerAttemptRes = await callDeleteRoute(cp2.record.id, ownerLogin.token);
+  const ownerAttemptRes = await callDeleteRoute(
+    cp2.record.id,
+    ownerLogin.token,
+  );
   assert.equal(ownerAttemptRes.status, 403);
   assert.ok(await rtdb.rtdbGet(`checkpointLogs/${cp2.record.id}`));
 
@@ -744,7 +748,16 @@ test("R2 mixed flat + legacy nested multi-shift: deleting checkpoint in either d
   assert.ok(courierLogin);
   const uid = courierLogin.user.id;
 
-  const makeShift = (id, date, startHour, endHour, address, checkpointCount, totalDistanceMeters, returnLegDistanceMeters) => ({
+  const makeShift = (
+    id,
+    date,
+    startHour,
+    endHour,
+    address,
+    checkpointCount,
+    totalDistanceMeters,
+    returnLegDistanceMeters,
+  ) => ({
     id,
     userId: uid,
     courierName: courierLogin.user.name,
@@ -807,15 +820,79 @@ test("R2 mixed flat + legacy nested multi-shift: deleting checkpoint in either d
   const dateB = "2026-11-29";
 
   await rtdb.rtdbMultiUpdate({
-    "attendance/att-mix-a-flat": makeShift("att-mix-a-flat", dateA, 8, 12, "Hub Flat A", 1, 2000, 1000),
-    [`attendance/${dateA}/att-mix-a-nested`]: makeShift("att-mix-a-nested", dateA, 13, 17, "Hub Nested A", 1, 1000, 500),
-    "checkpointLogs/cp-mix-a-flat": makeCheckpoint("cp-mix-a-flat", "att-mix-a-flat", dateA, 10, "Flat A CP1", 1000),
-    "checkpointLogs/cp-mix-a-nested": makeCheckpoint("cp-mix-a-nested", "att-mix-a-nested", dateA, 15, "Nested A CP1", 500),
+    "attendance/att-mix-a-flat": makeShift(
+      "att-mix-a-flat",
+      dateA,
+      8,
+      12,
+      "Hub Flat A",
+      1,
+      2000,
+      1000,
+    ),
+    [`attendance/${dateA}/att-mix-a-nested`]: makeShift(
+      "att-mix-a-nested",
+      dateA,
+      13,
+      17,
+      "Hub Nested A",
+      1,
+      1000,
+      500,
+    ),
+    "checkpointLogs/cp-mix-a-flat": makeCheckpoint(
+      "cp-mix-a-flat",
+      "att-mix-a-flat",
+      dateA,
+      10,
+      "Flat A CP1",
+      1000,
+    ),
+    "checkpointLogs/cp-mix-a-nested": makeCheckpoint(
+      "cp-mix-a-nested",
+      "att-mix-a-nested",
+      dateA,
+      15,
+      "Nested A CP1",
+      500,
+    ),
 
-    "attendance/att-mix-b-flat": makeShift("att-mix-b-flat", dateB, 8, 12, "Hub Flat B", 1, 2000, 1000),
-    [`attendance/${dateB}/att-mix-b-nested`]: makeShift("att-mix-b-nested", dateB, 13, 17, "Hub Nested B", 1, 1000, 500),
-    "checkpointLogs/cp-mix-b-flat": makeCheckpoint("cp-mix-b-flat", "att-mix-b-flat", dateB, 10, "Flat B CP1", 1000),
-    "checkpointLogs/cp-mix-b-nested": makeCheckpoint("cp-mix-b-nested", "att-mix-b-nested", dateB, 15, "Nested B CP1", 500),
+    "attendance/att-mix-b-flat": makeShift(
+      "att-mix-b-flat",
+      dateB,
+      8,
+      12,
+      "Hub Flat B",
+      1,
+      2000,
+      1000,
+    ),
+    [`attendance/${dateB}/att-mix-b-nested`]: makeShift(
+      "att-mix-b-nested",
+      dateB,
+      13,
+      17,
+      "Hub Nested B",
+      1,
+      1000,
+      500,
+    ),
+    "checkpointLogs/cp-mix-b-flat": makeCheckpoint(
+      "cp-mix-b-flat",
+      "att-mix-b-flat",
+      dateB,
+      10,
+      "Flat B CP1",
+      1000,
+    ),
+    "checkpointLogs/cp-mix-b-nested": makeCheckpoint(
+      "cp-mix-b-nested",
+      "att-mix-b-nested",
+      dateB,
+      15,
+      "Nested B CP1",
+      500,
+    ),
   });
 
   // 1. Delete from FLAT shift on dateA
@@ -832,7 +909,9 @@ test("R2 mixed flat + legacy nested multi-shift: deleting checkpoint in either d
   const updatedFlatA = await rtdb.rtdbGet("attendance/att-mix-a-flat");
   assert.equal(updatedFlatA?.checkpointCount, 0);
   assert.equal(updatedFlatA?.totalDistanceMeters, 0);
-  const duplicateNestedA = await rtdb.rtdbGet(`attendance/${dateA}/att-mix-a-flat`);
+  const duplicateNestedA = await rtdb.rtdbGet(
+    `attendance/${dateA}/att-mix-a-flat`,
+  );
   assert.equal(duplicateNestedA, null);
 
   // dailySummary aggregates BOTH flat + legacy nested sibling on dateA
@@ -854,7 +933,9 @@ test("R2 mixed flat + legacy nested multi-shift: deleting checkpoint in either d
   assert.equal(delNestedRes.updatedShift?.checkpointCount, 0);
 
   // Legacy nested shift updated in-place at attendance/{date}/{id}; no duplicate flat node created
-  const updatedNestedB = await rtdb.rtdbGet(`attendance/${dateB}/att-mix-b-nested`);
+  const updatedNestedB = await rtdb.rtdbGet(
+    `attendance/${dateB}/att-mix-b-nested`,
+  );
   assert.equal(updatedNestedB?.checkpointCount, 0);
   assert.equal(updatedNestedB?.totalDistanceMeters, 0);
   const duplicateFlatB = await rtdb.rtdbGet("attendance/att-mix-b-nested");

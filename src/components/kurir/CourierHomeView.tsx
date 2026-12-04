@@ -29,10 +29,7 @@ import {
   formatTimeWib,
   getTodayYmdClient,
 } from "@/lib/kurir-client-api";
-import type {
-  EnrichedAttendanceRecord,
-  SafeKurirUser,
-} from "@/types/kurir";
+import type { EnrichedAttendanceRecord, SafeKurirUser } from "@/types/kurir";
 import type { MyScheduleOverviewResponse } from "@/types/schedule";
 
 interface CourierHomeViewProps {
@@ -96,7 +93,8 @@ export function CourierHomeView({
     mySchedule?.workLocation?.name || user.area || "Area Operasional";
   const defaultArea =
     mySchedule?.defaultShift?.area || user.area || "Area Operasional";
-  const defaultLabel = mySchedule?.defaultShift?.label || `Shift ${defaultArea}`;
+  const defaultLabel =
+    mySchedule?.defaultShift?.label || `Shift ${defaultArea}`;
   const defaultStart = mySchedule?.defaultShift?.startTime || "08:00";
   const defaultEnd = mySchedule?.defaultShift?.endTime || "17:00";
 

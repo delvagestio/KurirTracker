@@ -4,7 +4,10 @@ import {
   getWibDaysAgoYmd,
   WIB_TIMEZONE,
 } from "@/lib/geo-distance";
-import { handleStaticApiRequest, StaticApiError } from "@/lib/static-rtdb-client";
+import {
+  handleStaticApiRequest,
+  StaticApiError,
+} from "@/lib/static-rtdb-client";
 import type {
   CheckpointAreaProfileRecord,
   CourierCheckpoint,
@@ -84,7 +87,10 @@ function buildQueryString(
   const qs = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (!value) continue;
-    if ((key === "courierId" || key === "activity" || key === "status") && value === "all") {
+    if (
+      (key === "courierId" || key === "activity" || key === "status") &&
+      value === "all"
+    ) {
       continue;
     }
     qs.set(key, value);
@@ -161,7 +167,9 @@ async function apiRequest<T>(
         throw new KurirApiError(err.message, err.status);
       }
       throw new KurirApiError(
-        err instanceof Error ? err.message : "Gagal terhubung ke Firebase RTDB.",
+        err instanceof Error
+          ? err.message
+          : "Gagal terhubung ke Firebase RTDB.",
         500,
       );
     }
@@ -239,10 +247,14 @@ export const kurirApi = {
     ),
 
   forgotPassword: (identifier: string) =>
-    apiRequest<{ message?: string; devResetToken?: string; devResetUrl?: string }>(
-      "/api/kurir/auth/forgot-password",
-      { method: "POST", body: { identifier } },
-    ),
+    apiRequest<{
+      message?: string;
+      devResetToken?: string;
+      devResetUrl?: string;
+    }>("/api/kurir/auth/forgot-password", {
+      method: "POST",
+      body: { identifier },
+    }),
 
   resetPassword: (token: string, newPassword: string) =>
     apiRequest<{ message?: string }>("/api/kurir/auth/reset-password", {
@@ -275,7 +287,9 @@ export const kurirApi = {
         withWorkLocation: number;
         withCheckpoints: number;
       };
-    }>(`/api/kurir/couriers?includeInactive=${includeInactive ? "true" : "false"}`),
+    }>(
+      `/api/kurir/couriers?includeInactive=${includeInactive ? "true" : "false"}`,
+    ),
 
   createCourier: (payload: {
     name?: string;
@@ -362,11 +376,7 @@ export const kurirApi = {
       },
     ),
 
-  updateCourierStatus: (
-    courierId: string,
-    active: boolean,
-    reason?: string,
-  ) =>
+  updateCourierStatus: (courierId: string, active: boolean, reason?: string) =>
     apiRequest<{ courier: ManagedCourierAccount; revokedSessions: number }>(
       `/api/kurir/couriers/${encodeURIComponent(courierId)}/status`,
       {
@@ -392,13 +402,10 @@ export const kurirApi = {
       courierId: string;
       mustChangePassword: boolean;
       revokedSessions: number;
-    }>(
-      `/api/kurir/couriers/${encodeURIComponent(courierId)}/reset-password`,
-      {
-        method: "POST",
-        body: { temporaryPassword, mustChangePassword },
-      },
-    ),
+    }>(`/api/kurir/couriers/${encodeURIComponent(courierId)}/reset-password`, {
+      method: "POST",
+      body: { temporaryPassword, mustChangePassword },
+    }),
 
   shiftProfiles: () =>
     apiRequest<{ profiles: ShiftProfileRecord[] }>("/api/kurir/shift-profiles"),

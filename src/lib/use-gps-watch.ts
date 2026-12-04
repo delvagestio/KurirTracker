@@ -23,7 +23,9 @@ export interface UseGpsWatchOptions {
   unsupportedMessage?: string;
   geolocation?: GeolocationAdapter | null;
   onPosition?: (coords: GpsWatchCoords) => void;
-  onUnavailable?: (status: Exclude<GpsWatchStatus, "loading" | "ready">) => void;
+  onUnavailable?: (
+    status: Exclude<GpsWatchStatus, "loading" | "ready">,
+  ) => void;
 }
 
 const DEFAULT_DENIED_MESSAGE =

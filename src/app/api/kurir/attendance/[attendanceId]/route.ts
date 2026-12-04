@@ -37,7 +37,11 @@ export async function GET(
   let record: AttendanceRecord | null = null;
   let courier: KurirUser | null = null;
 
-  if (directRaw && typeof directRaw === "object" && typeof directRaw.userId === "string") {
+  if (
+    directRaw &&
+    typeof directRaw === "object" &&
+    typeof directRaw.userId === "string"
+  ) {
     const rawCourier = await rtdbGet<Record<string, unknown>>(
       `users/${directRaw.userId}`,
     );
@@ -82,7 +86,10 @@ export async function GET(
   if (!canReadAny && record.userId !== auth.user.id) {
     return withPrivateNoStore(
       NextResponse.json(
-        { error: "Akses ditolak. Anda hanya dapat melihat detail absensi sendiri." },
+        {
+          error:
+            "Akses ditolak. Anda hanya dapat melihat detail absensi sendiri.",
+        },
         { status: 403 },
       ),
     );
@@ -103,7 +110,10 @@ export async function GET(
     .filter(([, val]) => val && typeof val === "object")
     .map(([k, val]) => normalizeCheckpointLogRecord(val, k))
     .filter((cp) => checkpointBelongsToShift(cp, record))
-    .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0) || a.waktu.localeCompare(b.waktu));
+    .sort(
+      (a, b) =>
+        (a.sequence ?? 0) - (b.sequence ?? 0) || a.waktu.localeCompare(b.waktu),
+    );
 
   const enrichedUsersMap: Record<string, KurirUser> = courier
     ? { [courier.id]: courier }

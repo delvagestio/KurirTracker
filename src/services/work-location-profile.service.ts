@@ -38,8 +38,10 @@ function normalizeProfile(
     isDefault:
       raw.id === ALL_AREA_WORK_LOCATION_PROFILE_ID || Boolean(raw.isDefault),
     createdBy: raw.createdBy || "system",
-    createdAt: raw.createdAt || DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE.createdAt,
-    updatedAt: raw.updatedAt || DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE.updatedAt,
+    createdAt:
+      raw.createdAt || DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE.createdAt,
+    updatedAt:
+      raw.updatedAt || DEFAULT_ALL_AREA_WORK_LOCATION_PROFILE.updatedAt,
   };
 }
 
@@ -58,14 +60,13 @@ export async function listWorkLocationProfiles(
   );
 
   const customProfiles = Object.values(raw || {})
-    .filter(
-      (item): item is WorkLocationProfileRecord =>
-        Boolean(
-          item &&
-            typeof item === "object" &&
-            item.id &&
-            item.id !== ALL_AREA_WORK_LOCATION_PROFILE_ID,
-        ),
+    .filter((item): item is WorkLocationProfileRecord =>
+      Boolean(
+        item &&
+        typeof item === "object" &&
+        item.id &&
+        item.id !== ALL_AREA_WORK_LOCATION_PROFILE_ID,
+      ),
     )
     .map(normalizeProfile)
     .sort((a, b) => a.name.localeCompare(b.name, "id"));
@@ -162,7 +163,9 @@ export async function updateWorkLocationProfile(
   }
 
   const nextIsAllArea =
-    input.isAllArea !== undefined ? input.isAllArea : Boolean(existing.isAllArea);
+    input.isAllArea !== undefined
+      ? input.isAllArea
+      : Boolean(existing.isAllArea);
   const nextLat = nextIsAllArea
     ? null
     : input.lat !== undefined

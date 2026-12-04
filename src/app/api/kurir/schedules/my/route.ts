@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  requireKurirPermission,
-  withPrivateNoStore,
-} from "@/lib/kurir-auth";
+import { requireKurirPermission, withPrivateNoStore } from "@/lib/kurir-auth";
 import { getMyScheduleOverview } from "@/services/schedule.service";
 import { myScheduleQuerySchema } from "@/validators/kurir";
 
@@ -26,8 +23,7 @@ export async function GET(request: NextRequest) {
       NextResponse.json(
         {
           error:
-            parsed.error.issues[0]?.message ||
-            "Parameter jadwal tidak valid.",
+            parsed.error.issues[0]?.message || "Parameter jadwal tidak valid.",
         },
         { status: 422 },
       ),

@@ -56,9 +56,7 @@ export function LocationStatusBadge({
       data-location-status={status}
       className={cn(
         "inline-flex items-center gap-1 rounded-full font-semibold border whitespace-nowrap shrink-0",
-        size === "xs"
-          ? "px-2 py-0.5 text-[10px]"
-          : "px-2.5 py-0.5 text-[11px]",
+        size === "xs" ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-0.5 text-[11px]",
         badge.className,
         className,
       )}

@@ -14,26 +14,20 @@ delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
 const authService = await import("../src/services/auth.service.ts");
-const courierService = await import(
-  "../src/services/courier-settings.service.ts"
-);
-const checkpointAreaService = await import(
-  "../src/services/checkpoint-area-profile.service.ts"
-);
-const shiftProfileService = await import(
-  "../src/services/shift-profile.service.ts"
-);
-const checkpointLogService = await import(
-  "../src/services/checkpoint-log.service.ts"
-);
+const courierService =
+  await import("../src/services/courier-settings.service.ts");
+const checkpointAreaService =
+  await import("../src/services/checkpoint-area-profile.service.ts");
+const shiftProfileService =
+  await import("../src/services/shift-profile.service.ts");
+const checkpointLogService =
+  await import("../src/services/checkpoint-log.service.ts");
 const kurirService = await import("../src/services/kurir.service.ts");
 const scheduleService = await import("../src/services/schedule.service.ts");
-const { createCheckpointAreaProfileSchema } = await import(
-  "../src/validators/kurir.ts"
-);
-const { ALL_AREA_CHECKPOINT_PROFILE_ID } = await import(
-  "../src/types/courier-settings.ts"
-);
+const { createCheckpointAreaProfileSchema } =
+  await import("../src/validators/kurir.ts");
+const { ALL_AREA_CHECKPOINT_PROFILE_ID } =
+  await import("../src/types/courier-settings.ts");
 
 const SAMPLE_PHOTO =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";

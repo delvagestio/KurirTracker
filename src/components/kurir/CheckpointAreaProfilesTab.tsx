@@ -161,9 +161,7 @@ export function CheckpointAreaProfilesTab({
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-headline font-bold text-base text-on-surface">
-              {editingId
-                ? "Ubah Area Checkpoint"
-                : "Tambah Area Checkpoint"}
+              {editingId ? "Ubah Area Checkpoint" : "Tambah Area Checkpoint"}
             </h3>
             <button
               type="button"

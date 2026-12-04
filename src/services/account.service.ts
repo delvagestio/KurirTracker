@@ -109,7 +109,9 @@ export async function registerCourierAccount(
     input.name?.trim() ||
     username;
   const vehicle = (input.vehicle || "").trim();
-  const vehiclePlate = vehicle ? input.vehiclePlate?.trim().toUpperCase() || null : null;
+  const vehiclePlate = vehicle
+    ? input.vehiclePlate?.trim().toUpperCase() || null
+    : null;
 
   const dailyRate = DEFAULT_SHIFT_RULES.dailyRate;
   const newUser: KurirUser = {
@@ -217,9 +219,7 @@ export async function registerCourierAccount(
  * Meminta token reset kata sandi (berlaku 30 menit, tersimpan sebagai hash SHA-256).
  * Selalu mengembalikan pesan netral agar tidak membocorkan eksistensi akun.
  */
-export async function requestPasswordReset(
-  identifier: string,
-): Promise<{
+export async function requestPasswordReset(identifier: string): Promise<{
   message: string;
   deliveryMode?: "email" | "local_dev" | "owner_assisted";
   resetToken?: string;
@@ -245,7 +245,9 @@ export async function requestPasswordReset(
     return { message: neutralMessage };
   }
 
-  const indexed = await rtdbGet<UserIndexEntry | string>(`userIndex/${loginKey}`);
+  const indexed = await rtdbGet<UserIndexEntry | string>(
+    `userIndex/${loginKey}`,
+  );
   const userId =
     typeof indexed === "string"
       ? indexed
@@ -328,7 +330,9 @@ export async function requestPasswordReset(
 export async function completePasswordReset(
   rawToken: string,
   newPassword: string,
-): Promise<{ ok: true; revokedSessions: number } | { error: string; status: number }> {
+): Promise<
+  { ok: true; revokedSessions: number } | { error: string; status: number }
+> {
   await ensureRtdbSeeded();
 
   const tokenHash = hashSessionToken(rawToken.trim());
@@ -441,12 +445,18 @@ export function getProfileCompletenessReport(
     { key: "email", ok: Boolean(user.email && user.email.includes("@")) },
     { key: "phone", ok: Boolean(user.phone && user.phone.trim().length >= 8) },
     { key: "area", ok: Boolean(user.area && user.area.trim().length >= 2) },
-    { key: "vehicle", ok: Boolean(user.vehicle && user.vehicle.trim().length >= 2) },
+    {
+      key: "vehicle",
+      ok: Boolean(user.vehicle && user.vehicle.trim().length >= 2),
+    },
     {
       key: "avatarUrl",
       ok: Boolean(user.avatarUrl && user.avatarUrl !== "/logo-icon.png"),
     },
-    { key: "address", ok: Boolean(user.address && user.address.trim().length >= 5) },
+    {
+      key: "address",
+      ok: Boolean(user.address && user.address.trim().length >= 5),
+    },
     {
       key: "emergencyContact",
       ok: Boolean(user.emergencyContact?.name && user.emergencyContact?.phone),
@@ -466,9 +476,7 @@ export function getProfileCompletenessReport(
 /**
  * Mengambil profil sendiri beserta persentase kelengkapan profil.
  */
-export async function getOwnProfile(
-  actor: SafeKurirUser,
-): Promise<{
+export async function getOwnProfile(actor: SafeKurirUser): Promise<{
   user: SafeKurirUser;
   completenessPct: number;
   profileCompleteness: ProfileCompletenessReport;
@@ -544,7 +552,7 @@ export async function updateOwnProfile(
   const nextUsername =
     input.username !== undefined
       ? input.username?.trim().toLowerCase() || null
-      : existing.username ?? null;
+      : (existing.username ?? null);
   const oldUsernameKey = existing.username
     ? normalizeLoginKey(existing.username)
     : "";
@@ -567,7 +575,7 @@ export async function updateOwnProfile(
     nextVehicle && nextVehicle !== "-"
       ? input.vehiclePlate !== undefined
         ? input.vehiclePlate?.trim().toUpperCase() || null
-        : existing.vehiclePlate ?? null
+        : (existing.vehiclePlate ?? null)
       : null;
 
   if (
@@ -592,13 +600,16 @@ export async function updateOwnProfile(
     noHp: nextPhone,
     vehicle: nextVehicle,
     vehiclePlate: nextVehiclePlate,
-    address: input.address !== undefined ? input.address : existing.address ?? null,
+    address:
+      input.address !== undefined ? input.address : (existing.address ?? null),
     birthDate:
-      input.birthDate !== undefined ? input.birthDate : existing.birthDate ?? null,
+      input.birthDate !== undefined
+        ? input.birthDate
+        : (existing.birthDate ?? null),
     emergencyContact:
       input.emergencyContact !== undefined
         ? input.emergencyContact
-        : existing.emergencyContact ?? null,
+        : (existing.emergencyContact ?? null),
     avatarUrl:
       input.avatarUrl !== undefined
         ? input.avatarUrl || existing.avatarUrl
@@ -671,7 +682,9 @@ export async function changeOwnPassword(
   actor: SafeKurirUser,
   input: ChangePasswordInput,
   currentSessionId?: string,
-): Promise<{ ok: true; revokedOtherSessions: number } | { error: string; status: number }> {
+): Promise<
+  { ok: true; revokedOtherSessions: number } | { error: string; status: number }
+> {
   await ensureRtdbSeeded();
 
   const [rawUser, credential, rawSessions] = await Promise.all([

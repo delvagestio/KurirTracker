@@ -14,20 +14,16 @@ delete process.env.FIREBASE_DATABASE_URL;
 delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
-const workLocService = await import(
-  "../src/services/work-location-profile.service.ts"
-);
-const courierService = await import(
-  "../src/services/courier-settings.service.ts"
-);
+const workLocService =
+  await import("../src/services/work-location-profile.service.ts");
+const courierService =
+  await import("../src/services/courier-settings.service.ts");
 const kurirService = await import("../src/services/kurir.service.ts");
 const scheduleService = await import("../src/services/schedule.service.ts");
-const { createWorkLocationProfileSchema } = await import(
-  "../src/validators/kurir.ts"
-);
-const { ALL_AREA_WORK_LOCATION_PROFILE_ID } = await import(
-  "../src/types/courier-settings.ts"
-);
+const { createWorkLocationProfileSchema } =
+  await import("../src/validators/kurir.ts");
+const { ALL_AREA_WORK_LOCATION_PROFILE_ID } =
+  await import("../src/types/courier-settings.ts");
 
 const SAMPLE_PHOTO =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -197,9 +193,8 @@ test("work-location-profile.service CRUD, built-in All Area default, RBAC, and A
 });
 
 test("static-rtdb-client parity: /api/kurir/work-location-profiles CRUD & All Area protection", async () => {
-  const { handleStaticApiRequest: staticApiFetch } = await import(
-    "../src/lib/static-rtdb-client.ts"
-  );
+  const { handleStaticApiRequest: staticApiFetch } =
+    await import("../src/lib/static-rtdb-client.ts");
 
   const sha256 = (t) => createHash("sha256").update(t).digest("hex");
   const nowIso = new Date().toISOString();
@@ -390,17 +385,24 @@ test("static-rtdb-client parity: /api/kurir/work-location-profiles CRUD & All Ar
       identifier: "kurir1",
       password: "KurirPass!1",
     });
-    const staticMySched = await staticApiFetch("/api/kurir/schedules/my", "GET");
+    const staticMySched = await staticApiFetch(
+      "/api/kurir/schedules/my",
+      "GET",
+    );
     assert.equal(staticMySched.workLocationProfileId, customFree.profile.id);
     assert.equal(staticMySched.workLocationIsAllArea, true);
 
-    const staticCi = await staticApiFetch("/api/kurir/attendance/clock-in", "POST", {
-      photoDataUrl: SAMPLE_PHOTO,
-      lat: -7.7956,
-      lng: 110.3695,
-      accuracy: 15,
-      addressLabel: "Yogyakarta Static",
-    });
+    const staticCi = await staticApiFetch(
+      "/api/kurir/attendance/clock-in",
+      "POST",
+      {
+        photoDataUrl: SAMPLE_PHOTO,
+        lat: -7.7956,
+        lng: 110.3695,
+        accuracy: 15,
+        addressLabel: "Yogyakarta Static",
+      },
+    );
     assert.equal(staticCi.record.locationStatus, "unconfigured");
 
     await assert.rejects(

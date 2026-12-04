@@ -1,10 +1,7 @@
 "use client";
 
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
-import {
-  addDaysYmd,
-  getMondayOfWeekYmd,
-} from "@/lib/schedule-helpers";
+import { addDaysYmd, getMondayOfWeekYmd } from "@/lib/schedule-helpers";
 
 interface ScheduleWeekNavigatorProps {
   weekStart: string;

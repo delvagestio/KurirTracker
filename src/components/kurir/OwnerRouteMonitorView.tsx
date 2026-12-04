@@ -66,7 +66,10 @@ export function OwnerRouteMonitorView({
   const [showFilters, setShowFilters] = useState(false);
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const [photoDetailCache, setPhotoDetailCache] = useState<
-    Record<string, { clockInPhoto?: string | null; clockOutPhoto?: string | null }>
+    Record<
+      string,
+      { clockInPhoto?: string | null; clockOutPhoto?: string | null }
+    >
   >({});
   const [photoModal, setPhotoModal] = useState<{
     open: boolean;
@@ -456,8 +459,8 @@ export function OwnerRouteMonitorView({
                   </span>
                 </p>
                 <p className="text-[11px] text-secondary mt-0.5">
-                  {records.length} shift · {visibleCheckpoints.length} checkpoint
-                  ·{" "}
+                  {records.length} shift · {visibleCheckpoints.length}{" "}
+                  checkpoint ·{" "}
                   <span className="font-mono font-bold text-primary">
                     {formatDistanceMeters(
                       selectedShift
@@ -486,12 +489,16 @@ export function OwnerRouteMonitorView({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] font-headline font-bold text-on-surface flex items-center gap-1.5">
                       <Route className="w-3.5 h-3.5 text-primary" />
-                      <span>Urutan Rute Shift ({selectedShift.courierName})</span>
+                      <span>
+                        Urutan Rute Shift ({selectedShift.courierName})
+                      </span>
                     </p>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => openShiftPhotoPreview(selectedShift, "clock-in")}
+                        onClick={() =>
+                          openShiftPhotoPreview(selectedShift, "clock-in")
+                        }
                         className="compact-chip inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-surface-variant text-[10px] font-semibold text-primary hover:bg-primary-fixed/40"
                       >
                         <Camera className="w-3 h-3" />
@@ -500,7 +507,9 @@ export function OwnerRouteMonitorView({
                       {selectedShift.clockOutAt && (
                         <button
                           type="button"
-                          onClick={() => openShiftPhotoPreview(selectedShift, "clock-out")}
+                          onClick={() =>
+                            openShiftPhotoPreview(selectedShift, "clock-out")
+                          }
                           className="compact-chip inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-surface-variant text-[10px] font-semibold text-amber-800 hover:bg-amber-50"
                         >
                           <Camera className="w-3 h-3" />
@@ -550,7 +559,10 @@ export function OwnerRouteMonitorView({
               ) : (
                 <div className="divide-y divide-surface-variant/60">
                   {visibleCheckpoints.map((cp) => (
-                    <div key={cp.id} className="py-3 first:pt-0 flex items-start gap-3">
+                    <div
+                      key={cp.id}
+                      className="py-3 first:pt-0 flex items-start gap-3"
+                    >
                       {cp.photoDataUrl ? (
                         <button
                           type="button"
@@ -595,7 +607,10 @@ export function OwnerRouteMonitorView({
                         <p className="text-[10px] font-semibold text-primary flex items-center gap-1">
                           <Route className="w-3 h-3 shrink-0" />
                           <span>
-                            +{formatDistanceMeters(cp.distanceFromPrevMeters ?? 0)}{" "}
+                            +
+                            {formatDistanceMeters(
+                              cp.distanceFromPrevMeters ?? 0,
+                            )}{" "}
                             · Total{" "}
                             {formatDistanceMeters(
                               cp.cumulativeDistanceMeters ?? 0,
@@ -635,9 +650,7 @@ export function OwnerRouteMonitorView({
         subtitle={photoModal.subtitle}
         loading={photoModal.loading}
         error={photoModal.error}
-        onClose={() =>
-          setPhotoModal((prev) => ({ ...prev, open: false }))
-        }
+        onClose={() => setPhotoModal((prev) => ({ ...prev, open: false }))}
       />
     </div>
   );

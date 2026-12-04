@@ -8,10 +8,7 @@ import {
   createLeaveRequest,
   listLeaveRequests,
 } from "@/services/leave.service";
-import {
-  leaveQuerySchema,
-  leaveRequestCreateSchema,
-} from "@/validators/kurir";
+import { leaveQuerySchema, leaveRequestCreateSchema } from "@/validators/kurir";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

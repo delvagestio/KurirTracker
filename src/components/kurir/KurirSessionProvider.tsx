@@ -406,9 +406,7 @@ export function KurirSessionProvider({
 export function useKurirSession(): KurirSessionContextValue {
   const ctx = useContext(KurirSessionContext);
   if (!ctx) {
-    throw new Error(
-      "useKurirSession must be used within KurirSessionProvider",
-    );
+    throw new Error("useKurirSession must be used within KurirSessionProvider");
   }
   return ctx;
 }

@@ -73,7 +73,9 @@ function main() {
   console.log(
     `FIREBASE_PRIVATE_KEY=${JSON.stringify(parsed.private_key).slice(1, -1)}`,
   );
-  console.log("\n--- Opsional (ubah sandi bootstrap akun owner & delvagestio) ---");
+  console.log(
+    "\n--- Opsional (ubah sandi bootstrap akun owner & delvagestio) ---",
+  );
   console.log("KURIR_OWNER_EMAIL=owner@kurirtrack.id");
   console.log("KURIR_OWNER_PASSWORD=<sandi-kuat-anda>");
   console.log(

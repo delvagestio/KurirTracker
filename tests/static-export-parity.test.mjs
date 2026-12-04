@@ -137,9 +137,8 @@ function sha256(text) {
 }
 
 test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked checkpoints, distance chain, and invoicing", async () => {
-  const { handleStaticApiRequest: staticApiFetch } = await import(
-    "../src/lib/static-rtdb-client.ts"
-  );
+  const { handleStaticApiRequest: staticApiFetch } =
+    await import("../src/lib/static-rtdb-client.ts");
 
   const store = {};
   const restore = installBrowserShims(store);
@@ -312,7 +311,8 @@ test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked 
       ["clock_in", "checkpoint", "checkpoint", "clock_out"],
     );
     assert.ok(
-      (co.record.totalDistanceMeters ?? 0) > cp2.record.cumulativeDistanceMeters,
+      (co.record.totalDistanceMeters ?? 0) >
+        cp2.record.cumulativeDistanceMeters,
     );
 
     // 8. Owner login and Client Invoice creation (sla-config & compliance endpoints removed)
@@ -375,7 +375,10 @@ test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked 
       password: "DelvaRealPass!99",
     });
     assert.equal("invoicingRate" in courierCheck.user, false);
-    const courierAttCheck = await staticApiFetch("/api/kurir/attendance", "GET");
+    const courierAttCheck = await staticApiFetch(
+      "/api/kurir/attendance",
+      "GET",
+    );
     assert.equal("invoicingFee" in courierAttCheck.records[0], false);
     const weeklyDefaultSched = await staticApiFetch(
       "/api/kurir/schedules/my",
@@ -383,7 +386,8 @@ test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked 
     );
     assert.equal(weeklyDefaultSched.mode, "week");
     assert.ok(
-      weeklyDefaultSched.days.length >= 1 && weeklyDefaultSched.days.length <= 7,
+      weeklyDefaultSched.days.length >= 1 &&
+        weeklyDefaultSched.days.length <= 7,
     );
     const monthWeeklySched = await staticApiFetch(
       "/api/kurir/schedules/my?month=2026-07",
@@ -405,7 +409,8 @@ test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked 
 
     // 10. Compliance endpoint is removed (returns 404)
     await assert.rejects(
-      () => staticApiFetch(`/api/kurir/compliance/usr-delva?date=${today}`, "GET"),
+      () =>
+        staticApiFetch(`/api/kurir/compliance/usr-delva?date=${today}`, "GET"),
       (err) => err.status === 404,
     );
 
@@ -461,12 +466,16 @@ test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked 
       photoDataUrl: SAMPLE_PNG_DATA_URL,
     });
     assert.notEqual(ci2.record.shiftId, ci.record.shiftId);
-    const co2 = await staticApiFetch("/api/kurir/attendance/clock-out", "POST", {
-      lat: -6.205,
-      lng: 106.825,
-      accuracy: 10,
-      photoDataUrl: SAMPLE_PNG_DATA_URL,
-    });
+    const co2 = await staticApiFetch(
+      "/api/kurir/attendance/clock-out",
+      "POST",
+      {
+        lat: -6.205,
+        lng: 106.825,
+        accuracy: 10,
+        photoDataUrl: SAMPLE_PNG_DATA_URL,
+      },
+    );
     assert.equal(co2.record.checkpointCount, 0);
     assert.equal(co2.record.routeLegs?.length, 2); // IN -> OUT only
 
@@ -602,9 +611,8 @@ test("static-rtdb-client parity: zero seeding, strict credentials, shift-linked 
 });
 
 test("static-rtdb-client generates collision-free attId, shiftId, and checkpoint IDs even within the same millisecond", async () => {
-  const { handleStaticApiRequest: staticApiFetch } = await import(
-    "../src/lib/static-rtdb-client.ts"
-  );
+  const { handleStaticApiRequest: staticApiFetch } =
+    await import("../src/lib/static-rtdb-client.ts");
 
   const nowIso = new Date().toISOString();
   const store = {

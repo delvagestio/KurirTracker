@@ -2,7 +2,8 @@ import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { getWibDateYmd, getWibDaysAgoYmd } from "../src/lib/geo-distance";
 
-test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local Store)", () => {
+test.describe
+  .serial("KurirTracker Production Mobile E2E (Firebase RTDB Local Store)", () => {
   let e2eCourierEmployeeId = "";
 
   const samplePngBuffer = Buffer.from(
@@ -144,9 +145,7 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     // Verify Checkpoint is blocked BEFORE Clock-In
     await page.getByTestId("quick-menu-checkpoint").click();
     await expect(page).toHaveURL(/\/checkpoint$/);
-    await expect(
-      page.getByTestId("checkpoint-clockin-required"),
-    ).toBeVisible();
+    await expect(page.getByTestId("checkpoint-clockin-required")).toBeVisible();
     await page.getByTestId("page-back-btn").click();
     await expect(page).toHaveURL(/\/beranda$/);
 
@@ -183,13 +182,12 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     await expect(page.getByTestId("selfie-locked-card")).toBeVisible();
     await expect(page.getByTestId("submit-attendance-btn")).toBeDisabled();
 
-    // Move inside Hub Ampera radius -> unified photo capture unlocks
+    // Move inside Hub Ampera radius -> watchPosition automatically unlocks photo capture
     await context.setGeolocation({
       latitude: -6.26152,
       longitude: 106.81064,
       accuracy: 12,
     });
-    await page.getByTestId("refresh-gps-btn").click();
     await expect(page.getByTestId("gps-status-section")).toHaveAttribute(
       "data-location-status",
       "valid",
@@ -245,6 +243,7 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
       "data-gps-status",
       "ready",
     );
+    await page.getByTestId("toggle-checkpoint-photo-btn").click();
     await expect(page.getByTestId("unified-photo-capture")).toBeVisible();
     await page.fill("#checkpoint-label", "Drop Point Thamrin");
     await page.fill("#checkpoint-note", "Paket tiba di titik transit");
@@ -306,6 +305,7 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     // Open Profile, upload avatar, and Logout
     await page.getByTestId("beranda-profile-btn").click();
     await expect(page).toHaveURL(/\/profil$/);
+    await page.getByTestId("toggle-profile-detail-btn").click();
     await expect(page.getByTestId("profile-employee-id")).toHaveText(
       e2eCourierEmployeeId,
     );
@@ -416,7 +416,9 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     });
     expect(csvPayload.status).toBe(200);
     expect(csvPayload.contentType).toContain("text/csv");
-    expect(csvPayload.body).toContain("Jumlah Checkpoint,Total Jarak (km),Ringkasan Rute");
+    expect(csvPayload.body).toContain(
+      "Jumlah Checkpoint,Total Jarak (km),Ringkasan Rute",
+    );
     expect(csvPayload.body).toContain("Drop Point Thamrin");
     expect(csvPayload.body).toContain("PT Logistik Nusantara");
     expect(csvPayload.body).toContain(e2eCourierEmployeeId);
@@ -503,7 +505,7 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     await page.setViewportSize({ width: 390, height: 844 });
 
     // Navigate to Profil and Logout
-    await page.getByTestId("owner-menu-profil").click();
+    await page.getByTestId("owner-profile-btn").click();
     await expect(page).toHaveURL(/\/profil$/);
     await expect(page.getByTestId("page-back-btn")).toBeVisible();
     await page.getByTestId("logout-btn").click();
@@ -626,6 +628,7 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     // History preserves yesterday's unclosed shift as-is without fake clock-out
     await page.getByTestId("see-all-attendance-btn").click();
     await expect(page).toHaveURL(/\/riwayat$/);
+    await page.fill("#history-start-date", yesterdayYmd);
     await expect(page.getByText("Gudang Kemarin E2E")).toBeVisible();
     await expect(page.getByText(/Tanpa Clock-Out/)).toBeVisible();
     await page.getByTestId("page-back-btn").click();
@@ -910,6 +913,10 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     );
 
     const createActiveCp = async (label: string) => {
+      const toggleBtn = page.getByTestId("toggle-checkpoint-photo-btn");
+      if ((await toggleBtn.getAttribute("aria-expanded")) !== "true") {
+        await toggleBtn.click();
+      }
       await page.fill("#checkpoint-label", label);
       await page.getByTestId("checkpoint-file-input").setInputFiles({
         name: "cp.png",
@@ -937,6 +944,7 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     const activeCp2Id = await createActiveCp("CP Aktif Benar");
 
     // Delete active shift's CP #1 via UI confirmation sheet
+    await page.getByTestId("checkpoint-tab-history").click();
     await page.getByTestId(`delete-checkpoint-btn-${activeCp1Id}`).click();
     await expect(page.getByTestId("delete-checkpoint-sheet")).toBeVisible();
     const delActivePromise = page.waitForResponse(
@@ -965,6 +973,7 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
     // Go to Riwayat (/riwayat) and delete CP#2 from the completed previous-day shift
     await page.getByTestId("see-all-attendance-btn").click();
     await expect(page).toHaveURL(/\/riwayat$/);
+    await page.fill("#history-start-date", twoDaysAgoYmd);
     const prevRow = page
       .getByTestId("history-attendance-row")
       .filter({ hasText: "Gudang Kemarin Selesai" });
@@ -974,9 +983,7 @@ test.describe.serial("KurirTracker Production Mobile E2E (Firebase RTDB Local St
       prevRow.getByTestId(`history-delete-checkpoint-${prevCp2Id}`),
     ).toBeVisible();
 
-    await prevRow
-      .getByTestId(`history-delete-checkpoint-${prevCp2Id}`)
-      .click();
+    await prevRow.getByTestId(`history-delete-checkpoint-${prevCp2Id}`).click();
     await expect(
       page.getByTestId("history-delete-checkpoint-sheet"),
     ).toBeVisible();

@@ -49,7 +49,9 @@ export async function GET(request: NextRequest) {
       },
     });
   }
-  const response = withPrivateNoStore(NextResponse.json(result, { status: 200 }));
+  const response = withPrivateNoStore(
+    NextResponse.json(result, { status: 200 }),
+  );
   response.headers.set("ETag", etag);
   return response;
 }

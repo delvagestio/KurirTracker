@@ -93,8 +93,9 @@ export function CourierScheduleView({
       getDefaultWeekBoundsInMonth(currentYm, todayStr).end,
     ),
   );
-  const [selectedDay, setSelectedDay] =
-    useState<CourierScheduleDayItem | null>(null);
+  const [selectedDay, setSelectedDay] = useState<CourierScheduleDayItem | null>(
+    null,
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {

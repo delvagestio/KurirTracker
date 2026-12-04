@@ -201,7 +201,9 @@ export function PhotoCaptureCard({
             </div>
             <div className="space-y-0.5">
               <p className="text-xs font-headline font-bold text-on-surface">
-                {processing ? "Memproses & Watermark Foto..." : `Ketuk untuk ${label}`}
+                {processing
+                  ? "Memproses & Watermark Foto..."
+                  : `Ketuk untuk ${label}`}
               </p>
               <p className="text-[11px] text-secondary">
                 {isCheckpoint

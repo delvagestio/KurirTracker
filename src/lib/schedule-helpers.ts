@@ -142,7 +142,10 @@ export function findScheduleConflict(
 ): WeeklyShiftItem | null {
   for (const shift of shifts) {
     if (shift.status === "cancelled") continue;
-    if (candidate.excludeShiftId && shift.shiftId === candidate.excludeShiftId) {
+    if (
+      candidate.excludeShiftId &&
+      shift.shiftId === candidate.excludeShiftId
+    ) {
       continue;
     }
     if (shift.courierId !== candidate.courierId) continue;
@@ -169,7 +172,12 @@ export function countDaysInclusive(startDate: string, endDate: string): number {
  * yang berstatus `pending` atau `approved` untuk kurir yang sama.
  */
 export function findOverlappingLeave<
-  T extends { id: string; startDate: string; endDate: string; status: LeaveRequestStatus },
+  T extends {
+    id: string;
+    startDate: string;
+    endDate: string;
+    status: LeaveRequestStatus;
+  },
 >(
   requests: T[],
   candidate: { startDate: string; endDate: string; excludeId?: string },
@@ -177,7 +185,10 @@ export function findOverlappingLeave<
   for (const req of requests) {
     if (req.status !== "pending" && req.status !== "approved") continue;
     if (candidate.excludeId && req.id === candidate.excludeId) continue;
-    if (candidate.startDate <= req.endDate && req.startDate <= candidate.endDate) {
+    if (
+      candidate.startDate <= req.endDate &&
+      req.startDate <= candidate.endDate
+    ) {
       return req;
     }
   }
@@ -333,10 +344,10 @@ export function resolveScheduleWindow(params: {
   const rawEnd = params.endDate?.trim();
   const useRange = Boolean(
     rawStart &&
-      rawEnd &&
-      YMD_PATTERN.test(rawStart) &&
-      YMD_PATTERN.test(rawEnd) &&
-      rawStart <= rawEnd,
+    rawEnd &&
+    YMD_PATTERN.test(rawStart) &&
+    YMD_PATTERN.test(rawEnd) &&
+    rawStart <= rawEnd,
   );
 
   let startDate: string;
@@ -455,7 +466,8 @@ export function buildScheduleDays(params: {
   };
 
   const days = dates.map(buildOne);
-  const today = days.find((d) => d.date === params.todayYmd) ?? buildOne(params.todayYmd);
+  const today =
+    days.find((d) => d.date === params.todayYmd) ?? buildOne(params.todayYmd);
   return {
     days,
     today,

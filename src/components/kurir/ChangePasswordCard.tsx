@@ -141,7 +141,9 @@ export function ChangePasswordCard({
               <button
                 type="button"
                 onClick={() => setShowPasswords((p) => !p)}
-                aria-label={showPasswords ? "Sembunyikan sandi" : "Tampilkan sandi"}
+                aria-label={
+                  showPasswords ? "Sembunyikan sandi" : "Tampilkan sandi"
+                }
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-secondary hover:text-on-surface"
               >
                 {showPasswords ? (

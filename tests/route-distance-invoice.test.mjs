@@ -17,7 +17,8 @@ const rtdb = await import("../src/lib/firebase-rtdb.ts");
 const geo = await import("../src/lib/geo-distance.ts");
 const authService = await import("../src/services/auth.service.ts");
 const kurirService = await import("../src/services/kurir.service.ts");
-const checkpointService = await import("../src/services/checkpoint-log.service.ts");
+const checkpointService =
+  await import("../src/services/checkpoint-log.service.ts");
 const { checkpointScanSchema } = await import("../src/validators/kurir.ts");
 const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
 
@@ -47,7 +48,10 @@ test("formatCoordPair and normalizeAttendanceRecord safely handle undefined/null
   assert.equal(geo.formatCoordPair(undefined, undefined), "-");
   assert.equal(geo.formatCoordPair(null, 106.8), "-");
   assert.equal(geo.formatCoordPair(Number.NaN, 106.8), "-");
-  assert.equal(geo.formatCoordPair(-6.26152, 106.81064, 5), "-6.26152, 106.81064");
+  assert.equal(
+    geo.formatCoordPair(-6.26152, 106.81064, 5),
+    "-6.26152, 106.81064",
+  );
 
   const normalized = rtdb.normalizeAttendanceRecord({
     id: "att-raw-1",
@@ -264,7 +268,9 @@ test("full shift distance chain: checkpoint blocked before Clock-In, chained dis
   );
   assert.equal("csv" in csvRes, true);
   if ("csv" in csvRes) {
-    assert.ok(csvRes.csv.includes("Jumlah Checkpoint,Total Jarak (km),Ringkasan Rute"));
+    assert.ok(
+      csvRes.csv.includes("Jumlah Checkpoint,Total Jarak (km),Ringkasan Rute"),
+    );
     assert.ok(csvRes.csv.includes("PT Klien Satu"));
     assert.ok(csvRes.csv.includes("PT Klien Dua"));
     assert.ok(csvRes.csv.includes("PT Logistik Nusantara"));

@@ -407,10 +407,16 @@ export function buildDailySummary(
     } else {
       onTimeCount += 1;
     }
-    if (typeof r.checkpointCount === "number" && Number.isFinite(r.checkpointCount)) {
+    if (
+      typeof r.checkpointCount === "number" &&
+      Number.isFinite(r.checkpointCount)
+    ) {
       totalCheckpoints += r.checkpointCount;
     }
-    if (typeof r.totalDistanceMeters === "number" && Number.isFinite(r.totalDistanceMeters)) {
+    if (
+      typeof r.totalDistanceMeters === "number" &&
+      Number.isFinite(r.totalDistanceMeters)
+    ) {
       totalDistanceMeters += r.totalDistanceMeters;
     }
   }
@@ -453,10 +459,16 @@ export function buildDailyUserSummary(
         ? r.dailyRate
         : DEFAULT_SHIFT_RULES.dailyRate;
     biayaEstimasi += baseRate;
-    if (typeof r.checkpointCount === "number" && Number.isFinite(r.checkpointCount)) {
+    if (
+      typeof r.checkpointCount === "number" &&
+      Number.isFinite(r.checkpointCount)
+    ) {
       totalCheckpoints += r.checkpointCount;
     }
-    if (typeof r.totalDistanceMeters === "number" && Number.isFinite(r.totalDistanceMeters)) {
+    if (
+      typeof r.totalDistanceMeters === "number" &&
+      Number.isFinite(r.totalDistanceMeters)
+    ) {
       totalDistanceMeters += r.totalDistanceMeters;
     }
   }
@@ -503,16 +515,29 @@ function normalizeRouteLegs(raw: unknown): RouteLegSummary[] {
         : "haversine";
     out.push({
       type,
-      sequence: Number.isFinite(Number(obj.sequence)) ? Number(obj.sequence) : out.length,
+      sequence: Number.isFinite(Number(obj.sequence))
+        ? Number(obj.sequence)
+        : out.length,
       checkpointLogId: obj.checkpointLogId ? String(obj.checkpointLogId) : null,
-      label: String(obj.label || (type === "clock_in" ? "Clock-In" : type === "clock_out" ? "Clock-Out" : "Checkpoint")),
+      label: String(
+        obj.label ||
+          (type === "clock_in"
+            ? "Clock-In"
+            : type === "clock_out"
+              ? "Clock-Out"
+              : "Checkpoint"),
+      ),
       time: String(obj.time || new Date().toISOString()),
       lat,
       lng,
-      distanceFromPrevMeters: Number.isFinite(Number(obj.distanceFromPrevMeters))
+      distanceFromPrevMeters: Number.isFinite(
+        Number(obj.distanceFromPrevMeters),
+      )
         ? Math.max(0, Math.round(Number(obj.distanceFromPrevMeters)))
         : 0,
-      cumulativeDistanceMeters: Number.isFinite(Number(obj.cumulativeDistanceMeters))
+      cumulativeDistanceMeters: Number.isFinite(
+        Number(obj.cumulativeDistanceMeters),
+      )
         ? Math.max(0, Math.round(Number(obj.cumulativeDistanceMeters)))
         : 0,
       distanceMethod,
@@ -617,7 +642,8 @@ export function normalizeAttendanceRecord(
       ? Number(raw.clockOutLng)
       : null;
   const clockOutAccuracy =
-    raw.clockOutAccuracy != null && Number.isFinite(Number(raw.clockOutAccuracy))
+    raw.clockOutAccuracy != null &&
+    Number.isFinite(Number(raw.clockOutAccuracy))
       ? Number(raw.clockOutAccuracy)
       : null;
   const slaStatus: SlaStatus =
@@ -676,7 +702,9 @@ export function normalizeAttendanceRecord(
     clockOutAddress: raw.clockOutAddress ? String(raw.clockOutAddress) : null,
     clockOutPhoto,
     slaStatus,
-    lateMinutes: Number.isFinite(Number(raw.lateMinutes)) ? Number(raw.lateMinutes) : 0,
+    lateMinutes: Number.isFinite(Number(raw.lateMinutes))
+      ? Number(raw.lateMinutes)
+      : 0,
     tanggal: date,
     waktu: String(raw.waktu || clockOutAt || clockInAt),
     tipe: clockOutAt ? "clock_out" : "clock_in",
@@ -696,15 +724,18 @@ export function normalizeAttendanceRecord(
     checkpointId: raw.checkpointId ? String(raw.checkpointId) : null,
     checkpointName: raw.checkpointName ? String(raw.checkpointName) : null,
     clockInDistanceMeters:
-      raw.clockInDistanceMeters != null && Number.isFinite(Number(raw.clockInDistanceMeters))
+      raw.clockInDistanceMeters != null &&
+      Number.isFinite(Number(raw.clockInDistanceMeters))
         ? Number(raw.clockInDistanceMeters)
         : null,
     clockOutDistanceMeters:
-      raw.clockOutDistanceMeters != null && Number.isFinite(Number(raw.clockOutDistanceMeters))
+      raw.clockOutDistanceMeters != null &&
+      Number.isFinite(Number(raw.clockOutDistanceMeters))
         ? Number(raw.clockOutDistanceMeters)
         : null,
     checkpointRadiusMeters:
-      raw.checkpointRadiusMeters != null && Number.isFinite(Number(raw.checkpointRadiusMeters))
+      raw.checkpointRadiusMeters != null &&
+      Number.isFinite(Number(raw.checkpointRadiusMeters))
         ? Number(raw.checkpointRadiusMeters)
         : null,
     locationStatus:
@@ -1195,7 +1226,7 @@ export async function rtdbQueryByChildEqual<T>(
           .orderByChild(childKey)
           .equalTo(value)
           .get();
-        return snap.exists() ? ((snap.val() as Record<string, T>) || {}) : {};
+        return snap.exists() ? (snap.val() as Record<string, T>) || {} : {};
       } catch (err) {
         if (err instanceof Error && err.message.includes("Index not defined")) {
           const all = await rtdbGet<Record<string, T>>(nodePath);
@@ -1306,7 +1337,7 @@ export async function rtdbQueryByChildRange<T>(
         if (hasStart) query = query.startAt(range.startAt!);
         if (hasEnd) query = query.endAt(range.endAt!);
         const snap = await query.get();
-        return snap.exists() ? ((snap.val() as Record<string, T>) || {}) : {};
+        return snap.exists() ? (snap.val() as Record<string, T>) || {} : {};
       } catch (err) {
         if (err instanceof Error && err.message.includes("Index not defined")) {
           const all = await rtdbGet<Record<string, T>>(nodePath);

@@ -84,8 +84,7 @@ export async function POST(request: NextRequest) {
       NextResponse.json(
         {
           error:
-            parsed.error.issues[0]?.message ||
-            "Data jadwal shift tidak valid.",
+            parsed.error.issues[0]?.message || "Data jadwal shift tidak valid.",
           issues: parsed.error.issues.map((i) => ({
             path: i.path.join("."),
             message: i.message,

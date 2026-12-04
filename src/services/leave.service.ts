@@ -99,7 +99,10 @@ export function findOverlappingLeaveRecord(
     if (req.status !== "pending" && req.status !== "approved") continue;
     const reqId = req.id || id;
     if (candidate.excludeId && reqId === candidate.excludeId) continue;
-    if (candidate.startDate <= req.endDate && req.startDate <= candidate.endDate) {
+    if (
+      candidate.startDate <= req.endDate &&
+      req.startDate <= candidate.endDate
+    ) {
       return { ...req, id: reqId };
     }
   }
@@ -238,7 +241,9 @@ export async function listLeaveRequests(
 
   const [rawUsers, rawLeaves, rawSchedules, rawAttendance] = await Promise.all([
     rtdbGet<Record<string, Record<string, unknown>>>("users"),
-    rtdbGet<Record<string, Record<string, LeaveRequestRecord>>>("leaveRequests"),
+    rtdbGet<Record<string, Record<string, LeaveRequestRecord>>>(
+      "leaveRequests",
+    ),
     rtdbGet<Record<string, Record<string, ShiftScheduleRecord>>>(
       "shiftSchedules",
     ),
@@ -451,7 +456,8 @@ export async function getLeaveRequestDetail(
 
   if (!canReadAny && located.courierId !== actor.id) {
     return {
-      error: "Akses ditolak. Anda hanya dapat melihat pengajuan izin milik Anda sendiri.",
+      error:
+        "Akses ditolak. Anda hanya dapat melihat pengajuan izin milik Anda sendiri.",
       status: 403,
     };
   }
@@ -492,10 +498,13 @@ export async function getLeaveRequestDetail(
 export async function cancelLeaveRequest(
   actor: SafeKurirUser,
   requestId: string,
-): Promise<{ request: LeaveRequestRecord } | { error: string; status: number }> {
+): Promise<
+  { request: LeaveRequestRecord } | { error: string; status: number }
+> {
   if (!hasPermission(actor.role, "leaves", "cancel-own")) {
     return {
-      error: "Akses ditolak. Hanya kurir pengaju yang dapat membatalkan pengajuan.",
+      error:
+        "Akses ditolak. Hanya kurir pengaju yang dapat membatalkan pengajuan.",
       status: 403,
     };
   }
@@ -559,7 +568,9 @@ export async function reviewLeaveRequest(
   actor: SafeKurirUser,
   requestId: string,
   input: LeaveDecisionInput,
-): Promise<{ request: LeaveRequestRecord } | { error: string; status: number }> {
+): Promise<
+  { request: LeaveRequestRecord } | { error: string; status: number }
+> {
   if (!hasPermission(actor.role, "leaves", "review")) {
     return {
       error: "Akses ditolak. Hanya Owner yang dapat meninjau pengajuan izin.",

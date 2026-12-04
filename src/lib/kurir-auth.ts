@@ -100,7 +100,11 @@ function getAllowedOrigins(request: NextRequest): Set<string> {
     request.headers.get("host")?.trim();
   if (host) {
     const proto =
-      request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() ||
+      request.headers
+        .get("x-forwarded-proto")
+        ?.split(",")[0]
+        ?.trim()
+        .toLowerCase() ||
       request.nextUrl.protocol.replace(":", "").toLowerCase() ||
       "http";
     origins.add(`${proto}://${host}`);

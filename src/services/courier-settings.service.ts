@@ -77,11 +77,9 @@ export function buildDefaultWorkSettings(
     shiftProfileId: raw?.shiftProfileId ?? null,
     shiftProfileName: raw?.shiftProfileName ?? null,
     workLocationProfileId:
-      raw?.workLocationProfileId ??
-      (raw?.workLocation ? null : "all-area"),
+      raw?.workLocationProfileId ?? (raw?.workLocation ? null : "all-area"),
     workLocationProfileName:
-      raw?.workLocationProfileName ??
-      (raw?.workLocation ? null : "All Area"),
+      raw?.workLocationProfileName ?? (raw?.workLocation ? null : "All Area"),
     workDays,
     defaultStartTime,
     defaultEndTime,
@@ -92,7 +90,8 @@ export function buildDefaultWorkSettings(
       ? Array.from(
           new Set(
             raw.checkpointAreaProfileIds.filter(
-              (id): id is string => typeof id === "string" && id.trim().length > 0,
+              (id): id is string =>
+                typeof id === "string" && id.trim().length > 0,
             ),
           ),
         )
@@ -197,10 +196,11 @@ export async function listManagedCouriers(
     total: allCouriers.length,
     active: allCouriers.filter((c) => c.active).length,
     inactive: allCouriers.filter((c) => !c.active).length,
-    withWorkLocation: allCouriers.filter((c) => Boolean(c.settings.workLocation))
-      .length,
-    withCheckpoints: allCouriers.filter(
-      (c) => c.settings.checkpoints.some((cp) => cp.active),
+    withWorkLocation: allCouriers.filter((c) =>
+      Boolean(c.settings.workLocation),
+    ).length,
+    withCheckpoints: allCouriers.filter((c) =>
+      c.settings.checkpoints.some((cp) => cp.active),
     ).length,
   };
 
@@ -259,8 +259,7 @@ export async function createManagedCourier(
   actor: SafeKurirUser,
   input: CreateCourierInput,
 ): Promise<
-  | { courier: ManagedCourierAccount }
-  | { error: string; status: number }
+  { courier: ManagedCourierAccount } | { error: string; status: number }
 > {
   if (!hasPermission(actor.role, "couriers", "manage")) {
     return {
@@ -319,7 +318,9 @@ export async function createManagedCourier(
     input.name?.trim() ||
     username;
   const vehicle = (input.vehicle || "").trim();
-  const vehiclePlate = vehicle ? input.vehiclePlate?.trim().toUpperCase() || null : null;
+  const vehiclePlate = vehicle
+    ? input.vehiclePlate?.trim().toUpperCase() || null
+    : null;
 
   const newUser: KurirUser = {
     id,
@@ -334,7 +335,8 @@ export async function createManagedCourier(
     phone: normalizedPhone,
     role: targetRole,
     peran: targetRole,
-    position: targetRole === "administrator" ? "Administrator" : "Kurir Pengiriman",
+    position:
+      targetRole === "administrator" ? "Administrator" : "Kurir Pengiriman",
     joinDate: nowIso.slice(0, 10),
     status: "Aktif",
     statusAktif: true,
@@ -397,15 +399,20 @@ export async function createManagedCourier(
       input.workDays && input.workDays.length > 0
         ? [...new Set(input.workDays)].sort((a, b) => a - b)
         : DEFAULT_WORK_DAYS,
-    defaultStartTime:
-      input.defaultStartTime || DEFAULT_SHIFT_RULES.startTime,
+    defaultStartTime: input.defaultStartTime || DEFAULT_SHIFT_RULES.startTime,
     defaultEndTime: input.defaultEndTime || DEFAULT_SHIFT_RULES.endTime,
     lateToleranceMinutes:
       input.lateToleranceMinutes ?? DEFAULT_SHIFT_RULES.lateToleranceMinutes,
     workLocation: initialWorkLocation,
     checkpoints,
     checkpointAreaProfileIds: Array.isArray(input.checkpointAreaProfileIds)
-      ? Array.from(new Set(input.checkpointAreaProfileIds.map((id) => id.trim()).filter(Boolean)))
+      ? Array.from(
+          new Set(
+            input.checkpointAreaProfileIds
+              .map((id) => id.trim())
+              .filter(Boolean),
+          ),
+        )
       : [],
     updatedBy: actor.id,
     updatedAt: nowIso,
@@ -497,7 +504,8 @@ export async function updateManagedCourierSettings(
     };
   }
 
-  const nextStartTime = input.defaultStartTime ?? currentSettings.defaultStartTime;
+  const nextStartTime =
+    input.defaultStartTime ?? currentSettings.defaultStartTime;
   const nextEndTime = input.defaultEndTime ?? currentSettings.defaultEndTime;
   if (nextStartTime >= nextEndTime) {
     return {
@@ -564,11 +572,11 @@ export async function updateManagedCourierSettings(
     shiftProfileId:
       input.shiftProfileId !== undefined
         ? input.shiftProfileId
-        : currentSettings.shiftProfileId ?? null,
+        : (currentSettings.shiftProfileId ?? null),
     shiftProfileName:
       input.shiftProfileName !== undefined
         ? input.shiftProfileName
-        : currentSettings.shiftProfileName ?? null,
+        : (currentSettings.shiftProfileName ?? null),
     workLocationProfileId: nextWorkLocationProfileId,
     workLocationProfileName: nextWorkLocationProfileName,
     workDays:
@@ -587,10 +595,12 @@ export async function updateManagedCourierSettings(
       input.checkpointAreaProfileIds !== undefined
         ? Array.from(
             new Set(
-              input.checkpointAreaProfileIds.map((id) => id.trim()).filter(Boolean),
+              input.checkpointAreaProfileIds
+                .map((id) => id.trim())
+                .filter(Boolean),
             ),
           )
-        : currentSettings.checkpointAreaProfileIds ?? [],
+        : (currentSettings.checkpointAreaProfileIds ?? []),
     updatedBy: actor.id,
     updatedAt: nowIso,
   };
@@ -649,7 +659,8 @@ export async function updateManagedCourierStatus(
 > {
   if (!hasPermission(actor.role, "couriers", "manage")) {
     return {
-      error: "Akses ditolak. Hanya Owner yang dapat mengubah status akun kurir.",
+      error:
+        "Akses ditolak. Hanya Owner yang dapat mengubah status akun kurir.",
       status: 403,
     };
   }
@@ -668,7 +679,8 @@ export async function updateManagedCourierStatus(
   const existingUser = normalizeUser(rawUser, courierId);
   if (existingUser.role !== "kurir") {
     return {
-      error: "Tidak dapat mengubah status aktif akun non-kurir melalui endpoint ini.",
+      error:
+        "Tidak dapat mengubah status aktif akun non-kurir melalui endpoint ini.",
       status: 400,
     };
   }
@@ -870,7 +882,7 @@ export async function updateManagedCourierProfile(
   const nextInvoicingRate =
     input.invoicingRate !== undefined
       ? input.invoicingRate
-      : existingUser.invoicingRate ?? null;
+      : (existingUser.invoicingRate ?? null);
   const nextName = input.name?.trim() || existingUser.name;
   const nextRole = input.role ?? existingUser.role;
   const nextVehicle =
@@ -879,7 +891,7 @@ export async function updateManagedCourierProfile(
     nextVehicle && nextVehicle !== "-"
       ? input.vehiclePlate !== undefined
         ? input.vehiclePlate?.trim().toUpperCase() || null
-        : existingUser.vehiclePlate ?? null
+        : (existingUser.vehiclePlate ?? null)
       : null;
 
   const updatedUser: KurirUser = {
@@ -898,15 +910,17 @@ export async function updateManagedCourierProfile(
     vehicle: nextVehicle,
     vehiclePlate: nextVehiclePlate,
     address:
-      input.address !== undefined ? input.address : existingUser.address ?? null,
+      input.address !== undefined
+        ? input.address
+        : (existingUser.address ?? null),
     birthDate:
       input.birthDate !== undefined
         ? input.birthDate
-        : existingUser.birthDate ?? null,
+        : (existingUser.birthDate ?? null),
     emergencyContact:
       input.emergencyContact !== undefined
         ? input.emergencyContact
-        : existingUser.emergencyContact ?? null,
+        : (existingUser.emergencyContact ?? null),
     position:
       input.position?.trim() ||
       (nextRole === "administrator" ? "Administrator" : existingUser.position),

@@ -56,7 +56,8 @@ export async function GET(request: NextRequest) {
     const status = r.locationStatus ?? "unconfigured";
     if (status === "valid") summary.valid += 1;
     else if (status === "outside_radius") summary.outsideRadius += 1;
-    else if (status === "location_unavailable") summary.locationUnavailable += 1;
+    else if (status === "location_unavailable")
+      summary.locationUnavailable += 1;
     else summary.unconfigured += 1;
   }
 

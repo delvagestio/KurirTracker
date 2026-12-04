@@ -128,7 +128,8 @@ export function CourierAttendanceHistoryView({
   const counts = useMemo(
     () => ({
       all: dateScopedRecords.length,
-      on_time: dateScopedRecords.filter((r) => r.slaStatus === "on_time").length,
+      on_time: dateScopedRecords.filter((r) => r.slaStatus === "on_time")
+        .length,
       late: dateScopedRecords.filter((r) => r.slaStatus === "late").length,
     }),
     [dateScopedRecords],

@@ -97,10 +97,7 @@ export interface SessionRecord {
 export type SlaStatus = "on_time" | "late";
 
 export type LocationVerificationStatus =
-  | "valid"
-  | "outside_radius"
-  | "location_unavailable"
-  | "unconfigured";
+  "valid" | "outside_radius" | "location_unavailable" | "unconfigured";
 
 export type AttendanceType = "clock_in" | "clock_out";
 
@@ -170,19 +167,12 @@ export interface AttendanceRecord {
   clockOutDistanceMeters?: number | null;
   checkpointRadiusMeters?: number | null;
   locationStatus?:
-    | "valid"
-    | "outside_radius"
-    | "location_unavailable"
-    | "unconfigured";
+    "valid" | "outside_radius" | "location_unavailable" | "unconfigured";
   clockOutCheckpointId?: string | null;
   clockOutCheckpointName?: string | null;
   clockOutCheckpointRadiusMeters?: number | null;
   clockOutLocationStatus?:
-    | "valid"
-    | "outside_radius"
-    | "location_unavailable"
-    | "unconfigured"
-    | null;
+    "valid" | "outside_radius" | "location_unavailable" | "unconfigured" | null;
   locationNote?: string | null;
   matchedScheduleId?: string | null;
   isUnscheduled?: boolean;
@@ -282,10 +272,7 @@ export interface ShiftScheduleRecord {
 
 export type LeaveRequestType = "izin" | "cuti" | "sakit";
 export type LeaveRequestStatus =
-  | "pending"
-  | "approved"
-  | "rejected"
-  | "cancelled";
+  "pending" | "approved" | "rejected" | "cancelled";
 
 /**
  * Pengajuan izin/cuti pada `leaveRequests/{courierId}/{requestId}`.

@@ -14,12 +14,10 @@ delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
 const authService = await import("../src/services/auth.service.ts");
-const courierService = await import(
-  "../src/services/courier-settings.service.ts"
-);
-const shiftProfileService = await import(
-  "../src/services/shift-profile.service.ts"
-);
+const courierService =
+  await import("../src/services/courier-settings.service.ts");
+const shiftProfileService =
+  await import("../src/services/shift-profile.service.ts");
 const scheduleService = await import("../src/services/schedule.service.ts");
 const { seedTestRtdb } = await import("./fixtures/seed-rtdb.mjs");
 
@@ -110,14 +108,18 @@ test("owner manages courier CRUD (add, edit profile, deactivate, delete) and geo
   assert.equal("error" in courierDeniedEdit, true);
   assert.equal(courierDeniedEdit.status, 403);
 
-  const edited = await courierService.updateManagedCourierProfile(owner, newId, {
-    employeeId: "KTR-8899",
-    name: "Andi Wijaya Updated",
-    email: "andi.updated@kurir.local",
-    phone: "081234569992",
-    area: "Jakarta Barat",
-    dailyRate: 175000,
-  });
+  const edited = await courierService.updateManagedCourierProfile(
+    owner,
+    newId,
+    {
+      employeeId: "KTR-8899",
+      name: "Andi Wijaya Updated",
+      email: "andi.updated@kurir.local",
+      phone: "081234569992",
+      area: "Jakarta Barat",
+      dailyRate: 175000,
+    },
+  );
   assert.equal("courier" in edited, true);
   assert.equal(edited.courier.employeeId, "KTR-8899");
   assert.equal(edited.courier.name, "Andi Wijaya Updated");

@@ -243,10 +243,7 @@ export function ExportReportView({
   }
 
   return (
-    <div
-      data-testid="export-report-view"
-      className="flex flex-col w-full pb-8"
-    >
+    <div data-testid="export-report-view" className="flex flex-col w-full pb-8">
       {/* Uniform Teal Hero Back-Header (Hidden on Print) */}
       <section className="relative overflow-hidden bg-gradient-to-br from-teal-950 via-primary-container to-teal-700 text-white safe-top pb-10 rounded-b-[28px] shadow-md no-print">
         <div className="relative z-10 px-4 flex items-center justify-between gap-3">
@@ -290,9 +287,7 @@ export function ExportReportView({
               <p className="font-mono font-bold text-slate-900">
                 {invoiceNumber || "INV-DRAFT"}
               </p>
-              <p className="text-slate-600">
-                Terbit: {formatDateId(todayStr)}
-              </p>
+              <p className="text-slate-600">Terbit: {formatDateId(todayStr)}</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4 pt-2 text-xs">
@@ -523,7 +518,9 @@ export function ExportReportView({
                 id="export-activity"
                 value={activity}
                 onChange={(e) =>
-                  setActivity(e.target.value as "all" | "clock_in" | "clock_out")
+                  setActivity(
+                    e.target.value as "all" | "clock_in" | "clock_out",
+                  )
                 }
                 className="w-full h-10 px-2.5 rounded-xl bg-surface-container-low border border-surface-variant text-xs font-semibold text-on-surface"
               >
@@ -761,7 +758,10 @@ export function ExportReportView({
                               ) : (
                                 <>
                                   <span className="font-bold text-on-surface block">
-                                    +{formatDistanceMeters(leg.distanceFromPrevMeters)}
+                                    +
+                                    {formatDistanceMeters(
+                                      leg.distanceFromPrevMeters,
+                                    )}
                                   </span>
                                   <span className="text-secondary">
                                     {leg.distanceMethod === "road"

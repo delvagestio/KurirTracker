@@ -48,7 +48,8 @@ function normalizeProfile(
 export async function listCheckpointAreaProfiles(
   actor: SafeKurirUser,
 ): Promise<
-  { profiles: CheckpointAreaProfileRecord[] } | { error: string; status: number }
+  | { profiles: CheckpointAreaProfileRecord[] }
+  | { error: string; status: number }
 > {
   if (!actor || !actor.id) {
     return { error: "Sesi pengguna tidak valid.", status: 401 };
@@ -60,14 +61,13 @@ export async function listCheckpointAreaProfiles(
   );
 
   const customProfiles = Object.values(raw || {})
-    .filter(
-      (item): item is CheckpointAreaProfileRecord =>
-        Boolean(
-          item &&
-            typeof item === "object" &&
-            item.id &&
-            item.id !== ALL_AREA_CHECKPOINT_PROFILE_ID,
-        ),
+    .filter((item): item is CheckpointAreaProfileRecord =>
+      Boolean(
+        item &&
+        typeof item === "object" &&
+        item.id &&
+        item.id !== ALL_AREA_CHECKPOINT_PROFILE_ID,
+      ),
     )
     .map(normalizeProfile)
     .sort((a, b) => a.name.localeCompare(b.name, "id"));
@@ -173,7 +173,9 @@ export async function updateCheckpointAreaProfile(
   }
 
   const nextIsAllArea =
-    input.isAllArea !== undefined ? input.isAllArea : Boolean(existing.isAllArea);
+    input.isAllArea !== undefined
+      ? input.isAllArea
+      : Boolean(existing.isAllArea);
   const nextLat = nextIsAllArea
     ? null
     : input.lat !== undefined

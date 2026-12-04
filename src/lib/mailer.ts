@@ -79,7 +79,8 @@ export async function sendPasswordResetEmail(
   const resendKey = process.env.RESEND_API_KEY?.trim();
   const webhookUrl = process.env.MAIL_WEBHOOK_URL?.trim();
   const fromAddress =
-    process.env.MAIL_FROM?.trim() || "KurirTracker <no-reply@kurirtracker.local>";
+    process.env.MAIL_FROM?.trim() ||
+    "KurirTracker <no-reply@kurirtracker.local>";
 
   const { subject, text, html } = buildResetEmailContent(input);
 
@@ -112,7 +113,8 @@ export async function sendPasswordResetEmail(
       return {
         sent: false,
         provider: "resend",
-        error: err instanceof Error ? err.message : "Gagal menghubungi Resend API.",
+        error:
+          err instanceof Error ? err.message : "Gagal menghubungi Resend API.",
       };
     }
   }
@@ -124,7 +126,9 @@ export async function sendPasswordResetEmail(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(webhookSecret ? { Authorization: `Bearer ${webhookSecret}` } : {}),
+          ...(webhookSecret
+            ? { Authorization: `Bearer ${webhookSecret}` }
+            : {}),
         },
         body: JSON.stringify({
           to: input.to,
@@ -148,7 +152,10 @@ export async function sendPasswordResetEmail(
       return {
         sent: false,
         provider: "webhook",
-        error: err instanceof Error ? err.message : "Gagal menghubungi mail webhook.",
+        error:
+          err instanceof Error
+            ? err.message
+            : "Gagal menghubungi mail webhook.",
       };
     }
   }

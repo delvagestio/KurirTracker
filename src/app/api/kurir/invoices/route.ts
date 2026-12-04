@@ -47,9 +47,7 @@ export async function POST(request: NextRequest) {
     return withPrivateNoStore(
       NextResponse.json(
         {
-          error:
-            parsed.error.issues[0]?.message ||
-            "Data invoice tidak valid.",
+          error: parsed.error.issues[0]?.message || "Data invoice tidak valid.",
           issues: parsed.error.issues.map((i) => ({
             path: i.path.join("."),
             message: i.message,

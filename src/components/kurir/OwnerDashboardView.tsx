@@ -82,7 +82,10 @@ export function OwnerDashboardView({
   } | null>(null);
   const [expandedRecordId, setExpandedRecordId] = useState<string | null>(null);
   const [photoDetailCache, setPhotoDetailCache] = useState<
-    Record<string, { clockInPhoto?: string | null; clockOutPhoto?: string | null }>
+    Record<
+      string,
+      { clockInPhoto?: string | null; clockOutPhoto?: string | null }
+    >
   >({});
   const [photoModal, setPhotoModal] = useState<{
     open: boolean;
@@ -195,14 +198,16 @@ export function OwnerDashboardView({
   const activeTodayCount = couriers.filter((c) =>
     Boolean(
       c.activeShift &&
-        c.activeShift.status === "working" &&
-        c.activeShift.clockInAt &&
-        c.activeShift.date === todayStr,
+      c.activeShift.status === "working" &&
+      c.activeShift.clockInAt &&
+      c.activeShift.date === todayStr,
     ),
   ).length;
 
   const sourceRecords =
-    !isDefaultToday && rangeCache?.key === rangeKey ? rangeCache.records : records;
+    !isDefaultToday && rangeCache?.key === rangeKey
+      ? rangeCache.records
+      : records;
 
   const filtered = sourceRecords.filter((r) => {
     if (selectedCourier !== "all" && r.userId !== selectedCourier) return false;
@@ -314,18 +319,18 @@ export function OwnerDashboardView({
                   const shift = c.activeShift;
                   const isWorking = Boolean(
                     shift &&
-                      shift.status === "working" &&
-                      shift.clockInAt &&
-                      shift.date === todayStr,
+                    shift.status === "working" &&
+                    shift.clockInAt &&
+                    shift.date === todayStr,
                   );
                   const isCompletedToday = Boolean(
                     shift &&
-                      shift.status === "completed" &&
-                      shift.clockInAt &&
-                      isShiftOnWibDate(
-                        { date: shift.date, clockOutAt: shift.clockOutAt },
-                        todayStr,
-                      ),
+                    shift.status === "completed" &&
+                    shift.clockInAt &&
+                    isShiftOnWibDate(
+                      { date: shift.date, clockOutAt: shift.clockOutAt },
+                      todayStr,
+                    ),
                   );
                   return (
                     <div
@@ -454,10 +459,7 @@ export function OwnerDashboardView({
 
       {/* 3. Aktivitas Kurir */}
       <div className="px-4 pt-4 space-y-3">
-        <section
-          data-testid="owner-activity-section"
-          className="space-y-3"
-        >
+        <section data-testid="owner-activity-section" className="space-y-3">
           <div className="flex items-center justify-between px-0.5">
             <h2 className="font-headline font-bold text-sm text-on-surface">
               Aktivitas Kurir ({filtered.length})
@@ -563,7 +565,9 @@ export function OwnerDashboardView({
                     <div className="flex items-center gap-2.5 min-w-0">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={rec.avatarUrl || rec.clockInPhoto || "/logo-icon.png"}
+                        src={
+                          rec.avatarUrl || rec.clockInPhoto || "/logo-icon.png"
+                        }
                         alt={rec.courierName}
                         className="w-10 h-10 rounded-xl object-cover bg-surface-container shrink-0 border border-surface-variant/60"
                       />
@@ -714,9 +718,7 @@ export function OwnerDashboardView({
         subtitle={photoModal.subtitle}
         loading={photoModal.loading}
         error={photoModal.error}
-        onClose={() =>
-          setPhotoModal((prev) => ({ ...prev, open: false }))
-        }
+        onClose={() => setPhotoModal((prev) => ({ ...prev, open: false }))}
       />
     </div>
   );

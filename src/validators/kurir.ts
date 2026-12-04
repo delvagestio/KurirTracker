@@ -85,7 +85,13 @@ export const attendanceQuerySchema = z
       .optional(),
     activity: z.enum(["all", "clock_in", "clock_out"]).optional(),
     locationStatus: z
-      .enum(["all", "valid", "outside_radius", "location_unavailable", "unconfigured"])
+      .enum([
+        "all",
+        "valid",
+        "outside_radius",
+        "location_unavailable",
+        "unconfigured",
+      ])
       .optional(),
     includePhotos: z.enum(["true", "false"]).optional(),
   })
@@ -208,8 +214,7 @@ export const myScheduleQuerySchema = z
       (!d.startDate && !d.endDate) ||
       Boolean(d.startDate && d.endDate && d.startDate <= d.endDate),
     {
-      message:
-        "Tanggal akhir harus lebih besar atau sama dengan tanggal awal.",
+      message: "Tanggal akhir harus lebih besar atau sama dengan tanggal awal.",
       path: ["endDate"],
     },
   );
@@ -230,7 +235,8 @@ export const leaveDecisionSchema = z
   .refine(
     (data) =>
       data.decision !== "rejected" ||
-      (typeof data.reviewNote === "string" && data.reviewNote.trim().length >= 3),
+      (typeof data.reviewNote === "string" &&
+        data.reviewNote.trim().length >= 3),
     {
       message: "Catatan/alasan penolakan wajib diisi minimal 3 karakter.",
       path: ["reviewNote"],
@@ -239,17 +245,29 @@ export const leaveDecisionSchema = z
 
 export const courierWorkLocationSchema = z
   .object({
-    name: z.string().trim().min(2, "Nama lokasi kerja minimal 2 karakter.").max(120),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama lokasi kerja minimal 2 karakter.")
+      .max(120),
     lat: z.number().min(-90).max(90),
     lng: z.number().min(-180).max(180),
-    radiusMeters: z.number().int().min(20, "Radius minimal 20 meter.").max(5000, "Radius maksimal 5000 meter."),
+    radiusMeters: z
+      .number()
+      .int()
+      .min(20, "Radius minimal 20 meter.")
+      .max(5000, "Radius maksimal 5000 meter."),
   })
   .strict();
 
 export const courierCheckpointSchema = z
   .object({
     id: z.string().trim().min(1).max(64).optional(),
-    name: z.string().trim().min(2, "Nama checkpoint minimal 2 karakter.").max(120),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama checkpoint minimal 2 karakter.")
+      .max(120),
     lat: z.number().min(-90).max(90),
     lng: z.number().min(-180).max(180),
     radiusMeters: z.number().int().min(20).max(5000),
@@ -260,10 +278,25 @@ export const courierCheckpointSchema = z
 
 export const createCourierSchema = z
   .object({
-    name: z.string().trim().min(2, "Nama kurir minimal 2 karakter.").max(120).optional(),
-    firstName: z.string().trim().min(1, "Nama depan wajib diisi.").max(60).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama kurir minimal 2 karakter.")
+      .max(120)
+      .optional(),
+    firstName: z
+      .string()
+      .trim()
+      .min(1, "Nama depan wajib diisi.")
+      .max(60)
+      .optional(),
     middleName: z.string().trim().max(60).optional().nullable(),
-    lastName: z.string().trim().min(1, "Nama belakang wajib diisi.").max(60).optional(),
+    lastName: z
+      .string()
+      .trim()
+      .min(1, "Nama belakang wajib diisi.")
+      .max(60)
+      .optional(),
     username: z
       .string()
       .trim()
@@ -276,9 +309,18 @@ export const createCourierSchema = z
       .optional(),
     email: z.string().trim().email("Format email tidak valid.").max(160),
     phone: z.string().trim().min(8, "Nomor HP minimal 8 digit.").max(24),
-    employeeId: z.string().trim().min(2, "ID Karyawan minimal 2 karakter.").max(32).optional(),
+    employeeId: z
+      .string()
+      .trim()
+      .min(2, "ID Karyawan minimal 2 karakter.")
+      .max(32)
+      .optional(),
     role: z.enum(["kurir", "administrator"]).optional().default("kurir"),
-    area: z.string().trim().min(2, "Area operasional minimal 2 karakter.").max(120),
+    area: z
+      .string()
+      .trim()
+      .min(2, "Area operasional minimal 2 karakter.")
+      .max(120),
     birthDate: z
       .string()
       .regex(DATE_YMD_REGEX, "Format tanggal lahir harus YYYY-MM-DD.")
@@ -298,15 +340,33 @@ export const createCourierSchema = z
       .optional()
       .nullable(),
     dailyRate: z.number().int().min(0).max(10_000_000).optional(),
-    invoicingRate: z.number().int().min(0).max(10_000_000).optional().nullable(),
+    invoicingRate: z
+      .number()
+      .int()
+      .min(0)
+      .max(10_000_000)
+      .optional()
+      .nullable(),
     temporaryPassword: z
       .string()
       .min(6, "Kata sandi sementara minimal 6 karakter.")
       .max(128),
     workDays: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
-    defaultStartTime: z.string().regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM.").optional(),
-    defaultEndTime: z.string().regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM.").optional(),
-    lateToleranceMinutes: z.number().int().min(0).max(180).optional().nullable(),
+    defaultStartTime: z
+      .string()
+      .regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM.")
+      .optional(),
+    defaultEndTime: z
+      .string()
+      .regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM.")
+      .optional(),
+    lateToleranceMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(180)
+      .optional()
+      .nullable(),
     workLocationProfileId: z.string().trim().max(64).optional().nullable(),
     workLocationProfileName: z.string().trim().max(120).optional().nullable(),
     workLocation: courierWorkLocationSchema.optional().nullable(),
@@ -318,7 +378,9 @@ export const createCourierSchema = z
   .strict()
   .refine(
     (d) =>
-      !d.defaultStartTime || !d.defaultEndTime || d.defaultStartTime < d.defaultEndTime,
+      !d.defaultStartTime ||
+      !d.defaultEndTime ||
+      d.defaultStartTime < d.defaultEndTime,
     {
       message: "Jam selesai harus lebih besar dari jam mulai.",
       path: ["defaultEndTime"],
@@ -336,10 +398,26 @@ export const updateCourierSettingsSchema = z
     shiftProfileName: z.string().trim().max(120).optional().nullable(),
     workLocationProfileId: z.string().trim().max(64).optional().nullable(),
     workLocationProfileName: z.string().trim().max(120).optional().nullable(),
-    workDays: z.array(z.number().int().min(0).max(6)).min(1, "Minimal pilih 1 hari kerja.").max(7).optional(),
-    defaultStartTime: z.string().regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM.").optional(),
-    defaultEndTime: z.string().regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM.").optional(),
-    lateToleranceMinutes: z.number().int().min(0).max(180).optional().nullable(),
+    workDays: z
+      .array(z.number().int().min(0).max(6))
+      .min(1, "Minimal pilih 1 hari kerja.")
+      .max(7)
+      .optional(),
+    defaultStartTime: z
+      .string()
+      .regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM.")
+      .optional(),
+    defaultEndTime: z
+      .string()
+      .regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM.")
+      .optional(),
+    lateToleranceMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(180)
+      .optional()
+      .nullable(),
     workLocation: courierWorkLocationSchema.optional().nullable(),
     checkpoints: z.array(courierCheckpointSchema).max(15).optional(),
     checkpointAreaProfileIds: z
@@ -352,7 +430,9 @@ export const updateCourierSettingsSchema = z
   })
   .refine(
     (d) =>
-      !d.defaultStartTime || !d.defaultEndTime || d.defaultStartTime < d.defaultEndTime,
+      !d.defaultStartTime ||
+      !d.defaultEndTime ||
+      d.defaultStartTime < d.defaultEndTime,
     {
       message: "Jam selesai harus lebih besar dari jam mulai.",
       path: ["defaultEndTime"],
@@ -371,7 +451,12 @@ export const updateManagedCourierProfileSchema = z
         "ID Karyawan hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.",
       )
       .optional(),
-    name: z.string().trim().min(2, "Nama minimal 2 karakter.").max(120).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama minimal 2 karakter.")
+      .max(120)
+      .optional(),
     username: z
       .string()
       .trim()
@@ -382,10 +467,25 @@ export const updateManagedCourierProfileSchema = z
         "Username hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.",
       )
       .optional(),
-    email: z.string().trim().email("Format email tidak valid.").max(160).optional(),
-    phone: z.string().trim().min(8, "Nomor HP minimal 8 digit.").max(24).optional(),
+    email: z
+      .string()
+      .trim()
+      .email("Format email tidak valid.")
+      .max(160)
+      .optional(),
+    phone: z
+      .string()
+      .trim()
+      .min(8, "Nomor HP minimal 8 digit.")
+      .max(24)
+      .optional(),
     role: z.enum(["kurir", "administrator"]).optional(),
-    area: z.string().trim().min(2, "Area operasional minimal 2 karakter.").max(120).optional(),
+    area: z
+      .string()
+      .trim()
+      .min(2, "Area operasional minimal 2 karakter.")
+      .max(120)
+      .optional(),
     birthDate: z
       .string()
       .regex(DATE_YMD_REGEX, "Format tanggal lahir harus YYYY-MM-DD.")
@@ -406,7 +506,13 @@ export const updateManagedCourierProfileSchema = z
       .nullable(),
     position: z.string().trim().min(2).max(120).optional(),
     dailyRate: z.number().int().min(0).max(10_000_000).optional(),
-    invoicingRate: z.number().int().min(0).max(10_000_000).optional().nullable(),
+    invoicingRate: z
+      .number()
+      .int()
+      .min(0)
+      .max(10_000_000)
+      .optional()
+      .nullable(),
   })
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), {
@@ -441,9 +547,17 @@ export const shiftLocationRuleSchema = z
 
 export const createShiftProfileSchema = z
   .object({
-    name: z.string().trim().min(2, "Nama profil shift minimal 2 karakter.").max(120),
-    startTime: z.string().regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM."),
-    endTime: z.string().regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM."),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama profil shift minimal 2 karakter.")
+      .max(120),
+    startTime: z
+      .string()
+      .regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM."),
+    endTime: z
+      .string()
+      .regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM."),
     toleranceMinutes: z.number().int().min(0).max(180).default(15),
     workDays: z
       .array(z.number().int().min(0).max(6))
@@ -462,9 +576,20 @@ export const createShiftProfileSchema = z
 
 export const updateShiftProfileSchema = z
   .object({
-    name: z.string().trim().min(2, "Nama profil shift minimal 2 karakter.").max(120).optional(),
-    startTime: z.string().regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM.").optional(),
-    endTime: z.string().regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM.").optional(),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama profil shift minimal 2 karakter.")
+      .max(120)
+      .optional(),
+    startTime: z
+      .string()
+      .regex(TIME_HHMM_REGEX, "Format jam mulai harus HH:MM.")
+      .optional(),
+    endTime: z
+      .string()
+      .regex(TIME_HHMM_REGEX, "Format jam selesai harus HH:MM.")
+      .optional(),
     toleranceMinutes: z.number().int().min(0).max(180).optional(),
     workDays: z
       .array(z.number().int().min(0).max(6))
@@ -479,13 +604,10 @@ export const updateShiftProfileSchema = z
   .refine((d) => Object.values(d).some((v) => v !== undefined), {
     message: "Minimal satu field profil shift harus diisi.",
   })
-  .refine(
-    (d) => !d.startTime || !d.endTime || d.startTime < d.endTime,
-    {
-      message: "Jam selesai shift harus lebih besar dari jam mulai shift.",
-      path: ["endTime"],
-    },
-  );
+  .refine((d) => !d.startTime || !d.endTime || d.startTime < d.endTime, {
+    message: "Jam selesai shift harus lebih besar dari jam mulai shift.",
+    path: ["endTime"],
+  });
 
 export const updateCourierStatusSchema = z
   .object({
@@ -526,10 +648,25 @@ export const resetPasswordSchema = z
 
 export const registerCourierSchema = z
   .object({
-    name: z.string().trim().min(2, "Nama lengkap minimal 2 karakter.").max(120).optional(),
-    firstName: z.string().trim().min(1, "Nama depan wajib diisi.").max(60).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama lengkap minimal 2 karakter.")
+      .max(120)
+      .optional(),
+    firstName: z
+      .string()
+      .trim()
+      .min(1, "Nama depan wajib diisi.")
+      .max(60)
+      .optional(),
     middleName: z.string().trim().max(60).optional().nullable(),
-    lastName: z.string().trim().min(1, "Nama belakang wajib diisi.").max(60).optional(),
+    lastName: z
+      .string()
+      .trim()
+      .min(1, "Nama belakang wajib diisi.")
+      .max(60)
+      .optional(),
     username: z
       .string()
       .trim()
@@ -560,10 +697,7 @@ export const registerCourierSchema = z
       .strict()
       .optional()
       .nullable(),
-    password: z
-      .string()
-      .min(6, "Kata sandi minimal 6 karakter.")
-      .max(128),
+    password: z.string().min(6, "Kata sandi minimal 6 karakter.").max(128),
   })
   .strict()
   .superRefine((d, ctx) => {
@@ -588,7 +722,12 @@ export const registerCourierSchema = z
 
 export const updateProfileSchema = z
   .object({
-    name: z.string().trim().min(2, "Nama minimal 2 karakter.").max(120).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Nama minimal 2 karakter.")
+      .max(120)
+      .optional(),
     username: z
       .string()
       .trim()
@@ -600,8 +739,18 @@ export const updateProfileSchema = z
       )
       .nullable()
       .optional(),
-    email: z.string().trim().email("Format email tidak valid.").max(160).optional(),
-    phone: z.string().trim().min(8, "Nomor HP minimal 8 digit.").max(24).optional(),
+    email: z
+      .string()
+      .trim()
+      .email("Format email tidak valid.")
+      .max(160)
+      .optional(),
+    phone: z
+      .string()
+      .trim()
+      .min(8, "Nomor HP minimal 8 digit.")
+      .max(24)
+      .optional(),
     vehicle: z
       .union([z.literal(""), z.enum(VEHICLE_VALUES), z.string().trim().max(80)])
       .optional(),
@@ -639,7 +788,12 @@ export const updateProfileSchema = z
   })
   .superRefine((d, ctx) => {
     const veh = (d.vehicle || "").trim();
-    if (veh && veh !== "-" && d.vehiclePlate !== undefined && !(d.vehiclePlate || "").trim()) {
+    if (
+      veh &&
+      veh !== "-" &&
+      d.vehiclePlate !== undefined &&
+      !(d.vehiclePlate || "").trim()
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["vehiclePlate"],
@@ -678,14 +832,20 @@ export type ShiftScheduleUpdateInput = z.infer<
 export type LeaveRequestCreateInput = z.infer<typeof leaveRequestCreateSchema>;
 export type LeaveDecisionInput = z.infer<typeof leaveDecisionSchema>;
 export type CreateCourierInput = z.infer<typeof createCourierSchema>;
-export type UpdateCourierSettingsInput = z.infer<typeof updateCourierSettingsSchema>;
+export type UpdateCourierSettingsInput = z.infer<
+  typeof updateCourierSettingsSchema
+>;
 export type UpdateManagedCourierProfileInput = z.infer<
   typeof updateManagedCourierProfileSchema
 >;
 export type CreateShiftProfileInput = z.infer<typeof createShiftProfileSchema>;
 export type UpdateShiftProfileInput = z.infer<typeof updateShiftProfileSchema>;
-export type UpdateCourierStatusInput = z.infer<typeof updateCourierStatusSchema>;
-export type ResetCourierPasswordInput = z.infer<typeof resetCourierPasswordSchema>;
+export type UpdateCourierStatusInput = z.infer<
+  typeof updateCourierStatusSchema
+>;
+export type ResetCourierPasswordInput = z.infer<
+  typeof resetCourierPasswordSchema
+>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type RegisterCourierInput = z.infer<typeof registerCourierSchema>;
@@ -725,11 +885,23 @@ export const checkpointScanSchema = z
 
 export const createInvoiceSchema = z
   .object({
-    invoiceNumber: z.string().trim().min(3, "Nomor invoice minimal 3 karakter.").max(64),
-    clientName: z.string().trim().min(2, "Nama perusahaan klien minimal 2 karakter.").max(160),
+    invoiceNumber: z
+      .string()
+      .trim()
+      .min(3, "Nomor invoice minimal 3 karakter.")
+      .max(64),
+    clientName: z
+      .string()
+      .trim()
+      .min(2, "Nama perusahaan klien minimal 2 karakter.")
+      .max(160),
     clientAddress: z.string().trim().max(300).optional().nullable(),
-    startDate: z.string().regex(DATE_YMD_REGEX, "Format tanggal awal harus YYYY-MM-DD."),
-    endDate: z.string().regex(DATE_YMD_REGEX, "Format tanggal akhir harus YYYY-MM-DD."),
+    startDate: z
+      .string()
+      .regex(DATE_YMD_REGEX, "Format tanggal awal harus YYYY-MM-DD."),
+    endDate: z
+      .string()
+      .regex(DATE_YMD_REGEX, "Format tanggal akhir harus YYYY-MM-DD."),
     courierId: z.string().trim().min(1).max(64).default("all"),
     notes: z.string().trim().max(500).optional().nullable(),
   })

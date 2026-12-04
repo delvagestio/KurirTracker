@@ -14,9 +14,8 @@ delete process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 
 const rtdb = await import("../src/lib/firebase-rtdb.ts");
 const locVerify = await import("../src/lib/location-verification.ts");
-const courierService = await import(
-  "../src/services/courier-settings.service.ts"
-);
+const courierService =
+  await import("../src/services/courier-settings.service.ts");
 const kurirService = await import("../src/services/kurir.service.ts");
 
 const SAMPLE_PHOTO =
@@ -47,7 +46,9 @@ test("verifyAttendanceLocation computes valid, outside_radius, location_unavaila
   });
   assert.equal(valid.locationStatus, "valid");
   assert.equal(valid.checkpointId, "cp-1");
-  assert.ok(typeof valid.distanceMeters === "number" && valid.distanceMeters <= 150);
+  assert.ok(
+    typeof valid.distanceMeters === "number" && valid.distanceMeters <= 150,
+  );
 
   // Outside radius (~1.1km away)
   const outside = locVerify.verifyAttendanceLocation({
@@ -58,7 +59,9 @@ test("verifyAttendanceLocation computes valid, outside_radius, location_unavaila
     checkpoints: [checkpoint],
   });
   assert.equal(outside.locationStatus, "outside_radius");
-  assert.ok(typeof outside.distanceMeters === "number" && outside.distanceMeters > 150);
+  assert.ok(
+    typeof outside.distanceMeters === "number" && outside.distanceMeters > 150,
+  );
 
   // Inside radius with moderate indoor/Wi-Fi accuracy (200m <= 500m cap) -> valid
   const moderateIndoorGps = locVerify.verifyAttendanceLocation({

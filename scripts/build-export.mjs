@@ -16,7 +16,10 @@ function moveDirSafe(from, to) {
   try {
     renameSync(from, to);
   } catch (err) {
-    if (err && (err.code === "EPERM" || err.code === "EXDEV" || err.code === "EBUSY")) {
+    if (
+      err &&
+      (err.code === "EPERM" || err.code === "EXDEV" || err.code === "EBUSY")
+    ) {
       cpSync(from, to, { recursive: true });
       rmSync(from, { recursive: true, force: true });
       return;

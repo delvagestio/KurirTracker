@@ -124,7 +124,10 @@ export function MobileBottomSheet({
       aria-labelledby={titleId}
       data-testid={testId}
       className="kurir-sheet"
-      {...({ closedby: dismissible ? "any" : "none" } as Record<string, string>)}
+      {...({ closedby: dismissible ? "any" : "none" } as Record<
+        string,
+        string
+      >)}
     >
       <div className="w-full max-w-[430px] mx-auto bg-surface-container-lowest rounded-t-[28px] border-t border-x border-surface-variant/70 shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden">
         {/* Visual drag pill */}

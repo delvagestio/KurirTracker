@@ -16,7 +16,8 @@ import type {
 } from "@/validators/kurir";
 
 function normalizeShiftLocations(
-  rawLocations: CreateShiftProfileInput["locations"] | ShiftLocationRule[] | undefined,
+  rawLocations:
+    CreateShiftProfileInput["locations"] | ShiftLocationRule[] | undefined,
 ): ShiftLocationRule[] {
   if (!Array.isArray(rawLocations)) return [];
   return rawLocations.map((loc, idx) => ({

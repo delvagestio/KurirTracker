@@ -17,7 +17,12 @@ export interface ShiftFormValidationResult {
   conflict: WeeklyShiftItem | null;
   fieldErrors: Partial<
     Record<
-      "courierId" | "date" | "startTime" | "endTime" | "toleranceMinutes" | "note",
+      | "courierId"
+      | "date"
+      | "startTime"
+      | "endTime"
+      | "toleranceMinutes"
+      | "note",
       string
     >
   >;

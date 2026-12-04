@@ -171,7 +171,11 @@ export async function listSchedules(
       if (scopedCourierId && rec.courierId !== scopedCourierId) continue;
       shifts.push(
         toWeeklyShiftItem(
-          { ...rec, shiftId: rec.shiftId || shiftId, date: rec.date || dateKey },
+          {
+            ...rec,
+            shiftId: rec.shiftId || shiftId,
+            date: rec.date || dateKey,
+          },
           usersMap,
           defaultTolerance,
         ),
@@ -337,7 +341,11 @@ async function locateShiftById(
     if (found && typeof found === "object") {
       return {
         date: found.date || dateKey,
-        record: { ...found, shiftId: found.shiftId || shiftId, date: found.date || dateKey },
+        record: {
+          ...found,
+          shiftId: found.shiftId || shiftId,
+          date: found.date || dateKey,
+        },
       };
     }
   }
@@ -420,7 +428,9 @@ export async function updateShiftSchedule(
         ? patch.toleranceMinutes
         : located.record.toleranceMinutes,
     note:
-      patch.note !== undefined ? patch.note?.trim() || null : located.record.note,
+      patch.note !== undefined
+        ? patch.note?.trim() || null
+        : located.record.note,
     updatedBy: actor.id,
     updatedAt: nowIso,
   };
@@ -478,7 +488,8 @@ export async function cancelShiftSchedule(
     return { error: "Jadwal shift tidak ditemukan.", status: 404 };
   }
 
-  const rawUsers = await rtdbGet<Record<string, Record<string, unknown>>>("users");
+  const rawUsers =
+    await rtdbGet<Record<string, Record<string, unknown>>>("users");
   const usersMap = normalizeUsersMap(rawUsers);
   const defaultTolerance = DEFAULT_SHIFT_RULES.lateToleranceMinutes;
   const nowIso = new Date().toISOString();
@@ -537,11 +548,14 @@ export async function getMyScheduleOverview(
           startDate: options.startDate,
           endDate: options.endDate,
         };
-  const { startDate: rangeStart, endDate: rangeEnd, mode } =
-    resolveScheduleWindow({
-      todayYmd: todayStr,
-      ...windowParams,
-    });
+  const {
+    startDate: rangeStart,
+    endDate: rangeEnd,
+    mode,
+  } = resolveScheduleWindow({
+    todayYmd: todayStr,
+    ...windowParams,
+  });
 
   const [res, rawSettings] = await Promise.all([
     listSchedules(actor, {
@@ -562,14 +576,19 @@ export async function getMyScheduleOverview(
     area,
   };
 
-  const { days, today: todayItem, upcoming } = buildScheduleDays({
+  const {
+    days,
+    today: todayItem,
+    upcoming,
+  } = buildScheduleDays({
     startDate: rangeStart,
     endDate: rangeEnd,
     todayYmd: todayStr,
     shifts: res.shifts,
     leaves: res.leaves,
     defaultToleranceMinutes:
-      rawSettings?.lateToleranceMinutes ?? DEFAULT_SHIFT_RULES.lateToleranceMinutes,
+      rawSettings?.lateToleranceMinutes ??
+      DEFAULT_SHIFT_RULES.lateToleranceMinutes,
     fallbackArea: area,
   });
 
@@ -578,8 +597,7 @@ export async function getMyScheduleOverview(
     rawSettings?.workLocationProfileId ??
     (workLocation ? null : ALL_AREA_WORK_LOCATION_PROFILE_ID);
   const workLocationProfileName =
-    rawSettings?.workLocationProfileName ??
-    (workLocation ? null : "All Area");
+    rawSettings?.workLocationProfileName ?? (workLocation ? null : "All Area");
 
   const [workLocationIsAllArea, shiftProfile, rawCheckpointAreaProfiles] =
     await Promise.all([
@@ -652,13 +670,15 @@ export async function listActiveCouriersForScheduling(
 > {
   if (!hasPermission(actor.role, "schedules", "read-any")) {
     return {
-      error: "Akses ditolak. Hanya Owner yang dapat melihat daftar kurir aktif.",
+      error:
+        "Akses ditolak. Hanya Owner yang dapat melihat daftar kurir aktif.",
       status: 403,
     };
   }
 
   await ensureRtdbSeeded();
-  const rawUsers = await rtdbGet<Record<string, Record<string, unknown>>>("users");
+  const rawUsers =
+    await rtdbGet<Record<string, Record<string, unknown>>>("users");
 
   const usersMap = normalizeUsersMap(rawUsers);
   const defaultStartTime = DEFAULT_SHIFT_RULES.startTime;
@@ -741,12 +761,14 @@ export async function getShiftScheduleDetail(
 
   if (!canReadAny && located.record.courierId !== actor.id) {
     return {
-      error: "Akses ditolak. Anda hanya dapat melihat jadwal shift milik Anda sendiri.",
+      error:
+        "Akses ditolak. Anda hanya dapat melihat jadwal shift milik Anda sendiri.",
       status: 403,
     };
   }
 
-  const rawUsers = await rtdbGet<Record<string, Record<string, unknown>>>("users");
+  const rawUsers =
+    await rtdbGet<Record<string, Record<string, unknown>>>("users");
   const usersMap = normalizeUsersMap(rawUsers);
   const defaultTolerance = DEFAULT_SHIFT_RULES.lateToleranceMinutes;
 

@@ -106,7 +106,10 @@ function randomHexSuffix(byteLength = 4): string {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   }
   if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
-    return cryptoObj.randomUUID().replace(/-/g, "").slice(0, byteLength * 2);
+    return cryptoObj
+      .randomUUID()
+      .replace(/-/g, "")
+      .slice(0, byteLength * 2);
   }
   return Math.random()
     .toString(16)
@@ -185,7 +188,10 @@ async function rtdbPut(path: string, value: unknown): Promise<void> {
     body: JSON.stringify(value),
   });
   if (!res.ok) {
-    throw new StaticApiError(`Gagal menyimpan ke database (${res.status}).`, 502);
+    throw new StaticApiError(
+      `Gagal menyimpan ke database (${res.status}).`,
+      502,
+    );
   }
 }
 
@@ -694,8 +700,7 @@ function buildSettings(
       Array.isArray(raw?.workDays) && raw.workDays.length > 0
         ? raw.workDays
         : [1, 2, 3, 4, 5, 6],
-    defaultStartTime:
-      raw?.defaultStartTime || DEFAULT_SHIFT_DEFAULTS.startTime,
+    defaultStartTime: raw?.defaultStartTime || DEFAULT_SHIFT_DEFAULTS.startTime,
     defaultEndTime: raw?.defaultEndTime || DEFAULT_SHIFT_DEFAULTS.endTime,
     lateToleranceMinutes:
       raw?.lateToleranceMinutes !== undefined ? raw.lateToleranceMinutes : null,
@@ -712,7 +717,8 @@ function buildSettings(
       ? Array.from(
           new Set(
             raw.checkpointAreaProfileIds.filter(
-              (id): id is string => typeof id === "string" && id.trim().length > 0,
+              (id): id is string =>
+                typeof id === "string" && id.trim().length > 0,
             ),
           ),
         )
@@ -779,7 +785,10 @@ function flattenLeaves(
   for (const [key, val] of Object.entries(raw)) {
     if (!val || typeof val !== "object") continue;
     const obj = val as Record<string, unknown>;
-    if (typeof obj.courierId === "string" && typeof obj.startDate === "string") {
+    if (
+      typeof obj.courierId === "string" &&
+      typeof obj.startDate === "string"
+    ) {
       pushItem(obj, key);
     } else {
       for (const [nestedId, nestedVal] of Object.entries(obj)) {
@@ -1000,25 +1009,23 @@ export async function handleStaticApiRequest<T>(
       email: nextEmail,
       phone: typeof body?.phone === "string" ? body.phone.trim() : actor.phone,
       vehicle:
-        typeof body?.vehicle === "string"
-          ? body.vehicle.trim()
-          : actor.vehicle,
+        typeof body?.vehicle === "string" ? body.vehicle.trim() : actor.vehicle,
       vehiclePlate:
         body?.vehiclePlate !== undefined
           ? (body.vehiclePlate as string | null)
-          : actor.vehiclePlate ?? null,
+          : (actor.vehiclePlate ?? null),
       address:
         body?.address !== undefined
           ? (body.address as string | null)
-          : actor.address ?? null,
+          : (actor.address ?? null),
       birthDate:
         body?.birthDate !== undefined
           ? (body.birthDate as string | null)
-          : actor.birthDate ?? null,
+          : (actor.birthDate ?? null),
       emergencyContact:
         body?.emergencyContact !== undefined
           ? (body.emergencyContact as { name: string; phone: string } | null)
-          : actor.emergencyContact ?? null,
+          : (actor.emergencyContact ?? null),
       avatarUrl:
         typeof body?.avatarUrl === "string" ? body.avatarUrl : actor.avatarUrl,
       updatedAt: new Date().toISOString(),
@@ -1067,7 +1074,9 @@ export async function handleStaticApiRequest<T>(
     const allNormalized = flattenClientAttendance(rawAtt, allUsers)
       .filter((r) =>
         isAdmin
-          ? !courierFilter || courierFilter === "all" || r.userId === courierFilter
+          ? !courierFilter ||
+            courierFilter === "all" ||
+            r.userId === courierFilter
           : r.userId === actor.id,
       )
       .sort((a, b) => (b.clockInAt || "").localeCompare(a.clockInAt || ""));
@@ -1175,7 +1184,13 @@ export async function handleStaticApiRequest<T>(
           a.waktu.localeCompare(b.waktu),
       );
     return {
-      record: enrichAttendanceRecord(record, allUsers, false, undefined, isAdmin),
+      record: enrichAttendanceRecord(
+        record,
+        allUsers,
+        false,
+        undefined,
+        isAdmin,
+      ),
       checkpoints,
       courier: courier
         ? {
@@ -1265,8 +1280,7 @@ export async function handleStaticApiRequest<T>(
 
     if (locCheck.locationStatus === "outside_radius") {
       throw new StaticApiError(
-        locCheck.reason ||
-          "Lokasi Anda berada di luar area penempatan kerja.",
+        locCheck.reason || "Lokasi Anda berada di luar area penempatan kerja.",
         422,
       );
     }
@@ -1350,7 +1364,10 @@ export async function handleStaticApiRequest<T>(
         statusSla: slaStatus,
         hourlyRate:
           actor.tarifPerJam ||
-          Math.round(DEFAULT_SHIFT_DEFAULTS.dailyRate / DEFAULT_SHIFT_DEFAULTS.targetShiftHours),
+          Math.round(
+            DEFAULT_SHIFT_DEFAULTS.dailyRate /
+              DEFAULT_SHIFT_DEFAULTS.targetShiftHours,
+          ),
         dailyRate: actor.dailyRate || DEFAULT_SHIFT_DEFAULTS.dailyRate,
         invoicingRate: actor.invoicingRate ?? null,
         clockInAt: nowIso,
@@ -1411,10 +1428,7 @@ export async function handleStaticApiRequest<T>(
     } else {
       const open = myRecords.find((r) => isActiveOpenShiftOnWibDate(r, today));
       if (!open) {
-        throw new StaticApiError(
-          "Tidak ada shift aktif untuk Clock-Out.",
-          409,
-        );
+        throw new StaticApiError("Tidak ada shift aktif untuk Clock-Out.", 409);
       }
 
       const address = String(
@@ -1463,7 +1477,7 @@ export async function handleStaticApiRequest<T>(
         locationNote:
           typeof body?.locationNote === "string" && body.locationNote.trim()
             ? body.locationNote.trim()
-            : open.locationNote ?? null,
+            : (open.locationNote ?? null),
         waktu: nowIso,
         tipe: "clock_out",
         koordinat: { lat, lng, akurasi: accuracy },
@@ -1499,7 +1513,13 @@ export async function handleStaticApiRequest<T>(
       });
 
       return {
-        record: enrichAttendanceRecord(updated, allUsers, false, today, isAdmin),
+        record: enrichAttendanceRecord(
+          updated,
+          allUsers,
+          false,
+          today,
+          isAdmin,
+        ),
       } as T;
     }
   }
@@ -1526,7 +1546,7 @@ export async function handleStaticApiRequest<T>(
               l.userId === courierFilter
             : l.userId === actor.id,
         )
-        .filter((l) => (!dateFilter || l.date === dateFilter))
+        .filter((l) => !dateFilter || l.date === dateFilter)
         .filter(
           (l) =>
             (!startDate || l.date >= startDate) &&
@@ -1695,9 +1715,9 @@ export async function handleStaticApiRequest<T>(
       Boolean(shift && rawAtt && typeof rawAtt === "object") &&
       Boolean(
         shift &&
-          rawAtt![shift.date] &&
-          typeof rawAtt![shift.date] === "object" &&
-          (rawAtt![shift.date] as Record<string, unknown>)[shift.id],
+        rawAtt![shift.date] &&
+        typeof rawAtt![shift.date] === "object" &&
+        (rawAtt![shift.date] as Record<string, unknown>)[shift.id],
       );
     const attendancePath = shift
       ? isNested
@@ -1714,7 +1734,9 @@ export async function handleStaticApiRequest<T>(
       const originalShiftLogs = Object.entries(rawLogs || {})
         .filter(([, l]) => l && typeof l === "object")
         .map(([k, l]) => normalizeClientCheckpointLog(l, k))
-        .filter((cp) => cp.userId === actor.id && checkpointBelongsToShift(cp, shift));
+        .filter(
+          (cp) => cp.userId === actor.id && checkpointBelongsToShift(cp, shift),
+        );
 
       const rebuilt = await rebuildRouteAfterCheckpointChange({
         shift,
@@ -1747,9 +1769,13 @@ export async function handleStaticApiRequest<T>(
           activeShift.recordId === shift.id
         ) {
           updates[`activeShifts/${shift.date}/${actor.id}/lastLat`] =
-            rebuilt.lastRemaining ? rebuilt.lastRemaining.lat : shift.clockInLat;
+            rebuilt.lastRemaining
+              ? rebuilt.lastRemaining.lat
+              : shift.clockInLat;
           updates[`activeShifts/${shift.date}/${actor.id}/lastLng`] =
-            rebuilt.lastRemaining ? rebuilt.lastRemaining.lng : shift.clockInLng;
+            rebuilt.lastRemaining
+              ? rebuilt.lastRemaining.lng
+              : shift.clockInLng;
           updates[`activeShifts/${shift.date}/${actor.id}/lastAddress`] =
             rebuilt.lastRemaining
               ? rebuilt.lastRemaining.locationLabel
@@ -1877,7 +1903,11 @@ export async function handleStaticApiRequest<T>(
       daysAhead: rawDaysAhead ? Number(rawDaysAhead || 7) : undefined,
     });
 
-    const { days, today: todayDay, upcoming } = buildScheduleDays({
+    const {
+      days,
+      today: todayDay,
+      upcoming,
+    } = buildScheduleDays({
       startDate: rangeStart,
       endDate: rangeEnd,
       todayYmd: today,
@@ -1895,7 +1925,9 @@ export async function handleStaticApiRequest<T>(
     const [workLocationIsAllArea, shiftProfile, rawCheckpointAreaProfiles] =
       await Promise.all([
         resolveAllAreaMode(settings, (profileId) =>
-          rtdbGet<WorkLocationProfileRecord>(`workLocationProfiles/${profileId}`),
+          rtdbGet<WorkLocationProfileRecord>(
+            `workLocationProfiles/${profileId}`,
+          ),
         ),
         settings.shiftProfileId
           ? rtdbGet<ShiftProfileRecord>(
@@ -1963,7 +1995,10 @@ export async function handleStaticApiRequest<T>(
             : isAdmin || l.courierId === actor.id,
         )
         .filter(
-          (l) => !statusFilter || statusFilter === "all" || l.status === statusFilter,
+          (l) =>
+            !statusFilter ||
+            statusFilter === "all" ||
+            l.status === statusFilter,
         )
         .filter(
           (l) =>
@@ -2009,7 +2044,9 @@ export async function handleStaticApiRequest<T>(
       rtdbGet<Record<string, unknown>>("leaveRequests"),
       loadUsers(),
     ]);
-    const found = flattenLeaves(rawLeaves, allUsers).find((l) => l.id === reqId);
+    const found = flattenLeaves(rawLeaves, allUsers).find(
+      (l) => l.id === reqId,
+    );
     if (!found) throw new StaticApiError("Pengajuan tidak ditemukan.", 404);
     const leavePath =
       rawLeaves && (rawLeaves as Record<string, unknown>)[reqId]
@@ -2048,7 +2085,9 @@ export async function handleStaticApiRequest<T>(
     const [users, allSettings, rawShifts] = await Promise.all([
       loadUsers(),
       rtdbGet<Record<string, Partial<CourierWorkSettings>>>("courierSettings"),
-      rtdbGet<Record<string, Record<string, ActiveShiftRecord>>>("activeShifts"),
+      rtdbGet<Record<string, Record<string, ActiveShiftRecord>>>(
+        "activeShifts",
+      ),
     ]);
 
     if (method === "GET") {
@@ -2149,7 +2188,9 @@ export async function handleStaticApiRequest<T>(
           422,
         );
       }
-      const email = String(body?.email || "").trim().toLowerCase();
+      const email = String(body?.email || "")
+        .trim()
+        .toLowerCase();
       const count = Object.values(users).filter(
         (u) => u.role === "kurir",
       ).length;
@@ -2165,9 +2206,7 @@ export async function handleStaticApiRequest<T>(
       }
       if (
         username &&
-        Object.values(users).some(
-          (u) => u.username?.toLowerCase() === username,
-        )
+        Object.values(users).some((u) => u.username?.toLowerCase() === username)
       ) {
         throw new StaticApiError("Username sudah digunakan akun lain.", 409);
       }
@@ -2225,10 +2264,7 @@ export async function handleStaticApiRequest<T>(
         createdAt: nowIso,
         updatedAt: nowIso,
       };
-      const settings = buildSettings(
-        id,
-        body as Partial<CourierWorkSettings>,
-      );
+      const settings = buildSettings(id, body as Partial<CourierWorkSettings>);
       await rtdbPatch("", {
         [`users/${id}`]: newUser,
         [`courierSettings/${id}`]: settings,
@@ -2265,10 +2301,7 @@ export async function handleStaticApiRequest<T>(
 
     if (!sub && method === "DELETE") {
       if (cid === actor.id) {
-        throw new StaticApiError(
-          "Tidak dapat menghapus akun sendiri.",
-          400,
-        );
+        throw new StaticApiError("Tidak dapat menghapus akun sendiri.", 400);
       }
       await rtdbPatch("", {
         [`users/${cid}`]: null,
@@ -2309,11 +2342,11 @@ export async function handleStaticApiRequest<T>(
         vehiclePlate:
           body?.vehiclePlate !== undefined
             ? (body.vehiclePlate as string | null)
-            : target.vehiclePlate ?? null,
+            : (target.vehiclePlate ?? null),
         birthDate:
           body?.birthDate !== undefined
             ? (body.birthDate as string | null)
-            : target.birthDate ?? null,
+            : (target.birthDate ?? null),
         dailyRate:
           typeof body?.dailyRate === "number"
             ? body.dailyRate
@@ -2503,7 +2536,8 @@ export async function handleStaticApiRequest<T>(
           : [1, 2, 3, 4, 5, 6],
         description:
           typeof body?.description === "string" ? body.description : null,
-        workLocation: (body?.workLocation as CourierWorkLocation | null) ?? null,
+        workLocation:
+          (body?.workLocation as CourierWorkLocation | null) ?? null,
         locations: rawLocations,
         createdBy: actor.id,
         createdAt: new Date().toISOString(),
@@ -2583,25 +2617,22 @@ export async function handleStaticApiRequest<T>(
         );
       }
       const isAllArea = Boolean(body?.isAllArea);
-      const lat =
-        isAllArea
-          ? null
-          : typeof body?.lat === "number" && Number.isFinite(body.lat)
-            ? body.lat
-            : Number.NaN;
-      const lng =
-        isAllArea
-          ? null
-          : typeof body?.lng === "number" && Number.isFinite(body.lng)
-            ? body.lng
-            : Number.NaN;
-      const radiusMeters =
-        isAllArea
-          ? null
-          : typeof body?.radiusMeters === "number" &&
-              Number.isFinite(body.radiusMeters)
-            ? body.radiusMeters
-            : Number.NaN;
+      const lat = isAllArea
+        ? null
+        : typeof body?.lat === "number" && Number.isFinite(body.lat)
+          ? body.lat
+          : Number.NaN;
+      const lng = isAllArea
+        ? null
+        : typeof body?.lng === "number" && Number.isFinite(body.lng)
+          ? body.lng
+          : Number.NaN;
+      const radiusMeters = isAllArea
+        ? null
+        : typeof body?.radiusMeters === "number" &&
+            Number.isFinite(body.radiusMeters)
+          ? body.radiusMeters
+          : Number.NaN;
       if (
         !isAllArea &&
         (!Number.isFinite(lat) ||
@@ -2834,10 +2865,7 @@ export async function handleStaticApiRequest<T>(
         );
       }
       if (!/^[a-zA-Z0-9_-]{3,128}$/.test(profileId)) {
-        throw new StaticApiError(
-          "ID profil area checkpoint tidak valid.",
-          422,
-        );
+        throw new StaticApiError("ID profil area checkpoint tidak valid.", 422);
       }
       const existing = raw[profileId];
       if (!existing) {
@@ -2925,10 +2953,7 @@ export async function handleStaticApiRequest<T>(
         );
       }
       if (!/^[a-zA-Z0-9_-]{3,128}$/.test(profileId)) {
-        throw new StaticApiError(
-          "ID profil area checkpoint tidak valid.",
-          422,
-        );
+        throw new StaticApiError("ID profil area checkpoint tidak valid.", 422);
       }
       if (!raw[profileId]) {
         throw new StaticApiError(
